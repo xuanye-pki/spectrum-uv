@@ -1,6 +1,6 @@
 import { defaultFormat } from '@/utils/sampleTable';
 import { METHODS_PATH, type ModulePath } from '@/workbench/navigation/systemMenu';
-import { accessoryIssues, defaultSettings, syncAccessories } from '@/utils/accessories';
+import { defaultSettings, syncAccessories } from '@/utils/accessories';
 import { create } from 'zustand';
 import {
   canMoveFolder,
@@ -13,6 +13,7 @@ import {
   isMethodReadOnly,
   METHOD_FOLDERS,
   validateFolderName,
+  validateMethodRecord,
   type InstrumentSubType,
   type MethodFolder,
   type MethodRecord,
@@ -521,6 +522,8 @@ interface WorkbenchStoreState {
   newDialogCloneId: number;
   saveDialogOpen: boolean;
   saveDialogIsSaveAs: boolean;
+  wavelengthDrafts: Partial<Record<number, string>>;
+  setWavelengthDraft: (id: number, text: string) => void;
   formatDrafts: Partial<Record<number, MethodRecord['tableFormat']>>;
   auditDialogOpen: boolean;
   eSignRequest: ESignRequest | null;
@@ -600,6 +603,17 @@ interface WorkbenchStoreState {
   clearMoveFeedback: (id?: number) => void;
 }
 
+const SAVE_BLOCKED = 'Save blocked. Review the Issues list.';
+
+function canSave(state: WorkbenchStoreState, method: MethodRecord) {
+  if (!validateMethodRecord(method).some(issue => !issue.runOnly)) return true;
+  state.closeSaveDialog();
+  state.setRightDockOpen(true);
+  state.setRightDockTab('validation');
+  state.notify(SAVE_BLOCKED, 'error');
+  return false;
+}
+
 export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   themeMode: readPref('theme') === 'dark' ? 'dark' : 'light',
   density: readPref('density') === 'compact' ? 'compact' : 'standard',
@@ -632,6 +646,10 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   newDialogCloneId: 101,
   saveDialogOpen: false,
   saveDialogIsSaveAs: false,
+  wavelengthDrafts: {},
+  setWavelengthDraft: (id, text) => set(state => ({
+    wavelengthDrafts: { ...state.wavelengthDrafts, [id]: text },
+  })),
   formatDrafts: {},
   auditDialogOpen: false,
   eSignRequest: null,
@@ -695,7 +713,9 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     set((state) => {
       const openTabs = state.openTabs.filter((t) => t !== id);
       const activeTab = state.activeTab === id ? (openTabs[openTabs.length - 1] ?? 'explorer') : state.activeTab;
-      return { openTabs, activeTab, formatDrafts: { ...state.formatDrafts, [id]: undefined } };
+      const wavelengthDrafts = { ...state.wavelengthDrafts };
+      delete wavelengthDrafts[id];
+      return { openTabs, activeTab, wavelengthDrafts, formatDrafts: { ...state.formatDrafts, [id]: undefined } };
     });
   },
 
@@ -1032,7 +1052,11 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       nextHistory[current.id] = { undo, redo: [] };
     }
 
-    set({ methods: nextMethods, history: nextHistory });
+    set({
+      methods: nextMethods,
+      history: nextHistory,
+      toast: state.toast?.message === SAVE_BLOCKED ? null : state.toast,
+    });
   },
 
   undo: () => {
@@ -1174,10 +1198,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   openSaveDialog: (isSaveAs) => {
     const state = get();
     const method = state.methods.find(m => m.id === state.activeTab);
-    if (method && accessoryIssues(method).length) {
-      set({ rightDockOpen: true, rightDockTab: 'validation' });
-      return state.notify('Resolve accessory errors before saving', 'error');
-    }
+    if (!method || !canSave(state, method)) return;
     set({ saveDialogOpen: true, saveDialogIsSaveAs: isSaveAs });
   },
   closeSaveDialog: () => set({ saveDialogOpen: false }),
@@ -1188,10 +1209,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     const idx = state.methods.findIndex((m) => m.id === state.activeTab);
     if (idx === -1) return;
     const cur = state.methods[idx];
-    if (accessoryIssues(cur).length) {
-      set({ rightDockOpen: true, rightDockTab: 'validation' });
-      return state.notify('Resolve accessory errors before saving', 'error');
-    }
+    if (!canSave(state, cur)) return;
     if (cur.isNew) {
       set({ saveDialogOpen: true, saveDialogIsSaveAs: false });
       return;
@@ -1210,7 +1228,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     if (idx === -1) return;
     const cur = state.methods[idx];
 
-    if (accessoryIssues(cur).length) return state.notify('Resolve accessory errors before saving', 'error');
+    if (!canSave(state, cur)) return;
     if (isSaveAs) {
       const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
       const copy = deepClone(cur);

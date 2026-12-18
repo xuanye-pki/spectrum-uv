@@ -113,17 +113,6 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   const activeSection = navGroups.some(group => group.items.some(item => item.id === requestedSection))
     ? requestedSection : 'dataCollection';
 
-  const handleSave = () => {
-    const blocking = issues.filter(issue => !issue.runOnly);
-    if (blocking.length > 0) {
-      setRightDockOpen(true);
-      setRightDockTab('validation');
-      notify(`Fix ${blocking.length} validation issue(s) before saving`, 'error');
-      return;
-    }
-    saveCurrentMethodDirect();
-  };
-
   const handleLock = () => {
     if (method.dirty) {
       notify('Save unsaved changes before locking the method', 'warning');
@@ -265,7 +254,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             color="primary"
             startIcon={<Save size={14} />}
             disabled={readOnly}
-            onClick={handleSave}
+            onClick={saveCurrentMethodDirect}
           >
             Save draft
           </Button>
@@ -463,7 +452,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           <Panel minSize={400}>
             <Box sx={{ height: '100%', overflowY: 'auto', p: 'var(--wb-workspace-inset)', bgcolor: 'var(--wb-bg)' }}>
               {activeSection === 'sampleInfo' && <SampleTableSection method={method} readOnly={readOnly} />}
-              {activeSection === 'dataCollection' && <DataCollectionSection method={method} readOnly={readOnly} />}
+              {activeSection === 'dataCollection' && <DataCollectionSection key={method.id} issues={issues} method={method} readOnly={readOnly} />}
               {activeSection === 'beerLawQuant' && <BeerLawQuantSection method={method} readOnly={readOnly} />}
               {activeSection === 'rate' && <RateSection method={method} readOnly={readOnly} />}
               {activeSection === 'ramp' && <RampSection method={method} readOnly={readOnly} />}

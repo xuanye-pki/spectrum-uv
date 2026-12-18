@@ -32,8 +32,10 @@ function formatOrdinateAxisName(ordinate: OrdinateType): string {
 }
 
 export function computeMethodSpectra(m: MethodRecord): ComputedSpectra {
-  const start = Math.max(190, Math.min(950, Number(m.dataCollection.start) || 200));
-  const end = Math.max(start + 20, Math.min(1100, Number(m.dataCollection.end) || 400));
+  const { start, end } = m.dataCollection;
+  if (!(start >= 190 && end <= 1100 && end > start)) {
+    return { raw: [], processed: [], peaks: [], peakThreshold: null, start, end };
+  }
   const count = 120;
   const raw: SpectrumPoint[] = [];
 
@@ -44,7 +46,7 @@ export function computeMethodSpectra(m: MethodRecord): ComputedSpectra {
     const p3 = 0.24 * Math.exp(-Math.pow((wl - (start + (end - start) * 0.68)) / ((end - start) * 0.05), 2));
     const noise = 0.03 * Math.sin(i * 1.85) + 0.016 * Math.cos(i * 3.6);
     const y = Math.max(0.02, 0.06 + p1 + p2 + p3 + noise);
-    raw.push({ x: Number(wl.toFixed(1)), y: Number(y.toFixed(4)) });
+    raw.push({ x: wl, y: Number(y.toFixed(4)) });
   }
 
   let processed = raw.map((pt) => ({ ...pt }));
@@ -146,7 +148,41 @@ export function buildSpectrumChartOption(
     };
   }
 
+  if (mode === 'acquisition' && (m.methodType === 'WavelengthProgram' || m.methodType === 'WavelengthQuant')) {
+    if (!dc.wavelengths.length) return { animation: false, series: [] };
+    const min = Math.min(...dc.wavelengths);
+    const max = Math.max(...dc.wavelengths);
+    const padding = Math.max(1, (max - min) * 0.08);
+    return {
+      animation: false,
+      grid: { top: 24, bottom: 54, left: 26, right: 26 },
+      tooltip: {
+        trigger: 'item', confine: true, renderMode: 'richText', formatter: '{b}',
+        backgroundColor: palette.surface,
+        borderColor: palette.borderStrong,
+        textStyle: { ...axisText, color: palette.onSurface },
+      },
+      xAxis: {
+        type: 'value', name: 'Wavelength (nm)', nameLocation: 'middle', nameGap: 32,
+        min: min - padding, max: max + padding, axisLine, splitLine,
+        axisLabel: { ...axisText, hideOverlap: true, showMinLabel: false, showMaxLabel: false },
+        nameTextStyle: axisText,
+      },
+      yAxis: { type: 'value', min: 0, max: 1, show: false },
+      series: [{
+        type: 'scatter', color: primaryCurve, symbolSize: 9,
+        label: { ...axisText, show: true, position: 'top', formatter: '{b}' },
+        labelLayout: { hideOverlap: true },
+        // Stagger nearby labels without introducing a measured ordinate.
+        data: dc.wavelengths.map((wl, index) => ({
+          name: wl + ' nm', value: [wl, dc.wavelengths.length === 1 ? 0.5 : 0.8 - (index % 4) * 0.21],
+        })),
+      }],
+    };
+  }
+
   const { raw, processed, peaks, peakThreshold, start, end } = computeMethodSpectra(m);
+  if (!raw.length) return { animation: false, series: [] };
   const markLineData: Array<Record<string, unknown>> = [];
   const markAreaData: Array<[Record<string, unknown>, Record<string, unknown>]> = [];
 

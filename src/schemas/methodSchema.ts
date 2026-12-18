@@ -58,7 +58,7 @@ export const DataCollectionSchema = z
     isUVLamp: z.boolean(),
     isVisibleLamp: z.boolean(),
     lampChangeOverWavelength: z.number().min(290, 'Lamp changeover must be between 290 and 370 nm').max(370, 'Lamp changeover must be between 290 and 370 nm'),
-    cycleCount: z.number().int().min(1).max(999),
+    cycleCount: z.number().refine(n => Number.isInteger(n) && n >= 1 && n <= 999, 'Cycle count must be an integer from 1 to 999'),
     cycleASAP: z.boolean(),
     cycleInterval: z.number().min(1),
     cycleTimeUnit: z.enum(['s', 'min']),
@@ -169,6 +169,20 @@ export function formatWavelengths(values: readonly number[]) {
 }
 
 const positiveFinite = (value: number) => Number.isFinite(value) && value > 0;
+
+export function estimateCycleTiming(dc: DataCollectionSettings, scanSeconds: number) {
+  const { cycleCount, cycleASAP, cycleInterval, cycleTimeUnit } = dc;
+  if (!positiveFinite(scanSeconds) || !Number.isInteger(cycleCount) || cycleCount < 1 || cycleCount > 999) return null;
+  const timed = cycleCount > 1 && !cycleASAP;
+  if (timed && (!positiveFinite(cycleInterval) || cycleInterval < 1)) return null;
+
+  // UV Touch Software Guide pp. 118, 121: Cycle Time includes acquisition.
+  // There are N - 1 start intervals and no wait after the last scan.
+  const period = timed ? cycleInterval * secondsPerUnit[cycleTimeUnit] : scanSeconds;
+  const totalSeconds = (cycleCount - 1) * Math.max(period, scanSeconds) + scanSeconds;
+  if (!Number.isFinite(totalSeconds)) return null;
+  return { totalSeconds, lowerBound: timed && period <= scanSeconds };
+}
 
 export function estimatedPoints(t: TimeDrive) {
   if (!positiveFinite(t.durationSeconds) || !positiveFinite(t.interval)) return NaN;
@@ -547,6 +561,10 @@ export function isMethodReadOnly(m: MethodRecord | null | undefined): boolean {
   return !m || ['Locked', 'Reviewed', 'Approved'].includes(m.status);
 }
 
+export function hasInvalidAcquisitionRange(issues: ValidationIssue[]) {
+  return issues.some(issue => ['dc-start', 'dc-end', 'dc-interval', 'dc-wavelength', 'dc-scanSpeed'].includes(issue.fieldId));
+}
+
 /**
  * Runs Zod schema validation + cross-row business rules (duplicate sample IDs,
  * mandatory standard/control concentration) and returns jumpable issues.
@@ -614,9 +632,14 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
   if (!dcResult.success) {
     for (const iss of dcResult.error.issues) {
       const pathKey = String(iss.path[0] ?? 'start');
-      if (!scan && ['start', 'end', 'interval', 'scanSpeed'].includes(pathKey)) continue;
+      if (scan && pathKey === 'wavelengths') continue;
+      if ((time || m.methodType === 'ThermalDenaturation') && pathKey.startsWith('cycle')) continue;
+      if (pathKey === 'cycleInterval' && (m.dataCollection.cycleCount === 1 || m.dataCollection.cycleASAP)) continue;
+      if (pathKey === 'interval' || (!scan && ['start', 'end', 'scanSpeed'].includes(pathKey))) continue;
       const fieldMap: Record<string, string> = {
         wavelengths: 'dc-wavelength',
+        cycleCount: 'dc-cycle-count',
+        cycleInterval: 'dc-cycle-interval',
         start: 'dc-start',
         end: 'dc-end',
         lampChangeOverWavelength: 'dc-switch-wl',
@@ -627,7 +650,7 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
       }
       issues.push({
         section: 'dataCollection',
-        fieldId: fieldMap[pathKey] ?? 'dc-start',
+        fieldId: fieldMap[pathKey] ?? 'dc-' + pathKey,
         message: iss.message,
       });
     }

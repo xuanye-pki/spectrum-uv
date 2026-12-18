@@ -1,7 +1,83 @@
 import { expect, test } from 'vitest';
-import { displayDuration, estimatedPoints, formatWavelengths, validateMethodRecord } from '../src/schemas/methodSchema';
+import { displayDuration, estimateCycleTiming, estimatedPoints, formatWavelengths, validateMethodRecord } from '../src/schemas/methodSchema';
 import { createMethodSeed, useWorkbenchStore } from '../src/store/useWorkbenchStore';
 import { calibration, fitPolynomial, rampCurve } from '../src/utils/methodCurves';
+import { buildSpectrumChartOption, computeMethodSpectra } from '../src/utils/spectrumEngine';
+import { colors } from '../src/theme/designTokens';
+
+test.each(['WavelengthProgram', 'WavelengthQuant'] as const)('%s preview tooltip follows the theme', methodType => {
+  const method = createMethodSeed({ methodType });
+  for (const mode of ['light', 'dark'] as const) {
+    const palette = colors[mode];
+    expect(buildSpectrumChartOption(method, 'acquisition', mode).tooltip).toMatchObject({
+      backgroundColor: palette.surface,
+      borderColor: palette.borderStrong,
+      textStyle: { color: palette.onSurface },
+    });
+  }
+});
+
+test('cycle timing includes the last scan but no trailing wait', () => {
+  const dc = createMethodSeed().dataCollection;
+  Object.assign(dc, { cycleCount: 3, cycleASAP: false, cycleInterval: 40, cycleTimeUnit: 's' });
+  expect(estimateCycleTiming(dc, 25)).toEqual({ totalSeconds: 105, lowerBound: false });
+  dc.cycleTimeUnit = 'min';
+  dc.cycleInterval = 1.5;
+  expect(estimateCycleTiming(dc, 25)).toEqual({ totalSeconds: 205, lowerBound: false });
+  dc.cycleInterval = 0;
+  expect(estimateCycleTiming(dc, 25)).toBeNull();
+  dc.cycleCount = 1;
+  expect(estimateCycleTiming(dc, 25)?.totalSeconds).toBe(25);
+  dc.cycleCount = 3;
+  dc.cycleASAP = true;
+  expect(estimateCycleTiming(dc, 6.25)).toEqual({ totalSeconds: 18.75, lowerBound: false });
+  expect(estimateCycleTiming(dc, NaN)).toBeNull();
+  dc.cycleCount = 1.5;
+  expect(estimateCycleTiming(dc, 25)).toBeNull();
+});
+
+test.each([10, 25])('a %s second period cannot add idle time to a 25 second scan', interval => {
+  const dc = createMethodSeed().dataCollection;
+  Object.assign(dc, { cycleCount: 3, cycleASAP: false, cycleInterval: interval, cycleTimeUnit: 's' });
+  expect(estimateCycleTiming(dc, 25)).toEqual({ totalSeconds: 75, lowerBound: true });
+});
+
+test('scan previews retain narrow ranges and never fabricate an invalid spectrum', () => {
+  const method = createMethodSeed({ methodType: 'Scan' });
+  Object.assign(method.dataCollection, { start: 1000, end: 1005 });
+  expect(buildSpectrumChartOption(method, 'acquisition').xAxis).toMatchObject({ min: 1000, max: 1005 });
+  method.dataCollection.end = 990;
+  expect(computeMethodSpectra(method).raw).toEqual([]);
+});
+
+test('only scans validate the speed-dependent interval and report it once', () => {
+  const method = createMethodSeed({ methodType: 'Scan', instrumentSubType: 'Lambda 35 Peak' });
+  const intervals = () => validateMethodRecord(method).filter(i => i.fieldId === 'dc-interval');
+  method.dataCollection.interval = 0;
+  expect(intervals()).toHaveLength(1);
+  method.dataCollection.interval = 0.1;
+  expect(intervals()).toHaveLength(1);
+  method.methodType = 'WavelengthProgram';
+  expect(intervals()).toEqual([]);
+});
+
+test('save confirmation rechecks acquisition errors before writing a copy', () => {
+  const store = useWorkbenchStore.getState;
+  const original = store();
+  try {
+    const method = createMethodSeed({ methodType: 'Scan' });
+    useWorkbenchStore.setState({ activeTab: method.id, methods: [method] });
+    store().openSaveDialog(true);
+    expect(store().saveDialogOpen).toBe(true);
+    store().mutateActiveMethod(m => { m.dataCollection.end = m.dataCollection.start; });
+    store().confirmSaveDialog({ name: 'Copy', description: '', folderId: method.folderId, isSaveAs: true });
+    expect(store().methods).toHaveLength(1);
+    expect(store().methods[0].dirty).toBe(true);
+    expect(store()).toMatchObject({ saveDialogOpen: false, rightDockTab: 'validation' });
+  } finally {
+    useWorkbenchStore.setState(original);
+  }
+});
 
 test('time drive uses elapsed seconds, instrument bounds and active analysis only', () => {
   const m = createMethodSeed({ methodType: 'TimeDrive', instrumentSubType: 'Lambda 35 Peak' });

@@ -11,7 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import { formatWavelengths } from '@/schemas/methodSchema';
+import { formatWavelengths, hasInvalidAcquisitionRange } from '@/schemas/methodSchema';
 import type { MethodRecord, SampleColumn, SampleRow, ValidationIssue, WorkbenchSection } from '@/schemas/methodSchema';
 import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore';
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
@@ -37,9 +37,10 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const thermal = method.methodType === 'ThermalDenaturation';
   const discrete = thermal || method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
   const chartMode = activeSection === 'beerLawQuant' ? 'quant' : 'acquisition';
+  const invalidRange = hasInvalidAcquisitionRange(issues);
   const chartOption = useMemo(
-    () => buildSpectrumChartOption(method, chartMode, themeMode),
-    [method, chartMode, themeMode]
+    () => invalidRange ? null : buildSpectrumChartOption(method, chartMode, themeMode),
+    [method, chartMode, themeMode, invalidRange]
   );
 
   const measured = method.samples.some(finished);
@@ -83,17 +84,17 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
       <Box sx={{ flex: 1, overflowY: 'auto', p: 'var(--wb-inset)' }}>
         {rightDockTab === 'visual' && (
           <Stack spacing={1.5}>
-            {!timed && !thermal && activeSection !== 'calibration' && <>
+            {!timed && !thermal && activeSection !== 'calibration' && (chartOption ? <>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
               <Typography variant="h3">
-                {chartMode === 'quant' ? 'Quant Signal & Baseline' : 'Scan Range & Lamp Switch'}
+                {discrete && chartMode === 'acquisition' ? 'Selected Wavelengths' : chartMode === 'quant' ? 'Quant Signal & Baseline' : 'Scan Range & Lamp Switch'}
               </Typography>
-              <span className="wb-pill">Synthetic preview</span>
+              {(!discrete || chartMode === 'quant') && <span className="wb-pill">Synthetic preview</span>}
             </Stack>
             <Paper variant="outlined" sx={{ p: 1, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
-              <SpectrumChart option={chartOption} height={210} />
+              <SpectrumChart option={chartOption} height={discrete && chartMode === 'acquisition' ? 185 : 210} />
             </Paper>
-            </>}
+            </> : <Alert severity="warning">Preview paused. Check acquisition parameters.</Alert>)}
 
             <Paper
               variant="outlined"
@@ -113,9 +114,9 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{method.dataCollection.ordinateType}</Typography>
                 </Stack>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                  <Typography variant="body2" color="text.secondary">{thermal ? 'Slit Width' : 'Slit / Interval'}</Typography>
+                  <Typography variant="body2" color="text.secondary">{discrete ? 'Slit Width' : 'Slit / Interval'}</Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {method.dataCollection.slitWidth} nm{!thermal && (timed ? ` / ${method.timeDrive.interval} s` : ` / ${method.dataCollection.interval} nm`)}
+                    {method.dataCollection.slitWidth} nm{!discrete && (timed ? ` / ${method.timeDrive.interval} s` : ` / ${method.dataCollection.interval} nm`)}
                   </Typography>
                 </Stack>
                 {method.methodType.includes('Quant') && (
@@ -188,10 +189,12 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                 <Paper
                   key={`${iss.fieldId}_${idx}`}
                   variant="outlined"
+                  component="button"
+                  type="button"
                   onClick={() => handleJumpIssue(iss)}
                   sx={{
                     p: 'var(--wb-inset)',
-                    cursor: 'pointer',
+                    cursor: 'pointer', textAlign: 'left',
                     borderColor: 'var(--wb-danger)',
                     bgcolor: 'var(--wb-danger-bg)',
                     '&:hover': { borderColor: 'var(--wb-danger)' },

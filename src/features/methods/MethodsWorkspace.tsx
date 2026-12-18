@@ -31,15 +31,7 @@ export default function MethodsWorkspace() {
         if (e.shiftKey) {
           store.openSaveDialog(true);
         } else {
-          const cur = store.methods.find((m) => m.id === store.activeTab) ?? null;
-          const issues = validateMethodRecord(cur).filter(issue => !issue.runOnly);
-          if (issues.length > 0) {
-            store.setRightDockOpen(true);
-            store.setRightDockTab('validation');
-            store.notify(`Fix ${issues.length} validation issue(s) before saving`, 'error');
-          } else {
-            store.saveCurrentMethodDirect();
-          }
+          store.saveCurrentMethodDirect();
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !inInput) {
         e.preventDefault();

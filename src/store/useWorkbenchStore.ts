@@ -1,3 +1,5 @@
+import { defaultFormat } from '@/utils/sampleTable';
+import { METHODS_PATH, type ModulePath } from '@/workbench/navigation/systemMenu';
 import { create } from 'zustand';
 import {
   canMoveFolder,
@@ -45,6 +47,7 @@ export interface AuditLogItem {
 }
 
 export interface ToastAction {
+  to?: ModulePath;
   label: string;
   onClick: () => void;
 }
@@ -69,19 +72,6 @@ export interface FolderDropFeedback {
 let nextNoticeId = 1;
 
 export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
-
-export type SystemModuleId =
-  | 'instrument'
-  | 'methods'
-  | 'tasks'
-  | 'ipv'
-  | 'reports'
-  | 'reportTemplates'
-  | 'query'
-  | 'auditTrail'
-  | 'recycleBin'
-  | 'administration'
-  | 'profile';
 
 export interface ESignRequest {
   actionLabel: string;
@@ -178,14 +168,7 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
       cellCount: 8,
       tempTarget: 25.0,
     },
-    tableFormat: overrides.tableFormat ?? {
-      prefix: 'Sample_',
-      prep: 'Factor',
-      replicates: 1,
-      seq: 'BySample',
-      ctrlStart: false,
-      ctrlEnd: false,
-    },
+    tableFormat: overrides.tableFormat ?? defaultFormat(overrides.methodType ?? 'ScanningQuant'),
     samples: overrides.samples ?? [
       { id: 's1', sampleId: 'Blank_TE', type: 'Blank', concentration: '', factor: 1.0, cell: '1', status: 'Pending', comments: 'TE buffer blank' },
       { id: 's2', sampleId: 'STD_10', type: 'Standard', concentration: '10.0', factor: 1.0, cell: '2', status: 'Pending', comments: 'Calibration level 1' },
@@ -487,7 +470,6 @@ export interface FolderMutationResult {
 interface WorkbenchStoreState {
   themeMode: ThemeMode;
   density: Extract<DensityMode, 'standard' | 'compact'>;
-  activeModule: SystemModuleId;
   sidebarCollapsed: boolean;
   folders: MethodFolder[];
   methods: MethodRecord[];
@@ -518,7 +500,7 @@ interface WorkbenchStoreState {
   newDialogCloneId: number;
   saveDialogOpen: boolean;
   saveDialogIsSaveAs: boolean;
-  formatDialogOpen: boolean;
+  formatDrafts: Partial<Record<number, MethodRecord['tableFormat']>>;
   auditDialogOpen: boolean;
   eSignRequest: ESignRequest | null;
 
@@ -532,7 +514,6 @@ interface WorkbenchStoreState {
   toggleThemeMode: () => void;
   setDensity: (density: Extract<DensityMode, 'standard' | 'compact'>) => void;
   toggleDensity: () => void;
-  setActiveModule: (mod: SystemModuleId) => void;
   toggleSidebarCollapsed: () => void;
   setAlignEnabled: (v: boolean) => void;
   setActiveTab: (tab: 'explorer' | number) => void;
@@ -582,7 +563,7 @@ interface WorkbenchStoreState {
   saveCurrentMethodDirect: () => void;
   confirmSaveDialog: (params: { name: string; description: string; folderId: string; isSaveAs: boolean }) => void;
 
-  setFormatDialogOpen: (open: boolean) => void;
+  setFormatDraft: (id: number, format?: MethodRecord['tableFormat']) => void;
   setAuditDialogOpen: (open: boolean) => void;
   requestESign: (req: ESignRequest) => void;
   closeESign: () => void;
@@ -601,7 +582,6 @@ interface WorkbenchStoreState {
 export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   themeMode: readPref('theme') === 'dark' ? 'dark' : 'light',
   density: readPref('density') === 'compact' ? 'compact' : 'standard',
-  activeModule: 'methods',
   sidebarCollapsed: false,
   folders: METHOD_FOLDERS.map((f) => ({ ...f })),
   methods: INITIAL_METHODS,
@@ -631,7 +611,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   newDialogCloneId: 101,
   saveDialogOpen: false,
   saveDialogIsSaveAs: false,
-  formatDialogOpen: false,
+  formatDrafts: {},
   auditDialogOpen: false,
   eSignRequest: null,
 
@@ -662,7 +642,6 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     set({ density: next });
   },
 
-  setActiveModule: (mod) => set({ activeModule: mod }),
   toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
 
   setAlignEnabled: (v) => {
@@ -684,12 +663,20 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       };
     }),
 
-  closeMethodTab: (id) =>
+  closeMethodTab: (id) => {
+    const state = get();
+    const draft = state.formatDrafts[id];
+    if (draft && JSON.stringify(draft) !== JSON.stringify(state.methods.find(m => m.id === id)?.tableFormat)) {
+      set({ activeTab: id });
+      state.notify('Apply or cancel table changes before closing', 'warning');
+      return;
+    }
     set((state) => {
       const openTabs = state.openTabs.filter((t) => t !== id);
       const activeTab = state.activeTab === id ? (openTabs[openTabs.length - 1] ?? 'explorer') : state.activeTab;
-      return { openTabs, activeTab };
-    }),
+      return { openTabs, activeTab, formatDrafts: { ...state.formatDrafts, [id]: undefined } };
+    });
+  },
 
   setExplorerFolder: (id) => set({ explorerFolderId: id }),
   setExplorerSearch: (q) => set({ explorerSearch: q }),
@@ -951,9 +938,9 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     if (state.explorerFolderId !== targetFolderId) {
       actions.push({
         label: 'Open folder',
+        to: METHODS_PATH,
         onClick: () => {
           const s = get();
-          s.setActiveModule('methods');
           s.setActiveTab('explorer');
           s.setExplorerFolder(targetFolderId);
           s.setExplorerSelectedId(methodId);
@@ -1219,7 +1206,9 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     }
   },
 
-  setFormatDialogOpen: (open) => set({ formatDialogOpen: open }),
+  setFormatDraft: (id, format) => set(state => ({
+    formatDrafts: { ...state.formatDrafts, [id]: format },
+  })),
   setAuditDialogOpen: (open) => set({ auditDialogOpen: open }),
   requestESign: (req) => set({ eSignRequest: req }),
   closeESign: () => set({ eSignRequest: null }),

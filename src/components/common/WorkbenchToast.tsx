@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router';
 import { useEffect, useState } from 'react';
 import { Alert, Button, IconButton, Snackbar, Stack } from '@mui/material';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
@@ -22,6 +23,7 @@ type DocumentWithAriaNotify = Document & {
 };
 
 export function WorkbenchToast() {
+  const navigate = useNavigate();
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const toast = useWorkbenchStore((s) => s.toast);
   const clearToast = useWorkbenchStore((s) => s.clearToast);
@@ -77,7 +79,10 @@ export function WorkbenchToast() {
                   key={act.label}
                   size="small"
                   variant="outlined"
-                  onClick={act.onClick}
+                  onClick={() => {
+                    act.onClick();
+                    if (act.to) navigate(act.to);
+                  }}
                   sx={{
                     minHeight: 24,
                     height: 24,

@@ -19,3 +19,7 @@ pnpm-debug.log*
 # Local env
 .env.local
 .env.*.local
+
+# Playwright
+test-results/
+playwright-report/

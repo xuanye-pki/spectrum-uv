@@ -35,6 +35,7 @@ import {
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { MethodStatusBadge, MethodTypeBadge } from '@/components/common/StatusBadge';
 import { ResizeHandle } from '@/components/common/ResizeHandle';
+import { FormatTableWorkspace } from './FormatTableWorkspace';
 import { RightContextDock } from './RightContextDock';
 import { SampleTableSection } from './sections/SampleTableSection';
 import { DataCollectionSection } from './sections/DataCollectionSection';
@@ -66,6 +67,9 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
 
   const readOnly = isMethodReadOnly(method);
   const issues = useMemo(() => validateMethodRecord(method), [method]);
+  const draft = useWorkbenchStore(s => s.formatDrafts[method.id]);
+  if (draft) return <FormatTableWorkspace key={method.id} method={method} draft={draft} />;
+
   const isQuant = method.methodType === 'ScanningQuant' || method.methodType === 'WavelengthQuant';
   const enabledAccessories = (['cellChanger', 'peltier', 'autoSampler', 'sipper', 'stirrer'] as const).filter(
     (k) => method.accessories[k]
@@ -102,10 +106,11 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   ];
 
   const handleSave = () => {
-    if (issues.length > 0) {
+    const blocking = issues.filter(issue => !issue.runOnly);
+    if (blocking.length > 0) {
       setRightDockOpen(true);
       setRightDockTab('validation');
-      notify(`Fix ${issues.length} validation issue(s) before saving`, 'error');
+      notify(`Fix ${blocking.length} validation issue(s) before saving`, 'error');
       return;
     }
     saveCurrentMethodDirect();

@@ -1,15 +1,21 @@
+import { matchPath, useLocation } from 'react-router';
+import { METHODS_PATH, modules } from '@/workbench/navigation/systemMenu';
 import { Box, Stack, Typography } from '@mui/material';
 import { ScrollText } from 'lucide-react';
 import { isMethodReadOnly, validateMethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function BottomStatusBar() {
+  const { pathname } = useLocation();
+  const current = modules.find(({ path }) => matchPath(path, pathname));
+  const inMethods = current?.path === METHODS_PATH;
   const activeTab = useWorkbenchStore((s) => s.activeTab);
   const methods = useWorkbenchStore((s) => s.methods);
   const auditLogs = useWorkbenchStore((s) => s.auditLogs);
   const setAuditDialogOpen = useWorkbenchStore((s) => s.setAuditDialogOpen);
 
-  const activeMethod = activeTab === 'explorer' ? null : (methods.find((m) => m.id === activeTab) ?? null);
+  const activeMethod = !inMethods || activeTab === 'explorer' ? null : (methods.find((m) => m.id === activeTab) ?? null);
+  const formatting = useWorkbenchStore(s => !!activeMethod && !!s.formatDrafts[activeMethod.id]);
   const issues = validateMethodRecord(activeMethod);
 
   return (
@@ -35,19 +41,20 @@ export function BottomStatusBar() {
         <Typography variant="body2" noWrap sx={{ color: 'inherit' }}>
           {activeMethod
             ? `${activeMethod.name} (v${activeMethod.version}) · ${activeMethod.instrumentSubType} · ${isMethodReadOnly(activeMethod) ? 'Read-only controlled' : 'Editing'}`
-            : `Methods library · ${methods.length} methods`}
+            : inMethods ? `Methods library · ${methods.length} methods` : current?.label}
         </Typography>
         <Typography
           variant="body2"
           noWrap
           sx={{ color: 'inherit', display: { xs: 'none', lg: 'block' }, opacity: 0.85 }}
         >
-          Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start
+          {activeMethod && !formatting ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start' : 'Ctrl+B Sidebar'}
         </Typography>
       </Stack>
 
       <Stack direction="row" spacing={2} className="tabular-nums" sx={{ alignItems: 'center', flexShrink: 0 }}>
-        {activeMethod && (
+        {formatting && <Typography variant="body2">Table preview mode</Typography>}
+        {activeMethod && !formatting && (
           <>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
               <Box

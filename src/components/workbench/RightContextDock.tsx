@@ -1,3 +1,4 @@
+import { activeColumns, cellValue, computed, finished, updateCell } from '@/utils/sampleTable';
 import { useMemo } from 'react';
 import {
   Alert,
@@ -41,11 +42,11 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const updateSelectedSample = <K extends keyof SampleRow>(field: K, value: SampleRow[K]) => {
     if (!selectedSample) return;
     mutateActiveMethod((m) => {
-      const row = m.samples.find((s) => s.id === selectedSample.id);
-      if (row) row[field] = value;
+      updateCell(m, selectedSample.id, field, String(value));
     });
   };
 
+  const sampleLocked = readOnly || method.samples.some(finished);
   const handleJumpIssue = (issue: ValidationIssue) => {
     setActiveSection(issue.section);
     setTimeout(() => {
@@ -135,14 +136,14 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                 <FormInput
                   label="Sample ID"
                   required
-                  disabled={readOnly}
+                  disabled={sampleLocked}
                   value={selectedSample.sampleId}
                   error={!selectedSample.sampleId.trim() ? 'Required' : false}
                   onChange={(e) => updateSelectedSample('sampleId', e.target.value)}
                 />
                 <FormSelect<SampleRow['type']>
                   label="Sample Type"
-                  disabled={readOnly}
+                  disabled={sampleLocked || selectedSample.generated}
                   value={selectedSample.type}
                   options={[
                     { value: 'Blank', label: 'Blank' },
@@ -152,34 +153,17 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                   ]}
                   onChange={(val) => updateSelectedSample('type', val)}
                 />
-                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
-                  <FormInput
-                    label="Concentration"
-                    numeric
-                    disabled={readOnly}
-                    value={selectedSample.concentration}
-                    error={
-                      (selectedSample.type === 'Standard' || selectedSample.type === 'Control') &&
-                      (!selectedSample.concentration.trim() || Number.isNaN(Number(selectedSample.concentration)))
-                        ? 'Required'
-                        : false
-                    }
-                    onChange={(e) => updateSelectedSample('concentration', e.target.value)}
-                  />
-                  <FormInput
-                    label="Factor"
-                    type="number"
-                    step={0.1}
-                    disabled={readOnly}
-                    value={selectedSample.factor}
-                    onChange={(e) => updateSelectedSample('factor', Number(e.target.value))}
-                  />
-                </Box>
+                {activeColumns(method.tableFormat, method.accessories.cellChanger)
+                  .filter(c => !c.hidden && c.numeric && c.kind === 'System')
+                  .map(c => <FormInput key={c.key} label={c.name} unit={c.unit} numeric
+                    disabled={readOnly || finished(selectedSample) || computed(c.key, method.tableFormat)}
+                    value={cellValue(selectedSample, c.key, method.tableFormat)}
+                    onChange={e => mutateActiveMethod(m => updateCell(m, selectedSample.id, c.key, e.target.value))} />)}
                 <FormInput
                   label="Comments"
                   multiline
                   rows={4}
-                  disabled={readOnly}
+                  disabled={readOnly || finished(selectedSample)}
                   value={selectedSample.comments}
                   onChange={(e) => updateSelectedSample('comments', e.target.value)}
                 />

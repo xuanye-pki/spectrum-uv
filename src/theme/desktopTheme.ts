@@ -275,13 +275,8 @@ export function createWorkbenchTheme(mode: ThemeMode = 'light', density: Density
               paddingInline: `${spacing.sm}px`,
             },
             '&.MuiInputBase-multiline': {
-              padding: 0,
-            },
-            '& .MuiOutlinedInput-inputMultiline': {
-              height: 'auto',
-              paddingBlock: 6,
+              paddingBlock: `calc((${sizes.control}px - ${inputTypography.lineHeight}) / 2)`,
               paddingInline: `${spacing.sm}px`,
-              resize: 'vertical',
             },
           },
         },

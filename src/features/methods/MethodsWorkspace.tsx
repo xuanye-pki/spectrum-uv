@@ -7,7 +7,6 @@ import { MethodWorkbench } from '@/components/workbench/MethodWorkbench';
 import { NewMethodDialog } from '@/components/dialogs/NewMethodDialog';
 import { SaveMethodDialog } from '@/components/dialogs/SaveMethodDialog';
 import { ESignDialog } from '@/components/dialogs/ESignDialog';
-import { FormatTableDialog } from '@/components/dialogs/FormatTableDialog';
 
 export default function MethodsWorkspace() {
   const activeTab = useWorkbenchStore((s) => s.activeTab);
@@ -19,6 +18,10 @@ export default function MethodsWorkspace() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const store = useWorkbenchStore.getState();
+      if ((store.activeTab !== 'explorer' && store.formatDrafts[store.activeTab]) || store.eSignRequest) {
+        if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) e.preventDefault();
+        return;
+      }
       const targetTag = (document.activeElement as HTMLElement | null)?.tagName;
       const inInput = targetTag === 'INPUT' || targetTag === 'TEXTAREA';
 
@@ -29,7 +32,7 @@ export default function MethodsWorkspace() {
           store.openSaveDialog(true);
         } else {
           const cur = store.methods.find((m) => m.id === store.activeTab) ?? null;
-          const issues = validateMethodRecord(cur);
+          const issues = validateMethodRecord(cur).filter(issue => !issue.runOnly);
           if (issues.length > 0) {
             store.setRightDockOpen(true);
             store.setRightDockTab('validation');
@@ -73,7 +76,6 @@ export default function MethodsWorkspace() {
       <NewMethodDialog />
       <SaveMethodDialog />
       <ESignDialog />
-      <FormatTableDialog />
     </>
   );
 }

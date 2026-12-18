@@ -1,3 +1,4 @@
+import { sampleIssues } from '../utils/sampleTable';
 import { z } from 'zod';
 
 export const MethodTypeSchema = z.enum([
@@ -30,6 +31,11 @@ export type SampleType = z.infer<typeof SampleTypeSchema>;
 export const SampleRowSchema = z.object({
   id: z.string(),
   sampleId: z.string(),
+  groupId: z.string().optional(),
+  groupOrder: z.number().optional(),
+  repeat: z.number().optional(),
+  generated: z.boolean().optional(),
+  values: z.record(z.string(), z.string()).optional(),
   type: SampleTypeSchema,
   concentration: z.string(),
   factor: z.number(),
@@ -106,6 +112,37 @@ export const ProcessStepSchema = z.object({
 });
 export type ProcessStep = z.infer<typeof ProcessStepSchema>;
 
+export const ColumnSchema = z.object({
+  key: z.string(),
+  name: z.string().trim().min(1),
+  kind: z.enum(['System', 'Data Entry', 'Text Selection', 'Sample Tag']),
+  hidden: z.boolean().optional(),
+  required: z.boolean().optional(),
+  numeric: z.boolean().optional(),
+  protected: z.boolean().optional(),
+  unit: z.string().optional(),
+  choices: z.array(z.string()).optional(),
+  precision: z.enum(['Decimal places', 'Significant figures']).optional(),
+  digits: z.number().int().min(0).max(9).optional(),
+});
+export type SampleColumn = z.infer<typeof ColumnSchema>;
+
+export const TableFormatSchema = z.object({
+  auto: z.boolean(),
+  prefix: z.string(),
+  prep: z.enum(['None', 'Factor', 'Dilution', 'DissolvedSolid', 'DissolvedAndDilution', 'Concentration', 'SubstrateConcentration']),
+  volumes: z.record(z.string(), z.number().min(0).max(999999.99)),
+  mustComplete: z.boolean(),
+  mode: z.enum(['Replicates', 'Measurements']),
+  replicates: z.number().int().min(1).max(9),
+  seq: z.enum(['BySample', 'ByReplicate']),
+  ctrlStart: z.boolean(),
+  ctrlEnd: z.boolean(),
+  ctrlEvery: z.number().int().min(1).max(999).nullable(),
+  columns: z.array(ColumnSchema),
+});
+export type TableFormat = z.infer<typeof TableFormatSchema>;
+
 export const MethodRecordSchema = z.object({
   id: z.number(),
   name: z.string().min(1, 'Method name is required'),
@@ -139,14 +176,7 @@ export const MethodRecordSchema = z.object({
     cellCount: z.number().int().min(1).max(16),
     tempTarget: z.number(),
   }),
-  tableFormat: z.object({
-    prefix: z.string(),
-    prep: z.enum(['None', 'Factor', 'Dilution', 'DissolvedSolid']),
-    replicates: z.number().int().min(1).max(10),
-    seq: z.enum(['BySample', 'ByReplicate']),
-    ctrlStart: z.boolean(),
-    ctrlEnd: z.boolean(),
-  }),
+  tableFormat: TableFormatSchema,
   samples: z.array(SampleRowSchema),
   processSteps: z.array(ProcessStepSchema),
   options: z.object({
@@ -172,6 +202,7 @@ export type WorkbenchSection =
   | 'output';
 
 export interface ValidationIssue {
+  runOnly?: boolean;
   section: WorkbenchSection;
   fieldId: string;
   message: string;
@@ -527,32 +558,5 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
   }
 
   // 3. Sample table rules (aligned with TouchUI validateDuplicateName & validateMandatoryColumn)
-  const seen = new Set<string>();
-  m.samples.forEach((s, idx) => {
-    const sid = s.sampleId.trim();
-    if (!sid) {
-      issues.push({
-        section: 'sampleInfo',
-        fieldId: `sample-row-${s.id}`,
-        message: `Row ${idx + 1}: Sample ID cannot be empty`,
-      });
-    } else if (seen.has(sid)) {
-      issues.push({
-        section: 'sampleInfo',
-        fieldId: `sample-row-${s.id}`,
-        message: `Duplicate Sample ID "${sid}"`,
-      });
-    }
-    seen.add(sid);
-
-    if ((s.type === 'Standard' || s.type === 'Control') && (s.concentration.trim() === '' || Number.isNaN(Number(s.concentration)))) {
-      issues.push({
-        section: 'sampleInfo',
-        fieldId: `sample-row-${s.id}`,
-        message: `${s.type} "${sid || `#${idx + 1}`}" requires a valid concentration`,
-      });
-    }
-  });
-
-  return issues;
+  return issues.concat(sampleIssues(m));
 }

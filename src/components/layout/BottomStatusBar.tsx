@@ -15,6 +15,7 @@ export function BottomStatusBar() {
   const setAuditDialogOpen = useWorkbenchStore((s) => s.setAuditDialogOpen);
 
   const activeMethod = !inMethods || activeTab === 'explorer' ? null : (methods.find((m) => m.id === activeTab) ?? null);
+  const formatting = useWorkbenchStore(s => !!activeMethod && !!s.formatDrafts[activeMethod.id]);
   const issues = validateMethodRecord(activeMethod);
 
   return (
@@ -47,12 +48,13 @@ export function BottomStatusBar() {
           noWrap
           sx={{ color: 'inherit', display: { xs: 'none', lg: 'block' }, opacity: 0.85 }}
         >
-          {activeMethod ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start' : 'Ctrl+B Sidebar'}
+          {activeMethod && !formatting ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start' : 'Ctrl+B Sidebar'}
         </Typography>
       </Stack>
 
       <Stack direction="row" spacing={2} className="tabular-nums" sx={{ alignItems: 'center', flexShrink: 0 }}>
-        {activeMethod && (
+        {formatting && <Typography variant="body2">Table preview mode</Typography>}
+        {activeMethod && !formatting && (
           <>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
               <Box

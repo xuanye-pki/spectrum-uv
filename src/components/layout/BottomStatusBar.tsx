@@ -46,7 +46,7 @@ export function BottomStatusBar() {
         <Typography
           variant="body2"
           noWrap
-          sx={{ color: 'inherit', display: { xs: 'none', lg: 'block' }, opacity: 0.85 }}
+          sx={{ color: 'inherit', display: { xs: 'none', lg: 'block' } }}
         >
           {activeMethod && !formatting ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start' : 'Ctrl+B Sidebar'}
         </Typography>

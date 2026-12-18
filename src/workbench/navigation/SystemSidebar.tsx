@@ -53,7 +53,7 @@ export function SystemSidebar() {
               <Divider sx={{ borderColor: 'var(--wb-rule)', my: 0.75, mx: 0.5 }} />
             ) : null}
 
-            <List dense disablePadding>
+            <List component="div" dense disablePadding>
               {group.items.map((item) => {
                 const selected = Boolean(matchPath(item.path, pathname));
                 const button = (

@@ -65,6 +65,7 @@ interface FolderTreeProps {
   onToggleExpand: (folderId: string) => void;
   counts?: ReadonlyMap<string, number>;
   compact?: boolean;
+  scrollSelectedIntoView?: boolean;
   onRequestCreateSubfolder?: (parentFolder: MethodFolder) => void;
   onRenameFolder?: (folderId: string, newName: string) => FolderMutationResult;
   onRequestMoveFolder?: (folder: MethodFolder) => void;
@@ -85,7 +86,7 @@ interface MenuState {
   mousePosition?: { left: number; top: number };
 }
 
-const INDENT_STEP_PX = 14;
+const INDENT_STEP_PX = 12;
 const BASE_PADDING_PX = 6;
 const AUTO_EXPAND_DELAY_MS = 550;
 
@@ -285,7 +286,7 @@ function FolderTreeRow({
           display: 'flex',
           alignItems: 'center',
           gap: 0.5,
-          minHeight: compact ? 26 : 'var(--wb-tree-row, 28px)',
+          minHeight: compact ? 24 : 'var(--wb-tree-row, 28px)',
           pl: `${BASE_PADDING_PX + depth * INDENT_STEP_PX}px`,
           pr: 0.75,
           py: 0.25,
@@ -666,6 +667,7 @@ function FolderTreeRow({
                   {hasActions && (
                     <IconButton
                       size="small"
+                      tabIndex={isSelected || isMenuTarget ? 0 : -1}
                       className="wb-tree-actions"
                       aria-label={`Folder actions for ${folder.name}`}
                       aria-haspopup="menu"
@@ -784,6 +786,7 @@ export function FolderTree({
   onToggleExpand,
   counts,
   compact = false,
+  scrollSelectedIntoView = false,
   onRequestCreateSubfolder,
   onRenameFolder,
   onRequestMoveFolder,
@@ -875,6 +878,15 @@ export function FolderTree({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [recentDrop]);
+
+  // Optionally scroll the selected folder into view (e.g., inside SaveMethodDialog)
+  useEffect(() => {
+    if (!scrollSelectedIntoView || !selectedId) return;
+    const frame = window.requestAnimationFrame(() => {
+      itemRefs.current.get(selectedId)?.scrollIntoView({ block: 'center' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [scrollSelectedIntoView, selectedId]);
 
   // Focus & select text when entering inline rename mode
   useEffect(() => {
@@ -1076,6 +1088,17 @@ export function FolderTree({
         if (onRequestDeleteFolder) {
           event.preventDefault();
           onRequestDeleteFolder(node.folder);
+        }
+        break;
+      }
+      case 'ContextMenu':
+      case 'F10': {
+        if (hasActions && (event.key === 'ContextMenu' || event.shiftKey)) {
+          event.preventDefault();
+          const rowEl = itemRefs.current.get(node.folder.id);
+          if (rowEl) {
+            setMenuState({ folder: node.folder, anchorEl: rowEl });
+          }
         }
         break;
       }

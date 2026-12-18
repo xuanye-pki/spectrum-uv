@@ -17,6 +17,7 @@ import {
   type InstrumentSubType,
   type MethodFolder,
   type MethodRecord,
+  type MethodStatus,
   type MethodType,
   type WorkbenchSection,
 } from '@/schemas/methodSchema';
@@ -502,6 +503,7 @@ interface WorkbenchStoreState {
   explorerFolderId: string;
   explorerSearch: string;
   explorerTypeFilter: 'ALL' | MethodType;
+  explorerStatusFilter: 'ALL' | MethodStatus;
   explorerSelectedId: number | null;
   explorerInspectorOpen: boolean;
 
@@ -547,10 +549,13 @@ interface WorkbenchStoreState {
   setExplorerFolder: (id: string) => void;
   setExplorerSearch: (q: string) => void;
   setExplorerTypeFilter: (t: 'ALL' | MethodType) => void;
+  setExplorerStatusFilter: (s: 'ALL' | MethodStatus) => void;
+  resetExplorerFilters: () => void;
   setExplorerSelectedId: (id: number | null) => void;
   setExplorerInspectorOpen: (open: boolean) => void;
   toggleExplorerInspector: () => void;
   toggleFavorite: (id: number) => void;
+  deleteMethod: (id: number) => { ok: boolean; error?: string };
 
   createFolder: (params: { name: string; parentId: string | null }) => FolderMutationResult;
   renameFolder: (folderId: string, name: string) => FolderMutationResult;
@@ -579,13 +584,20 @@ interface WorkbenchStoreState {
   openNewDialog: (mode?: 'blank' | 'clone' | 'import', cloneId?: number) => void;
   closeNewDialog: () => void;
   createBlankMethod: (params: { instrumentSubType: InstrumentSubType; methodType: MethodType; name: string; folderId: string }) => void;
-  createClonedMethod: (sourceId: number, name: string) => void;
-  createImportedMethod: (fileName: string) => void;
+  createClonedMethod: (sourceId: number, name: string, folderId?: string) => void;
+  createImportedMethod: (fileName: string, folderId?: string) => void;
 
   openSaveDialog: (isSaveAs: boolean) => void;
   closeSaveDialog: () => void;
   saveCurrentMethodDirect: () => void;
-  confirmSaveDialog: (params: { name: string; description: string; folderId: string; isSaveAs: boolean; saveCalibration?: boolean }) => void;
+  confirmSaveDialog: (params: {
+    name: string;
+    description: string;
+    folderId: string;
+    isSaveAs: boolean;
+    saveCorrection?: boolean;
+    saveCalibration?: boolean;
+  }) => void;
 
   setFormatDraft: (id: number, format?: MethodRecord['tableFormat']) => void;
   setAuditDialogOpen: (open: boolean) => void;
@@ -627,6 +639,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   explorerFolderId: 'all',
   explorerSearch: '',
   explorerTypeFilter: 'ALL',
+  explorerStatusFilter: 'ALL',
   explorerSelectedId: 101,
   explorerInspectorOpen: readPref('explorer-inspector') !== 'false',
 
@@ -722,6 +735,8 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   setExplorerFolder: (id) => set({ explorerFolderId: id }),
   setExplorerSearch: (q) => set({ explorerSearch: q }),
   setExplorerTypeFilter: (t) => set({ explorerTypeFilter: t }),
+  setExplorerStatusFilter: (status) => set({ explorerStatusFilter: status }),
+  resetExplorerFilters: () => set({ explorerSearch: '', explorerTypeFilter: 'ALL', explorerStatusFilter: 'ALL' }),
   setExplorerSelectedId: (id) => set({ explorerSelectedId: id }),
   setExplorerInspectorOpen: (open) => {
     writePref('explorer-inspector', String(open));
@@ -737,6 +752,57 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     set((state) => ({
       methods: state.methods.map((m) => (m.id === id ? { ...m, isFavorited: !m.isFavorited } : m)),
     })),
+
+  deleteMethod: (id) => {
+    const state = get();
+    const index = state.methods.findIndex((m) => m.id === id);
+    if (index === -1) {
+      return { ok: false, error: 'Method not found' };
+    }
+    const target = state.methods[index];
+    if (isMethodReadOnly(target)) {
+      const error = `Cannot delete controlled ${target.status.toLowerCase()} method`;
+      get().notify(error, 'warning');
+      return { ok: false, error };
+    }
+
+    const snapshot = deepClone(target);
+    const nextMethods = state.methods.filter((m) => m.id !== id);
+    const openTabs = state.openTabs.filter((t) => t !== id);
+    const activeTab = state.activeTab === id ? (openTabs[openTabs.length - 1] ?? 'explorer') : state.activeTab;
+    const explorerSelectedId = state.explorerSelectedId === id ? (nextMethods[0]?.id ?? null) : state.explorerSelectedId;
+    const wavelengthDrafts = { ...state.wavelengthDrafts };
+    delete wavelengthDrafts[id];
+
+    set({
+      methods: nextMethods,
+      openTabs,
+      activeTab,
+      explorerSelectedId,
+      wavelengthDrafts,
+      formatDrafts: { ...state.formatDrafts, [id]: undefined },
+    });
+
+    get().addAuditLog('DELETE_METHOD', target.name, `Moved draft method (v${target.version}) to Recycle Bin`);
+    get().notify(`Deleted "${target.name}"`, 'info', {
+      durationMs: 5200,
+      actions: [
+        {
+          label: 'Undo',
+          onClick: () => {
+            const current = get();
+            if (current.methods.some((m) => m.id === snapshot.id)) return;
+            const restored = [...current.methods];
+            restored.splice(Math.min(index, restored.length), 0, snapshot);
+            set({ methods: restored, explorerSelectedId: snapshot.id });
+            get().addAuditLog('RESTORE_METHOD', snapshot.name, `Restored method (v${snapshot.version})`);
+            get().notify(`Restored "${snapshot.name}"`, 'success');
+          },
+        },
+      ],
+    });
+    return { ok: true };
+  },
 
   createFolder: ({ name, parentId }) => {
     const state = get();
@@ -1148,13 +1214,17 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     get().notify(`Created and opened "${created.name}"`, 'success');
   },
 
-  createClonedMethod: (sourceId, name) => {
+  createClonedMethod: (sourceId, name, folderId) => {
     const state = get();
     const src = state.methods.find((m) => m.id === sourceId) ?? state.methods[0];
+    if (!src) return;
     const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
     const cloned = deepClone(src);
     cloned.id = newId;
     cloned.name = name.trim() || `${src.name}_Copy`;
+    if (folderId && state.folders.some((f) => f.id === folderId && !f.virtual)) {
+      cloned.folderId = folderId;
+    }
     cloned.status = 'Draft';
     cloned.version = 1;
     cloned.dirty = true;
@@ -1172,12 +1242,15 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     get().notify(`Cloned "${cloned.name}" from "${src.name}"`, 'success');
   },
 
-  createImportedMethod: (fileName) => {
+  createImportedMethod: (fileName, folderId) => {
     const state = get();
     const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
+    const resolvedFolderId =
+      folderId && state.folders.some((f) => f.id === folderId && !f.virtual) ? folderId : undefined;
     const created = createMethodSeed({
       id: newId,
       name: (fileName || 'Imported_UV_SOP').replace(/\.wlmx$/i, ''),
+      folderId: resolvedFolderId,
       methodType: 'Scan',
       description: 'Imported from .wlmx method package',
       status: 'Draft',
@@ -1221,7 +1294,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     get().notify(`Method "${cur.name}" saved`, 'success');
   },
 
-  confirmSaveDialog: ({ name, description, folderId, isSaveAs, saveCalibration = true }) => {
+  confirmSaveDialog: ({ name, description, folderId, isSaveAs, saveCorrection = true, saveCalibration = true }) => {
     const state = get();
     if (state.activeTab === 'explorer') return;
     const idx = state.methods.findIndex((m) => m.id === state.activeTab);
@@ -1229,9 +1302,13 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     const cur = state.methods[idx];
 
     if (!canSave(state, cur)) return;
+    const nextCorrection = saveCorrection
+      ? cur.correction
+      : { ...cur.correction, use100Baseline: false, use0Baseline: false };
     if (isSaveAs) {
       const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
       const copy = deepClone(cur);
+      copy.correction = deepClone(nextCorrection);
       copy.responses = saveCalibration ? copy.responses : {};
       copy.id = newId;
       copy.name = name.trim();
@@ -1254,6 +1331,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       const nextMethods = [...state.methods];
       nextMethods[idx] = {
         ...cur,
+        correction: nextCorrection,
         responses: saveCalibration ? cur.responses : {},
         name: name.trim(),
         description: description.trim(),

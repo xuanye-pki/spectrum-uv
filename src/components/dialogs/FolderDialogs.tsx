@@ -275,7 +275,7 @@ export function DeleteFolderDialog({
                 Delete "{folder?.name}"?
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25, overflowWrap: 'anywhere' }}>
-                {impact.path}
+                {folder?.parentId ? impact.path : 'Library Root'}
               </Typography>
             </Box>
 

@@ -75,6 +75,7 @@ export default function App() {
       '--wb-splitter': px(spacing.shell.splitterLine),
       '--wb-hit-area': px(spacing.shell.splitterHitArea),
       '--wb-control': px(sizes.control),
+      '--wb-tree-row': px(sizes.treeRow),
       '--wb-panel-header': px(sizes.panelHeader),
       '--wb-form-gap': px(sizes.formGap),
       '--wb-label-gap': px(sizes.labelGap),

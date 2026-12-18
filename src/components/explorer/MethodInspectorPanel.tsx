@@ -74,10 +74,10 @@ function formatSampleBreakdown(method: MethodRecord): string {
     counts[row.type] += 1;
   }
   const segments: string[] = [];
-  if (counts.Blank > 0) segments.push(`${counts.Blank} Blank`);
-  if (counts.Standard > 0) segments.push(`${counts.Standard} Std`);
-  if (counts.Sample > 0) segments.push(`${counts.Sample} Sample`);
-  if (counts.Control > 0) segments.push(`${counts.Control} Ctrl`);
+  if (counts.Blank > 0) segments.push(`${counts.Blank}\u00A0Blank`);
+  if (counts.Standard > 0) segments.push(`${counts.Standard}\u00A0Std`);
+  if (counts.Sample > 0) segments.push(`${counts.Sample}\u00A0Sample`);
+  if (counts.Control > 0) segments.push(`${counts.Control}\u00A0Ctrl`);
   return `${total} total (${segments.join(' · ')})`;
 }
 
@@ -108,7 +108,7 @@ function SummaryMetric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function SummaryRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <Stack
       direction="row"
@@ -120,7 +120,7 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
       </Typography>
       <Typography
         variant="body2"
-        sx={{ fontWeight: 500, textAlign: 'right', overflowWrap: 'anywhere', fontSize: 12.5 }}
+        sx={{ fontWeight: 500, textAlign: 'right', overflowWrap: 'break-word', fontSize: 12.5 }}
       >
         {value}
       </Typography>
@@ -188,7 +188,7 @@ export function MethodInspectorPanel({
           flexShrink: 0,
         }}
       >
-        <Typography variant="h3" noWrap>
+        <Typography variant="h3" component="h2" noWrap>
           Method Inspector
         </Typography>
         <Tooltip title="Hide method inspector">
@@ -211,7 +211,7 @@ export function MethodInspectorPanel({
           p: 'var(--wb-inset)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 1.5,
+          gap: 'var(--wb-field-gap, 14px)',
           overflowY: 'auto',
         }}
       >
@@ -275,6 +275,45 @@ export function MethodInspectorPanel({
                     }}
                   >
                     Unsaved
+                  </Box>
+                )}
+                {issues.length === 0 ? (
+                  <Box
+                    component="span"
+                    sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '3px',
+                      px: 0.75,
+                      py: '1px',
+                      borderRadius: 'var(--wb-radius)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: 'var(--wb-good)',
+                      bgcolor: 'var(--wb-good-bg)',
+                    }}
+                  >
+                    <CheckCircle2 size={11} aria-hidden="true" />
+                    Ready
+                  </Box>
+                ) : (
+                  <Box
+                    component="span"
+                    sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '3px',
+                      px: 0.75,
+                      py: '1px',
+                      borderRadius: 'var(--wb-radius)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: 'var(--wb-danger)',
+                      bgcolor: 'var(--wb-danger-bg)',
+                    }}
+                  >
+                    <AlertCircle size={11} aria-hidden="true" />
+                    {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
                   </Box>
                 )}
               </Stack>
@@ -370,8 +409,10 @@ export function MethodInspectorPanel({
                 <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>
                   <Clock size={13} style={{ color: 'var(--wb-muted)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
                   <Box sx={{ minWidth: 0 }}>
-                    <Tooltip title={formatDateTimeTooltip(method.updatedAt)} placement="left">
+                    <Tooltip title={formatDateTimeTooltip(method.updatedAt)} placement="left" describeChild>
                       <Typography
+                        component="time"
+                        dateTime={method.updatedAt}
                         variant="caption"
                         className="tabular-nums"
                         sx={{ display: 'block', color: 'var(--wb-text)', fontWeight: 500, lineHeight: 1.4 }}
@@ -405,10 +446,10 @@ export function MethodInspectorPanel({
                   border: '1px solid var(--wb-rule)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 1,
+                  gap: 'var(--wb-form-gap, 8px)',
                 }}
               >
-                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--wb-form-gap, 8px)' }}>
                   <SummaryMetric label="Method Type" value={methodTypeLabel} />
                   <SummaryMetric label="Instrument" value={method.instrumentSubType} />
 
@@ -491,7 +532,7 @@ export function MethodInspectorPanel({
                   border: '1px solid var(--wb-rule)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 1,
+                  gap: 'var(--wb-form-gap, 8px)',
                 }}
               >
                 {isQuant && (
@@ -505,7 +546,14 @@ export function MethodInspectorPanel({
                       value={`${CALIBRATION_LABELS[method.quant.calibrationType]} · ${method.quant.curveType}`}
                     />
                     {method.quant.checkR2 && (
-                      <SummaryRow label="QC Gate" value={`R² ≥ ${method.quant.r2Limit}`} />
+                      <SummaryRow
+                        label="QC Gate"
+                        value={
+                          <Box component="span" sx={{ fontFamily: 'system-ui, "Segoe UI", sans-serif' }}>
+                            R² ≥ {method.quant.r2Limit}
+                          </Box>
+                        }
+                      />
                     )}
                     <Divider />
                   </>
@@ -533,37 +581,28 @@ export function MethodInspectorPanel({
                     </Typography>
                   )}
                 </Box>
-
-                <Divider />
-
-                {/* Validation Readiness */}
-                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Typography variant="caption" color="text.secondary">
-                    Validation
-                  </Typography>
-                  {issues.length === 0 ? (
-                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'var(--wb-good)' }}>
-                      <CheckCircle2 size={13} aria-hidden="true" />
-                      <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>
-                        Ready (0 issues)
-                      </Typography>
-                    </Stack>
-                  ) : (
-                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'var(--wb-danger)' }}>
-                      <AlertCircle size={13} aria-hidden="true" />
-                      <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>
-                        {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
-                      </Typography>
-                    </Stack>
-                  )}
-                </Stack>
               </Box>
             </Box>
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">
-            No method selected
-          </Typography>
+          <Stack
+            spacing={0.5}
+            sx={{
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              px: 2,
+              color: 'var(--wb-muted)',
+            }}
+          >
+            <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--wb-text)' }}>
+              No method selected
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Select a method from the list to inspect its parameters.
+            </Typography>
+          </Stack>
         )}
       </Box>
 
@@ -580,11 +619,26 @@ export function MethodInspectorPanel({
             flexShrink: 0,
           }}
         >
-          <Button variant="contained" onClick={() => onOpenMethod(method.id)}>
+          <Button
+            variant="outlined"
+            onClick={() => onOpenMethod(method.id)}
+            sx={{
+              fontWeight: 600,
+              '&:not(.Mui-disabled)': {
+                color: 'var(--wb-accent)',
+                borderColor: 'var(--wb-selection-border)',
+                bgcolor: 'var(--wb-selection)',
+                '&:hover': {
+                  borderColor: 'var(--wb-accent)',
+                  bgcolor: 'var(--wb-selection)',
+                },
+              },
+            }}
+          >
             Open Method
           </Button>
           <Button variant="outlined" onClick={() => onCloneMethod(method.id)}>
-            Clone Method
+            Clone
           </Button>
         </Box>
       )}

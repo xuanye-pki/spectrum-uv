@@ -28,7 +28,7 @@ export const colors = {
     border: '#D8DCE4',
     borderStrong: '#8492A6',
     onSurface: '#20242D',
-    textSecondary: '#626C7C',
+    textSecondary: '#596273',
     status: {
       neutral: '#626C7C',
       information: '#2563A6',

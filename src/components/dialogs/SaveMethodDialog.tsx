@@ -13,7 +13,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { FolderPlus, X } from 'lucide-react';
+import { FolderPlus, Save, X } from 'lucide-react';
 import {
   buildFolderTree,
   getExpandableFolderIds,
@@ -64,6 +64,7 @@ export function SaveMethodDialog() {
     const latestFolders = useWorkbenchStore.getState().folders;
     setName(isSaveAs ? `${activeMethod.name}_Copy` : activeMethod.name);
     setNameTouched(false);
+    setSaveCorrection(true);
     setSaveCalibration(true);
     setDescription(activeMethod.description);
     const realFolders = getRealFolders(latestFolders);
@@ -131,13 +132,29 @@ export function SaveMethodDialog() {
       notify('Method name is required', 'error');
       return;
     }
-    confirmSaveDialog({ name, description, folderId, isSaveAs, saveCalibration });
+    confirmSaveDialog({ name, description, folderId, isSaveAs, saveCorrection, saveCalibration });
   };
 
   return (
-    <Dialog open={open} onClose={closeSaveDialog} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="h6" component="span">{isSaveAs ? 'Save Method As' : 'Save Method'}</Typography>
+    <Dialog open={open} onClose={closeSaveDialog} maxWidth="md" fullWidth aria-labelledby="save-method-title">
+      <DialogTitle
+        id="save-method-title"
+        sx={{
+          py: 1.5,
+          px: 2.5,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Save size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
+          <Typography variant="h6" component="span">
+            {isSaveAs ? 'Save Method As' : 'Save Method'}
+          </Typography>
+        </Stack>
         <IconButton onClick={closeSaveDialog} aria-label="Close">
           <X size={16} />
         </IconButton>
@@ -192,6 +209,7 @@ export function SaveMethodDialog() {
                   onRequestDeleteFolder={setDeleteTarget}
                   onMoveFolder={handleMoveFolder}
                   compact
+                  scrollSelectedIntoView
                 />
               </Box>
               <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>

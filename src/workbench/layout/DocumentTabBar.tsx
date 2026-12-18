@@ -58,6 +58,8 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
 
   return (
     <Box
+      component="nav"
+      aria-label="Open workspaces"
       sx={{
         height: 'var(--wb-tabs)',
         flexShrink: 0,
@@ -70,8 +72,6 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
       }}
     >
       <Box
-        role="tablist"
-        aria-label="Open workspaces"
         sx={{
           display: 'flex',
           alignItems: 'stretch',
@@ -112,8 +112,7 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
                 component="button"
                 type="button"
                 id={`doc-tab-${tabKey}`}
-                role="tab"
-                aria-selected={isSelected}
+                aria-current={isSelected ? 'page' : undefined}
                 tabIndex={isSelected ? 0 : -1}
                 title={locked ? `${title} (Read-only)` : method?.dirty ? `${title} (Unsaved changes)` : title}
                 onClick={() => activate(tabKey)}
@@ -152,6 +151,7 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
                 {method?.dirty && (
                   <Box
                     component="span"
+                    role="img"
                     aria-label="Unsaved changes"
                     title="Unsaved changes"
                     sx={{

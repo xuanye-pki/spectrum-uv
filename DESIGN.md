@@ -21,7 +21,7 @@ colors:
     border: "#D8DCE4"
     border-strong: "#8492A6"
     on-surface: "#20242D"
-    text-secondary: "#626C7C"
+    text-secondary: "#596273"
     status-neutral: "#626C7C"
     status-information: "#2563A6"
     status-positive: "#237A57"

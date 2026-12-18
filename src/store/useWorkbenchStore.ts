@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import {
+  getInstrumentIntervalConstraint,
+  INSTRUMENT_CAPABILITIES,
   isMethodReadOnly,
   type InstrumentSubType,
   type MethodRecord,
@@ -69,13 +71,23 @@ function nowTimeStr(): string {
 }
 
 export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodRecord {
+  const instrumentSubType = overrides.instrumentSubType ?? 'Lambda 365+';
+  const capability = INSTRUMENT_CAPABILITIES[instrumentSubType];
+  const supportedSlits = capability.slitWidths;
+  const defaultSlit = supportedSlits.includes(1.0) ? 1.0 : supportedSlits[0];
+  const ivConstraint = getInstrumentIntervalConstraint(instrumentSubType, 480);
+  const defaultInterval =
+    ivConstraint.mode === 'input'
+      ? (1.0 >= ivConstraint.min && 1.0 <= ivConstraint.max ? 1.0 : ivConstraint.min)
+      : (ivConstraint.options.includes(1.0) ? 1.0 : ivConstraint.options[0]);
+
   return {
     id: overrides.id ?? Math.floor(200 + Math.random() * 700),
     name: overrides.name ?? 'New Method',
     description: overrides.description ?? '',
     folderId: overrides.folderId ?? 'f_bio',
     methodType: overrides.methodType ?? 'ScanningQuant',
-    instrumentSubType: overrides.instrumentSubType ?? 'Lambda 365+',
+    instrumentSubType,
     status: overrides.status ?? 'Draft',
     version: overrides.version ?? 1,
     isFavorited: overrides.isFavorited ?? false,
@@ -87,9 +99,9 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
       start: 200,
       end: 400,
       ordinateType: 'Absorbance',
-      slitWidth: 1.0,
-      scanSpeed: 480,
-      interval: 1.0,
+      slitWidth: defaultSlit,
+      scanSpeed: ivConstraint.effectiveSpeed,
+      interval: defaultInterval,
       isUVLamp: true,
       isVisibleLamp: true,
       lampChangeOverWavelength: 319.2,

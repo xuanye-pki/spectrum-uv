@@ -199,6 +199,12 @@ export const INSTRUMENT_SUBTYPES: InstrumentSubType[] = [
   'Lambda 45',
 ];
 
+export interface InstrumentCapability {
+  slitWidths: number[];
+  intervalMode: 'discrete' | 'input';
+  scanSpeedIntervals: Record<number, number[]>;
+}
+
 export const SCAN_SPEED_INTERVALS: Record<number, number[]> = {
   120: [0.1, 0.2, 0.5, 1.0],
   240: [0.2, 0.5, 1.0, 2.0],
@@ -206,6 +212,56 @@ export const SCAN_SPEED_INTERVALS: Record<number, number[]> = {
   960: [1.0, 2.0, 5.0],
   1920: [2.0, 5.0],
 };
+
+const INPUT_SCAN_SPEED_RANGES: Record<number, [number, number]> = {
+  120: [0.1, 10.0],
+  240: [0.2, 10.0],
+  480: [0.5, 10.0],
+  960: [1.0, 10.0],
+};
+
+export const INSTRUMENT_CAPABILITIES: Record<InstrumentSubType, InstrumentCapability> = {
+  'Lambda 365+': {
+    slitWidths: [0.5, 1.0, 2.0, 5.0, 20.0],
+    intervalMode: 'discrete',
+    scanSpeedIntervals: SCAN_SPEED_INTERVALS,
+  },
+  'Lambda 365': {
+    slitWidths: [0.5, 1.0, 2.0, 5.0, 20.0],
+    intervalMode: 'discrete',
+    scanSpeedIntervals: SCAN_SPEED_INTERVALS,
+  },
+  'Lambda P (LP)': {
+    slitWidths: [0.5, 1.0, 2.0, 4.0],
+    intervalMode: 'input',
+    scanSpeedIntervals: INPUT_SCAN_SPEED_RANGES,
+  },
+  'Lambda 45': {
+    slitWidths: [2.0],
+    intervalMode: 'input',
+    scanSpeedIntervals: INPUT_SCAN_SPEED_RANGES,
+  },
+};
+
+export const INSTRUMENT_SLIT_WIDTHS: Record<InstrumentSubType, number[]> = {
+  'Lambda 365+': INSTRUMENT_CAPABILITIES['Lambda 365+'].slitWidths,
+  'Lambda 365': INSTRUMENT_CAPABILITIES['Lambda 365'].slitWidths,
+  'Lambda P (LP)': INSTRUMENT_CAPABILITIES['Lambda P (LP)'].slitWidths,
+  'Lambda 45': INSTRUMENT_CAPABILITIES['Lambda 45'].slitWidths,
+};
+
+export function getInstrumentIntervalConstraint(subType: InstrumentSubType, scanSpeed: number) {
+  const cap = INSTRUMENT_CAPABILITIES[subType];
+  const speeds = Object.keys(cap.scanSpeedIntervals).map(Number);
+  const effectiveSpeed = speeds.includes(scanSpeed) ? scanSpeed : (speeds.includes(480) ? 480 : speeds[0]);
+  const raw = cap.scanSpeedIntervals[effectiveSpeed] ?? [0.5, 10.0];
+  if (cap.intervalMode === 'input') {
+    const min = raw[0] ?? 0.1;
+    const max = raw[1] ?? 10.0;
+    return { mode: 'input' as const, min, max, options: [] as number[], speeds, effectiveSpeed };
+  }
+  return { mode: 'discrete' as const, min: raw[0] ?? 0.1, max: raw[raw.length - 1] ?? 5.0, options: raw, speeds, effectiveSpeed };
+}
 
 export const METHOD_FOLDERS: MethodFolder[] = [
   { id: 'all', name: 'All Methods', virtual: true },
@@ -245,6 +301,25 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
         section: 'dataCollection',
         fieldId: fieldMap[pathKey] ?? 'dc-start',
         message: iss.message,
+      });
+    }
+  }
+
+  // 1b. Instrument-aware Data Interval constraint check (scan methods)
+  if (m.methodType !== 'WavelengthProgram' && m.methodType !== 'WavelengthQuant') {
+    const ivSpec = getInstrumentIntervalConstraint(m.instrumentSubType, m.dataCollection.scanSpeed);
+    const iv = m.dataCollection.interval;
+    if (ivSpec.mode === 'input' && (!Number.isFinite(iv) || iv < ivSpec.min || iv > ivSpec.max)) {
+      issues.push({
+        section: 'dataCollection',
+        fieldId: 'dc-interval',
+        message: `Data interval must be between ${ivSpec.min} and ${ivSpec.max} nm at ${ivSpec.effectiveSpeed} nm/min`,
+      });
+    } else if (ivSpec.mode === 'discrete' && !ivSpec.options.includes(iv)) {
+      issues.push({
+        section: 'dataCollection',
+        fieldId: 'dc-interval',
+        message: `Data interval ${iv} nm is not supported at ${ivSpec.effectiveSpeed} nm/min on ${m.instrumentSubType}`,
       });
     }
   }

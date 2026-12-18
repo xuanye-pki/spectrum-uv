@@ -1,22 +1,15 @@
-import {
-  Alert,
-  Box,
-  Checkbox,
-  FormControlLabel,
-  IconButton,
-  MenuItem,
-  Paper,
-  Radio,
-  RadioGroup,
-  Stack,
-  Switch,
-  TextField,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import { HelpCircle } from 'lucide-react';
+import { Alert, Box, Checkbox, Divider, FormControlLabel, Stack, Typography } from '@mui/material';
 import type { MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
+import {
+  FormCardGrid,
+  FormInput,
+  FormSectionCard,
+  FormSegmented,
+  FormSelect,
+  FormSwitchRow,
+  FormUnitInput,
+} from '@/components/form';
 
 interface SectionProps {
   method: MethodRecord;
@@ -41,36 +34,24 @@ export function AccessoriesSection({ method, readOnly }: SectionProps) {
 
       <Stack spacing={1.25}>
         {items.map((item) => (
-          <Paper
+          <FormSwitchRow
             key={item.key}
-            variant="outlined"
-            sx={{ p: 1.75, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, borderColor: 'divider' }}
-          >
-            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              <Typography variant="subtitle2">{item.name}</Typography>
-              <Tooltip title={item.impact}>
-                <IconButton size="small" aria-label={`About ${item.name}`} sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
-                  <HelpCircle size={14} />
-                </IconButton>
-              </Tooltip>
-            </Stack>
-            <Switch
-              disabled={readOnly}
-              checked={method.accessories[item.key]}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                mutateActiveMethod((m) => {
-                  m.accessories[item.key] = checked;
-                  if (item.key === 'peltier' && checked && !m.accessories.cellChanger) {
-                    m.accessories.cellChanger = true;
-                  }
-                });
-                if (item.key === 'peltier' && checked && !method.accessories.cellChanger) {
-                  notify('Hardware linkage: Enabling Peltier automatically enabled Cell Changer', 'info');
+            label={item.name}
+            tooltip={item.impact}
+            disabled={readOnly}
+            checked={method.accessories[item.key]}
+            onChange={(checked) => {
+              mutateActiveMethod((m) => {
+                m.accessories[item.key] = checked;
+                if (item.key === 'peltier' && checked && !m.accessories.cellChanger) {
+                  m.accessories.cellChanger = true;
                 }
-              }}
-            />
-          </Paper>
+              });
+              if (item.key === 'peltier' && checked && !method.accessories.cellChanger) {
+                notify('Hardware linkage: Enabling Peltier automatically enabled Cell Changer', 'info');
+              }
+            }}
+          />
         ))}
       </Stack>
     </Stack>
@@ -84,34 +65,34 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
   const disabled = readOnly || isEnergy;
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 920 }}>
+    <Stack spacing={2} sx={{ maxWidth: 960 }}>
       <Typography variant="h2">Baseline Corrections</Typography>
 
       {isEnergy && (
         <Alert severity="info">Ordinate mode is currently set to Energy ({method.dataCollection.ordinateType}); baseline corrections are disabled.</Alert>
       )}
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
-        <Paper variant="outlined" sx={{ p: 2, borderColor: 'divider' }}>
-          <Typography variant="subtitle2" sx={{ pb: 1, mb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-            Baseline Determination
-          </Typography>
-          <Stack spacing={1.5}>
-            <TextField
-              select
-              label="Collection Mode"
-              disabled={disabled}
-              value={c.collectionType}
-              onChange={(e) =>
-                mutateActiveMethod((m) => {
-                  m.correction.collectionType = e.target.value as MethodRecord['correction']['collectionType'];
-                })
-              }
-            >
-              <MenuItem value="AlwaysTaskStart">Always at Task Start</MenuItem>
-              <MenuItem value="AsRequiredTaskStart">As Required at Task Start</MenuItem>
-              <MenuItem value="Import">Import Existing Baseline</MenuItem>
-            </TextField>
+      <FormCardGrid minTwoColWidth={680}>
+        <FormSectionCard title="Baseline Determination">
+          <FormSelect
+            label="Collection Mode"
+            disabled={disabled}
+            value={c.collectionType}
+            options={[
+              { value: 'AlwaysTaskStart', label: 'Always at Task Start' },
+              { value: 'AsRequiredTaskStart', label: 'As Required at Task Start' },
+              { value: 'Import', label: 'Import Existing Baseline' },
+            ]}
+            onChange={(val) =>
+              mutateActiveMethod((m) => {
+                m.correction.collectionType = val;
+              })
+            }
+          />
+
+          <Divider />
+
+          <Stack spacing={0.75}>
             <FormControlLabel
               control={
                 <Checkbox
@@ -141,60 +122,49 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
               label="0%T Dark Baseline Correction"
             />
           </Stack>
-        </Paper>
+        </FormSectionCard>
 
-        <Paper variant="outlined" sx={{ p: 2, borderColor: 'divider' }}>
-          <Typography variant="subtitle2" sx={{ pb: 1, mb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-            Baseline Expiration
-          </Typography>
-          <Stack spacing={1.5}>
-            <FormControlLabel
-              control={
-                <Checkbox
-                  disabled={disabled}
-                  checked={c.neverExpire}
-                  onChange={(e) =>
-                    mutateActiveMethod((m) => {
-                      m.correction.neverExpire = e.target.checked;
-                    })
-                  }
-                />
-              }
-              label="Never Expire"
-            />
-            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-              <TextField
-                label="Expires In"
-                type="number"
-                disabled={disabled || c.neverExpire}
-                value={c.expireTime}
+        <FormSectionCard title="Baseline Expiration">
+          <FormControlLabel
+            control={
+              <Checkbox
+                disabled={disabled}
+                checked={c.neverExpire}
                 onChange={(e) =>
                   mutateActiveMethod((m) => {
-                    m.correction.expireTime = Math.max(1, Number(e.target.value) || 1);
+                    m.correction.neverExpire = e.target.checked;
                   })
                 }
-                sx={{ width: 110 }}
-                slotProps={{ htmlInput: { min: 1, style: { textAlign: 'right' } } }}
               />
-              <TextField
-                select
-                label="Unit"
-                disabled={disabled || c.neverExpire}
-                value={c.expireUnit}
-                onChange={(e) =>
-                  mutateActiveMethod((m) => {
-                    m.correction.expireUnit = e.target.value as 'hours' | 'days';
-                  })
-                }
-                sx={{ width: 110 }}
-              >
-                <MenuItem value="hours">Hours</MenuItem>
-                <MenuItem value="days">Days</MenuItem>
-              </TextField>
-            </Stack>
-          </Stack>
-        </Paper>
-      </Box>
+            }
+            label="Never Expire"
+          />
+
+          <FormUnitInput
+            label="Expires In"
+            disabled={disabled || c.neverExpire}
+            min={1}
+            value={c.expireTime}
+            onValueChange={(raw) =>
+              mutateActiveMethod((m) => {
+                m.correction.expireTime = Math.max(1, Number(raw) || 1);
+              })
+            }
+            unitValue={c.expireUnit}
+            onUnitChange={(unit) =>
+              mutateActiveMethod((m) => {
+                m.correction.expireUnit = unit;
+              })
+            }
+            unitOptions={[
+              { value: 'hours', label: 'Hours' },
+              { value: 'days', label: 'Days' },
+            ]}
+            unitWidth={102}
+            sx={{ maxWidth: 240 }}
+          />
+        </FormSectionCard>
+      </FormCardGrid>
     </Stack>
   );
 }
@@ -204,115 +174,112 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
   const o = method.options;
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 920 }}>
+    <Stack spacing={2} sx={{ maxWidth: 960 }}>
       <Typography variant="h2">Output & Display Options</Typography>
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
-        <Paper variant="outlined" sx={{ p: 2, borderColor: 'divider' }}>
-          <Typography variant="subtitle2" sx={{ pb: 1, mb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-            Report & Archiving (Output)
-          </Typography>
-          <Stack spacing={1.5}>
-            <TextField
-              select
-              label="Report Template"
-              disabled={readOnly}
-              value={o.reportTemplate}
-              onChange={(e) =>
-                mutateActiveMethod((m) => {
-                  m.options.reportTemplate = e.target.value;
-                })
-              }
-            >
-              <MenuItem value="Standard_Quant_Report_v2">Standard_Quant_Report (rev. 2)</MenuItem>
-              <MenuItem value="USP_UV_Compliance_Report">USP_UV_Compliance_Report</MenuItem>
-              <MenuItem value="Compact_Summary_A4">Compact_Summary_A4</MenuItem>
-            </TextField>
+      <FormCardGrid minTwoColWidth={680}>
+        <FormSectionCard title="Report & Archiving">
+          <FormSelect
+            label="Report Template"
+            disabled={readOnly}
+            value={o.reportTemplate}
+            options={[
+              { value: 'Standard_Quant_Report_v2', label: 'Standard_Quant_Report (rev. 2)' },
+              { value: 'USP_UV_Compliance_Report', label: 'USP_UV_Compliance_Report' },
+              { value: 'Compact_Summary_A4', label: 'Compact_Summary_A4' },
+            ]}
+            onChange={(val) =>
+              mutateActiveMethod((m) => {
+                m.options.reportTemplate = val;
+              })
+            }
+          />
 
-            <TextField
-              select
-              label="Print / Export Frequency"
-              disabled={readOnly}
-              value={o.printFreq}
-              onChange={(e) =>
-                mutateActiveMethod((m) => {
-                  m.options.printFreq = e.target.value as MethodRecord['options']['printFreq'];
-                })
-              }
-            >
-              <MenuItem value="OnDemand">On Demand</MenuItem>
-              <MenuItem value="AfterEachSample">After Each Sample</MenuItem>
-              <MenuItem value="WhenTaskCompleted">When Task Completed</MenuItem>
-            </TextField>
+          <FormSelect
+            label="Print / Export Frequency"
+            disabled={readOnly}
+            value={o.printFreq}
+            options={[
+              { value: 'OnDemand', label: 'On Demand' },
+              { value: 'AfterEachSample', label: 'After Each Sample' },
+              { value: 'WhenTaskCompleted', label: 'When Task Completed' },
+            ]}
+            onChange={(val) =>
+              mutateActiveMethod((m) => {
+                m.options.printFreq = val;
+              })
+            }
+          />
 
-            <FormControlLabel
-              control={
-                <Checkbox
-                  disabled={readOnly}
-                  checked={o.saveToDb}
-                  onChange={(e) =>
-                    mutateActiveMethod((m) => {
-                      m.options.saveToDb = e.target.checked;
-                    })
-                  }
-                />
-              }
-              label="Print to Database"
-            />
-          </Stack>
-        </Paper>
+          <Divider />
 
-        <Paper variant="outlined" sx={{ p: 2, borderColor: 'divider' }}>
-          <Typography variant="subtitle2" sx={{ pb: 1, mb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-            Numeric Precision & Interpolation (Options)
-          </Typography>
-          <Stack spacing={1.5}>
-            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-              <RadioGroup
-                row
-                value={o.precisionMode}
+          <FormControlLabel
+            control={
+              <Checkbox
+                disabled={readOnly}
+                checked={o.saveToDb}
                 onChange={(e) =>
                   mutateActiveMethod((m) => {
-                    m.options.precisionMode = e.target.value as 'Decimal' | 'SigFigs';
+                    m.options.saveToDb = e.target.checked;
                   })
                 }
-              >
-                <FormControlLabel value="Decimal" disabled={readOnly} control={<Radio />} label="Decimal Places" />
-                <FormControlLabel value="SigFigs" disabled={readOnly} control={<Radio />} label="Significant Figures" />
-              </RadioGroup>
-              <TextField
-                type="number"
-                disabled={readOnly}
-                value={o.precisionMode === 'Decimal' ? o.decimalPlaces : o.sigFigs}
-                onChange={(e) => {
-                  const v = Math.max(0, Math.min(9, Number(e.target.value) || 0));
-                  mutateActiveMethod((m) => {
-                    if (m.options.precisionMode === 'Decimal') m.options.decimalPlaces = v;
-                    else m.options.sigFigs = Math.max(1, v);
-                  });
-                }}
-                sx={{ width: 76 }}
-                slotProps={{ htmlInput: { min: 0, max: 9, style: { textAlign: 'right' } } }}
               />
-            </Stack>
+            }
+            label="Print to Database"
+          />
+        </FormSectionCard>
 
-            <FormControlLabel
-              control={
-                <Checkbox
-                  disabled={readOnly}
-                  checked={o.linearInterpolation}
-                  onChange={(e) =>
-                    mutateActiveMethod((m) => {
-                      m.options.linearInterpolation = e.target.checked;
-                    })
-                  }
-                />
+        <FormSectionCard title="Numeric Precision & Interpolation">
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 92px', gap: 1.25, alignItems: 'start' }}>
+            <FormSegmented
+              label="Precision Mode"
+              disabled={readOnly}
+              value={o.precisionMode}
+              options={[
+                { value: 'Decimal', label: 'Decimal Places' },
+                { value: 'SigFigs', label: 'Sig. Figures' },
+              ]}
+              onChange={(val) =>
+                mutateActiveMethod((m) => {
+                  m.options.precisionMode = val;
+                })
               }
-              label="Linear Interpolation Between Points"
             />
-          </Stack>
-        </Paper>
-      </Box>
+            <FormInput
+              label="Digits"
+              type="number"
+              min={o.precisionMode === 'Decimal' ? 0 : 1}
+              max={9}
+              disabled={readOnly}
+              value={o.precisionMode === 'Decimal' ? o.decimalPlaces : o.sigFigs}
+              onChange={(e) => {
+                const v = Math.max(0, Math.min(9, Number(e.target.value) || 0));
+                mutateActiveMethod((m) => {
+                  if (m.options.precisionMode === 'Decimal') m.options.decimalPlaces = v;
+                  else m.options.sigFigs = Math.max(1, v);
+                });
+              }}
+            />
+          </Box>
+
+          <Divider />
+
+          <FormControlLabel
+            control={
+              <Checkbox
+                disabled={readOnly}
+                checked={o.linearInterpolation}
+                onChange={(e) =>
+                  mutateActiveMethod((m) => {
+                    m.options.linearInterpolation = e.target.checked;
+                  })
+                }
+              />
+            }
+            label="Linear Interpolation Between Points"
+          />
+        </FormSectionCard>
+      </FormCardGrid>
     </Stack>
   );
 }

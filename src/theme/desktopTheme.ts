@@ -172,28 +172,98 @@ export function createWorkbenchTheme(mode: ThemeMode = 'light', density: Density
         },
       },
       MuiInputLabel: {
+        defaultProps: {
+          shrink: true,
+        },
         styleOverrides: {
           root: {
             ...typography.labelSm,
-            [`&.${inputLabelClasses.outlined}.${inputLabelClasses.sizeSmall}:not(.${inputLabelClasses.shrink}):has(+ .${outlinedInputClasses.root} > input)`]:
-              {
-                top: sizes.control / 2,
-                transform: 'translate(14px, -50%)',
-              },
+            color: color.textSecondary,
+            [`&.${inputLabelClasses.focused}`]: {
+              color: color.accent,
+            },
+            [`&.${inputLabelClasses.error}`]: {
+              color: color.status.negative,
+            },
           },
         },
       },
       MuiOutlinedInput: {
         styleOverrides: {
-          root: {
+          root: ({ theme }) => ({
             borderRadius: radii.sm,
             backgroundColor: color.surface,
-            [`&:not(.${outlinedInputClasses.error}, .${outlinedInputClasses.disabled}, .${outlinedInputClasses.focused}) .${outlinedInputClasses.notchedOutline}`]:
+            transition: theme.transitions.create(['border-color', 'background-color', 'box-shadow'], {
+              duration: motion.stateChange.duration,
+              delay: motion.stateChange.delay,
+              easing: motion.stateChange.timingFunction,
+            }),
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+            [`& .${outlinedInputClasses.notchedOutline}`]: {
+              borderWidth: '1px',
+              borderColor: color.borderStrong,
+              transition: theme.transitions.create(['border-color'], {
+                duration: motion.stateChange.duration,
+                easing: motion.stateChange.timingFunction,
+              }),
+            },
+            [`&:hover:not(.${outlinedInputClasses.disabled}, .${outlinedInputClasses.focused}, .${outlinedInputClasses.error}) .${outlinedInputClasses.notchedOutline}`]:
               {
-                borderColor: color.borderStrong,
+                borderColor: color.onSurface,
               },
+            [`&.${outlinedInputClasses.focused}`]: {
+              boxShadow: `0 0 0 2px color-mix(in srgb, ${color.focus} 14%, transparent)`,
+              [`& .${outlinedInputClasses.notchedOutline}`]: {
+                borderWidth: '1px',
+                borderColor: mode === 'light' ? color.accentBorder : color.accent,
+              },
+            },
+            [`&.${outlinedInputClasses.error}`]: {
+              [`& .${outlinedInputClasses.notchedOutline}`]: {
+                borderWidth: '1px',
+                borderColor: color.status.negative,
+              },
+              [`&.${outlinedInputClasses.focused}`]: {
+                boxShadow: `0 0 0 2px color-mix(in srgb, ${color.status.negative} 20%, transparent)`,
+              },
+            },
+            [`&.${outlinedInputClasses.disabled}`]: {
+              backgroundColor: color.surfaceSubtle,
+              color: color.textSecondary,
+              [`& .${outlinedInputClasses.notchedOutline}`]: {
+                borderColor: color.border,
+              },
+              '& .MuiInputBase-input, & .MuiSelect-select': {
+                WebkitTextFillColor: color.textSecondary,
+                color: color.textSecondary,
+                opacity: 1,
+              },
+            },
             [`&:has(> input[readonly])`]: {
               backgroundColor: color.surfaceSubtle,
+            },
+            [`&:has(.wb-unit-slot)`]: {
+              paddingRight: 0,
+            },
+            [`&:has(.wb-prefix-slot)`]: {
+              paddingLeft: 0,
+            },
+            [`&.${outlinedInputClasses.adornedStart}:not(:has(.wb-prefix-slot))`]: {
+              paddingLeft: spacing.sm,
+            },
+            [`&.${outlinedInputClasses.adornedEnd}:not(:has(.wb-unit-slot))`]: {
+              paddingRight: spacing.sm,
+            },
+          }),
+          input: {
+            color: color.onSurface,
+            '&::placeholder': {
+              color: color.textSecondary,
+              opacity: 0.72,
+            },
+            '&.Mui-disabled': {
+              WebkitTextFillColor: color.textSecondary,
+              color: color.textSecondary,
             },
           },
           sizeSmall: {
@@ -204,10 +274,25 @@ export function createWorkbenchTheme(mode: ThemeMode = 'light', density: Density
               paddingBlock: 0,
               paddingInline: `${spacing.sm}px`,
             },
+            '&.MuiInputBase-multiline': {
+              padding: 0,
+            },
             '& .MuiOutlinedInput-inputMultiline': {
               height: 'auto',
-              paddingBlock: 4,
+              paddingBlock: 6,
+              paddingInline: `${spacing.sm}px`,
+              resize: 'vertical',
             },
+          },
+        },
+      },
+      MuiInputAdornment: {
+        styleOverrides: {
+          root: {
+            color: color.textSecondary,
+            marginLeft: 0,
+            marginRight: 0,
+            maxHeight: 'none',
           },
         },
       },
@@ -222,10 +307,47 @@ export function createWorkbenchTheme(mode: ThemeMode = 'light', density: Density
             display: 'flex',
             alignItems: 'center',
             minHeight: `${sizes.control}px !important`,
+            height: `${sizes.control}px`,
             paddingTop: 0,
             paddingBottom: 0,
             paddingLeft: `${spacing.sm}px`,
             paddingRight: '28px !important',
+            '&.Mui-disabled': {
+              WebkitTextFillColor: color.textSecondary,
+              color: color.textSecondary,
+            },
+          },
+          icon: {
+            color: color.textSecondary,
+            right: 6,
+            '&.Mui-disabled': {
+              color: color.textSecondary,
+              opacity: 0.65,
+            },
+          },
+        },
+      },
+      MuiToggleButtonGroup: {
+        styleOverrides: {
+          root: {
+            borderRadius: radii.sm,
+            backgroundColor: color.surface,
+          },
+          grouped: {
+            '&:not(:first-of-type)': {
+              borderLeftColor: color.border,
+              marginLeft: -1,
+            },
+            '&.Mui-selected': {
+              borderColor: color.accentBorder,
+              borderLeftColor: color.accentBorder,
+              zIndex: 1,
+            },
+            '&.Mui-disabled.Mui-selected': {
+              borderColor: `color-mix(in srgb, ${color.accentBorder} 70%, ${color.border})`,
+              borderLeftColor: `color-mix(in srgb, ${color.accentBorder} 70%, ${color.border})`,
+              zIndex: 1,
+            },
           },
         },
       },
@@ -235,31 +357,117 @@ export function createWorkbenchTheme(mode: ThemeMode = 'light', density: Density
             ...typography.labelSm,
             textTransform: 'none',
             minHeight: sizes.control,
+            height: sizes.control,
             paddingBlock: 0,
+            paddingInline: spacing.sm,
             borderColor: color.borderStrong,
-            color: color.onSurface,
+            color: color.textSecondary,
+            backgroundColor: color.surface,
             borderRadius: radii.sm,
+            transition: `background-color ${motion.stateChange.duration}ms ease-out, border-color ${motion.stateChange.duration}ms ease-out, color ${motion.stateChange.duration}ms ease-out`,
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+            '&:hover': {
+              backgroundColor: color.surfaceSubtle,
+              color: color.onSurface,
+            },
             '&.Mui-selected': {
               backgroundColor: color.accentSurface,
-              color: color.accent,
+              color: mode === 'light' ? `color-mix(in srgb, ${color.accent} 78%, ${color.surface})` : color.accent,
               borderColor: color.accentBorder,
+              fontWeight: 500,
+              zIndex: 1,
               '&:hover': {
                 backgroundColor: color.accentSurface,
               },
+            },
+            '&.Mui-disabled': {
+              color: color.textSecondary,
+              borderColor: color.border,
+              backgroundColor: color.surfaceSubtle,
+              '&.Mui-selected': {
+                backgroundColor: color.accentSurface,
+                color: mode === 'light' ? `color-mix(in srgb, ${color.accent} 65%, ${color.textSecondary})` : color.accent,
+                borderColor: `color-mix(in srgb, ${color.accentBorder} 70%, ${color.border})`,
+                opacity: 0.85,
+              },
+            },
+          },
+        },
+      },
+      MuiFormControlLabel: {
+        styleOverrides: {
+          root: {
+            marginLeft: 0,
+            marginRight: 0,
+            gap: 6,
+            alignItems: 'center',
+          },
+          label: {
+            ...inputTypography,
+            color: color.onSurface,
+            userSelect: 'none',
+            '&.Mui-disabled': {
+              color: color.textSecondary,
             },
           },
         },
       },
       MuiCheckbox: {
         defaultProps: { size: 'small' },
-        styleOverrides: { root: { padding: 4 } },
+        styleOverrides: {
+          root: {
+            padding: 3,
+            color: color.borderStrong,
+            '&.Mui-disabled': {
+              color: color.border,
+            },
+          },
+        },
       },
       MuiRadio: {
         defaultProps: { size: 'small' },
-        styleOverrides: { root: { padding: 4 } },
+        styleOverrides: {
+          root: {
+            padding: 3,
+            color: color.borderStrong,
+            '&.Mui-disabled': {
+              color: color.border,
+            },
+          },
+        },
       },
       MuiSwitch: {
         defaultProps: { size: 'small' },
+        styleOverrides: {
+          root: {
+            padding: 6,
+          },
+          track: {
+            backgroundColor: color.borderStrong,
+            opacity: 0.65,
+          },
+        },
+      },
+      MuiSlider: {
+        defaultProps: { size: 'small' },
+        styleOverrides: {
+          root: {
+            paddingBlock: 8,
+          },
+          rail: {
+            backgroundColor: color.borderStrong,
+            opacity: 0.45,
+          },
+          thumb: {
+            width: 14,
+            height: 14,
+            boxShadow: 'none',
+            border: `2px solid ${color.surface}`,
+            '&:hover, &.Mui-focusVisible': {
+              boxShadow: `0 0 0 4px color-mix(in srgb, ${color.focus} 20%, transparent)`,
+            },
+          },
+        },
       },
       MuiChip: {
         defaultProps: { size: 'small' },

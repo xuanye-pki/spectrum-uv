@@ -2,12 +2,10 @@ import { useMemo } from 'react';
 import {
   Alert,
   Box,
-  MenuItem,
   Paper,
   Stack,
   Tab,
   Tabs,
-  TextField,
   Typography,
 } from '@mui/material';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -15,6 +13,7 @@ import type { MethodRecord, SampleRow, ValidationIssue, WorkbenchSection } from 
 import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore';
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
 import { SpectrumChart } from '@/components/common/SpectrumChart';
+import { FormInput, FormSelect } from '@/components/form';
 
 interface RightContextDockProps {
   method: MethodRecord;
@@ -125,64 +124,68 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
         )}
 
         {rightDockTab === 'inspector' && (
-          <Stack spacing={1.75}>
-            <Typography variant="subtitle2">Selected Sample Row Inspector</Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
+            <Typography variant="h3">Selected Sample Inspector</Typography>
             {!selectedSample ? (
               <Typography variant="body2" color="text.secondary">
                 No sample selected
               </Typography>
             ) : (
               <>
-                <TextField
+                <FormInput
                   label="Sample ID"
+                  required
                   disabled={readOnly}
                   value={selectedSample.sampleId}
+                  error={!selectedSample.sampleId.trim() ? 'Required' : false}
                   onChange={(e) => updateSelectedSample('sampleId', e.target.value)}
-                  fullWidth
                 />
-                <TextField
-                  select
+                <FormSelect<SampleRow['type']>
                   label="Sample Type"
                   disabled={readOnly}
                   value={selectedSample.type}
-                  onChange={(e) => updateSelectedSample('type', e.target.value as SampleRow['type'])}
-                  fullWidth
-                >
-                  {['Blank', 'Standard', 'Sample', 'Control'].map((tp) => (
-                    <MenuItem key={tp} value={tp}>
-                      {tp}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                  options={[
+                    { value: 'Blank', label: 'Blank' },
+                    { value: 'Standard', label: 'Standard' },
+                    { value: 'Sample', label: 'Sample' },
+                    { value: 'Control', label: 'Control' },
+                  ]}
+                  onChange={(val) => updateSelectedSample('type', val)}
+                />
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
-                  <TextField
+                  <FormInput
                     label="Concentration"
+                    numeric
                     disabled={readOnly}
                     value={selectedSample.concentration}
+                    error={
+                      (selectedSample.type === 'Standard' || selectedSample.type === 'Control') &&
+                      (!selectedSample.concentration.trim() || Number.isNaN(Number(selectedSample.concentration)))
+                        ? 'Required'
+                        : false
+                    }
                     onChange={(e) => updateSelectedSample('concentration', e.target.value)}
-                    slotProps={{ htmlInput: { style: { textAlign: 'right' } } }}
                   />
-                  <TextField
+                  <FormInput
                     label="Factor"
                     type="number"
+                    step={0.1}
                     disabled={readOnly}
                     value={selectedSample.factor}
                     onChange={(e) => updateSelectedSample('factor', Number(e.target.value))}
-                    slotProps={{ htmlInput: { step: 0.1, style: { textAlign: 'right' } } }}
                   />
                 </Box>
-                <TextField
+                <FormInput
                   label="Comments"
                   multiline
                   rows={4}
                   disabled={readOnly}
                   value={selectedSample.comments}
                   onChange={(e) => updateSelectedSample('comments', e.target.value)}
-                  fullWidth
                 />
               </>
             )}
-          </Stack>
+          </Box>
         )}
 
         {rightDockTab === 'sop' && (

@@ -4,14 +4,11 @@ import {
   Button,
   Divider,
   IconButton,
-  InputAdornment,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  MenuItem,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material';
 import { AgGridReact } from 'ag-grid-react';
@@ -23,6 +20,7 @@ import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { useWorkbenchGridTheme } from '@/theme/gridTheme';
 import { MethodStatusBadge, MethodTypeBadge } from '@/components/common/StatusBadge';
 import { ResizeHandle } from '@/components/common/ResizeHandle';
+import { FormInput, FormSelect } from '@/components/form';
 
 export function MethodsExplorer() {
   const density = useWorkbenchStore((s) => s.density);
@@ -285,37 +283,31 @@ export function MethodsExplorer() {
                 gap: 1,
               }}
             >
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flex: '1 1 340px', minWidth: 0 }}>
-                <TextField
+              <Box
+                component="search"
+                sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: '1 1 340px', minWidth: 0 }}
+              >
+                <FormInput
+                  type="search"
+                  ariaLabel="Search methods"
                   placeholder="e.g., DNA, Lambda 365+"
+                  spellCheck={false}
+                  startIcon={<Search size={14} />}
                   value={search}
                   onChange={(e) => setExplorerSearch(e.target.value)}
                   sx={{ flex: '1 1 180px', minWidth: 160, maxWidth: 270 }}
-                  slotProps={{
-                    htmlInput: { 'aria-label': 'Search methods' },
-                    input: {
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <Search size={14} />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
                 />
-                <TextField
-                  select
+                <FormSelect<'ALL' | MethodType>
+                  ariaLabel="Filter by method type"
                   value={typeFilter}
-                  onChange={(e) => setExplorerTypeFilter(e.target.value as 'ALL' | MethodType)}
+                  options={[
+                    { value: 'ALL', label: 'All Method Types' },
+                    ...METHOD_TYPES.map((t) => ({ value: t.key, label: t.label })),
+                  ]}
+                  onChange={setExplorerTypeFilter}
                   sx={{ width: 176, flexShrink: 0 }}
-                >
-                  <MenuItem value="ALL">All Method Types</MenuItem>
-                  {METHOD_TYPES.map((t) => (
-                    <MenuItem key={t.key} value={t.key}>
-                      {t.label}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Stack>
+                />
+              </Box>
 
               <Stack direction="row" spacing={1}>
                 <Button variant="outlined" startIcon={<Copy size={14} />} onClick={() => openNewDialog('clone', previewMethod?.id)}>

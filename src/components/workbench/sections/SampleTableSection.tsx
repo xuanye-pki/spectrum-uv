@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Box, Button, Divider, Paper, Stack, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Divider, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { AgGridReact } from 'ag-grid-react';
 import {
   type CellStyle,
@@ -12,6 +12,7 @@ import type { MethodRecord, SampleRow } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { colors } from '@/theme/designTokens';
 import { useWorkbenchGridTheme } from '@/theme/gridTheme';
+import { FormInput } from '@/components/form';
 
 interface SampleTableSectionProps {
   method: MethodRecord;
@@ -266,16 +267,18 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
       >
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Box component="label" htmlFor="sample-count-input" className="wb-field-label">
               Samples
-            </Typography>
-            <TextField
+            </Box>
+            <FormInput
+              id="sample-count-input"
               type="number"
+              min={1}
+              max={50}
               disabled={readOnly}
               value={sampleOnlyCount}
               onChange={(e) => handleSampleCountChange(Number(e.target.value))}
-              slotProps={{ htmlInput: { min: 1, max: 50, style: { textAlign: 'right' } } }}
-              sx={{ width: 68 }}
+              sx={{ width: 64 }}
             />
           </Stack>
           <Divider orientation="vertical" flexItem />

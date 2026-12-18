@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -8,11 +9,11 @@ import {
   DialogTitle,
   IconButton,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material';
-import { ShieldCheck, X } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck, X } from 'lucide-react';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
+import { FormInput } from '@/components/form';
 
 export function ESignDialog() {
   const req = useWorkbenchStore((s) => s.eSignRequest);
@@ -20,15 +21,18 @@ export function ESignDialog() {
 
   const [user, setUser] = useState('supervisor_lab01');
   const [pwd, setPwd] = useState('••••••••');
+  const [showPwd, setShowPwd] = useState(false);
   const [reason, setReason] = useState('');
 
   useEffect(() => {
     if (req) {
       setReason('');
+      setShowPwd(false);
     }
   }, [req]);
 
-  const handleConfirm = () => {
+  const handleConfirm = (e: FormEvent) => {
+    e.preventDefault();
     if (!req) return;
     const cb = req.onConfirm;
     closeESign();
@@ -40,39 +44,71 @@ export function ESignDialog() {
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <ShieldCheck size={17} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
-          <Typography variant="h6">ES Electronic Signature · {req?.actionLabel}</Typography>
+          <Typography variant="h6" component="span">ES Electronic Signature · {req?.actionLabel}</Typography>
         </Stack>
         <IconButton onClick={closeESign} aria-label="Close">
           <X size={16} />
         </IconButton>
       </DialogTitle>
 
-      <DialogContent sx={{ p: 2.5 }}>
-        <Stack spacing={2}>
-          <Alert severity="info" sx={{ py: 0.5, fontSize: 12.5 }}>
-            {req?.description}
-          </Alert>
-          <TextField label="Username" value={user} onChange={(e) => setUser(e.target.value)} fullWidth />
-          <TextField label="Password" type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} fullWidth />
-          <TextField
-            label="Signature Reason / Audit Comment"
-            placeholder="e.g., Validated per SOP and locked for routine testing"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            autoFocus
-            fullWidth
-          />
-        </Stack>
-      </DialogContent>
+      <Box component="form" onSubmit={handleConfirm}>
+        <DialogContent sx={{ p: 2.5 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
+            <Alert severity="info" sx={{ py: 0.5, fontSize: 12.5 }}>
+              {req?.description}
+            </Alert>
+            <FormInput
+              label="Username"
+              name="username"
+              required
+              autoComplete="username"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={user}
+              onChange={(e) => setUser(e.target.value)}
+            />
+            <FormInput
+              label="Password"
+              name="password"
+              type={showPwd ? 'text' : 'password'}
+              required
+              autoComplete="current-password"
+              value={pwd}
+              onChange={(e) => setPwd(e.target.value)}
+              endAction={
+                <IconButton
+                  type="button"
+                  size="small"
+                  aria-label={showPwd ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPwd}
+                  onClick={() => setShowPwd((v) => !v)}
+                  sx={{ p: 0.5, color: 'var(--wb-muted)' }}
+                >
+                  {showPwd ? <EyeOff size={14} /> : <Eye size={14} />}
+                </IconButton>
+              }
+            />
+            <FormInput
+              label="Signature Reason / Audit Comment"
+              name="reason"
+              placeholder="e.g., Validated per SOP and locked for routine testing"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              autoFocus
+            />
+          </Box>
+        </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
-        <Button variant="outlined" color="inherit" onClick={closeESign}>
-          Cancel
-        </Button>
-        <Button variant="contained" onClick={handleConfirm}>
-          Verify & Sign
-        </Button>
-      </DialogActions>
+        <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
+          <Button type="button" variant="outlined" color="inherit" onClick={closeESign}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="contained">
+            Verify &amp; Sign
+          </Button>
+        </DialogActions>
+      </Box>
     </Dialog>
   );
 }

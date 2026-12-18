@@ -22,7 +22,7 @@ export function AuditTrailDialog() {
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <ScrollText size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
-          <Typography variant="h6">Method Audit Trail (ES)</Typography>
+          <Typography variant="h6" component="span">Method Audit Trail (ES)</Typography>
         </Stack>
         <IconButton onClick={() => setAuditDialogOpen(false)} aria-label="Close">
           <X size={16} />

@@ -18,8 +18,8 @@ export const colors = {
     accentHover: '#390096',
     accentPressed: '#2C0075',
     onAccent: brand.onPrimary,
-    accentSurface: '#EEE7FA',
-    accentBorder: '#DED0F5',
+    accentSurface: '#F5F1FC',
+    accentBorder: '#9B7ED6',
     focus: brand.primary,
     canvas: '#F2F3F6',
     chrome: '#E5EAF0',
@@ -153,9 +153,9 @@ export const spacing = {
     splitterHitArea: 8,
   },
   density: {
-    compact: { control: 26, gridRow: 24, gridHeader: 26, treeRow: 24, menuItem: 26, panelHeader: 26, formGap: 6, icon: 16 },
-    standard: { control: 30, gridRow: 28, gridHeader: 30, treeRow: 28, menuItem: 30, panelHeader: 30, formGap: 8, icon: 16 },
-    comfortable: { control: 36, gridRow: 36, gridHeader: 36, treeRow: 34, menuItem: 36, panelHeader: 34, formGap: 12, icon: 18 },
+    compact: { control: 26, gridRow: 24, gridHeader: 26, treeRow: 24, menuItem: 26, panelHeader: 26, formGap: 6, labelGap: 3, fieldGap: 10, cardPadding: 12, icon: 16 },
+    standard: { control: 30, gridRow: 28, gridHeader: 30, treeRow: 28, menuItem: 30, panelHeader: 30, formGap: 8, labelGap: 4, fieldGap: 14, cardPadding: 16, icon: 16 },
+    comfortable: { control: 36, gridRow: 36, gridHeader: 36, treeRow: 34, menuItem: 36, panelHeader: 34, formGap: 12, labelGap: 6, fieldGap: 16, cardPadding: 20, icon: 18 },
   },
   icons: {
     activity: 20,

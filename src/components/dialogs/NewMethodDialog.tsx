@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Alert,
   Box,
@@ -9,11 +9,9 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  MenuItem,
   Stack,
   Tab,
   Tabs,
-  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -27,6 +25,7 @@ import {
 } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { MethodStatusBadge } from '@/components/common/StatusBadge';
+import { FormInput, FormSelect } from '@/components/form';
 
 export function NewMethodDialog() {
   const open = useWorkbenchStore((s) => s.newDialogOpen);
@@ -63,7 +62,8 @@ export function NewMethodDialog() {
     }
   }, [subType, methodType]);
 
-  const handleConfirm = () => {
+  const handleConfirm = (e?: FormEvent) => {
+    e?.preventDefault();
     if (mode === 'blank') {
       createBlankMethod({ instrumentSubType: subType, methodType, name, folderId });
     } else if (mode === 'clone') {
@@ -79,7 +79,7 @@ export function NewMethodDialog() {
   return (
     <Dialog open={open} onClose={closeNewDialog} maxWidth="md" fullWidth>
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="h6">New Method</Typography>
+        <Typography variant="h6" component="span">New Method</Typography>
         <IconButton onClick={closeNewDialog} aria-label="Close">
           <X size={16} />
         </IconButton>
@@ -93,6 +93,7 @@ export function NewMethodDialog() {
         </Tabs>
       </Box>
 
+      <Box component="form" onSubmit={handleConfirm}>
       <DialogContent sx={{ p: 2.5 }}>
         {mode === 'blank' && (
           <Stack spacing={2.5}>
@@ -106,6 +107,7 @@ export function NewMethodDialog() {
                   return (
                     <Button
                       key={st}
+                      type="button"
                       variant={selected ? 'contained' : 'outlined'}
                       color={selected ? 'primary' : 'inherit'}
                       onClick={() => setSubType(st)}
@@ -205,25 +207,17 @@ export function NewMethodDialog() {
               </Stack>
               <Collapse in={showPresetMeta}>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mt: 1.5 }}>
-                  <TextField
+                  <FormInput
                     label="Method Name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    fullWidth
                   />
-                  <TextField
-                    select
+                  <FormSelect
                     label="Destination Folder"
                     value={folderId}
-                    onChange={(e) => setFolderId(e.target.value)}
-                    fullWidth
-                  >
-                    {realFolders.map((f) => (
-                      <MenuItem key={f.id} value={f.id}>
-                        {f.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                    options={realFolders.map((f) => ({ value: f.id, label: f.name }))}
+                    onChange={setFolderId}
+                  />
                 </Box>
               </Collapse>
             </Box>
@@ -268,12 +262,11 @@ export function NewMethodDialog() {
                 );
               })}
             </Stack>
-            <TextField
+            <FormInput
               label="New Method Name"
               placeholder={selectedCloneSrc ? `e.g., ${selectedCloneSrc.name}_Copy` : undefined}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              fullWidth
             />
           </Stack>
         )}
@@ -299,6 +292,7 @@ export function NewMethodDialog() {
                 </Tooltip>
               </Stack>
               <Button
+                type="button"
                 variant="outlined"
                 onClick={() => setImportFile('Imported_UV_SOP.wlmx')}
               >
@@ -311,13 +305,14 @@ export function NewMethodDialog() {
       </DialogContent>
 
       <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
-        <Button variant="outlined" color="inherit" onClick={closeNewDialog}>
+        <Button type="button" variant="outlined" color="inherit" onClick={closeNewDialog}>
           Cancel
         </Button>
-        <Button variant="contained" onClick={handleConfirm}>
+        <Button type="submit" variant="contained">
           {mode === 'import' ? 'Import' : mode === 'clone' ? 'Clone Method' : 'Create Method'}
         </Button>
       </DialogActions>
+      </Box>
     </Dialog>
   );
 }

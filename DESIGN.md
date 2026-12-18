@@ -11,8 +11,8 @@ colors:
     accent-hover: "#390096"
     accent-pressed: "#2C0075"
     on-accent: "#FFFFFF"
-    accent-surface: "#EEE7FA"
-    accent-border: "#DED0F5"
+    accent-surface: "#F5F1FC"
+    accent-border: "#9B7ED6"
     focus: "#4600B9"
     canvas: "#F2F3F6"
     chrome: "#E5EAF0"
@@ -180,6 +180,9 @@ spacing:
       menu-item: 26px
       panel-header: 26px
       form-gap: 6px
+      label-gap: 3px
+      field-gap: 10px
+      card-padding: 12px
       icon: 16px
     standard:
       control: 30px
@@ -189,6 +192,9 @@ spacing:
       menu-item: 30px
       panel-header: 30px
       form-gap: 8px
+      label-gap: 4px
+      field-gap: 14px
+      card-padding: 16px
       icon: 16px
     comfortable:
       control: 36px
@@ -198,6 +204,9 @@ spacing:
       menu-item: 36px
       panel-header: 34px
       form-gap: 12px
+      label-gap: 6px
+      field-gap: 16px
+      card-padding: 20px
       icon: 18px
   icons:
     activity: 20px
@@ -340,6 +349,11 @@ Use the scientific series palette exclusively for plotted curves and markers—n
 ## Component Adapters
 
 - **MUI v9 (`src/theme/desktopTheme.ts`)**: Primary foundation for forms, commands, tabs, menus, and dialogs. Customize via theme `styleOverrides` and `defaultProps` before writing custom controls.
+- **Precision Form System (`src/components/form/`)**: Standardized desktop form primitives replacing Material floating notched labels across all parameter cards, inspectors, dialogs, and toolbars:
+  - **Static External Top Labels (`FormField`)**: Always place crisp `<label htmlFor>` elements above inputs (`--wb-label-gap`: `4px` standard / `3px` compact vs. `--wb-field-gap`: `14px` / `10px`) for Gestalt proximity and identical visual rhythm across text inputs, selects, segmented controls, and sliders. Labels shift softly to primary text on `:focus-within` and semantic negative on error.
+  - **Precision Crisp Borders & Focus Halos (`FormInput`, `FormSelect`)**: `1px` `border-strong` outlines (`notched={false}`), subtle hover contrast, `1px` `accent` border + soft `2px` focus halo (`color-mix`) without border-width jump, and legible `surface-subtle` disabled/read-only fills for locked 21 CFR Part 11 methods.
+  - **Integrated Unit & Operator Slots**: Flush `.wb-unit-slot` / `.wb-prefix-slot` adornments separated by a hairline border and `surface-subtle` fill (`nm`, `%`, `days`, `≥`, `±`) paired with right-aligned `tabular-nums` values. Joined compound value+unit controls (`FormUnitInput`) share a single top label and seamless seam.
+  - **Structured Form Layouts (`FormSectionCard`, `FormCardGrid`, `FormCheckInputRow`, `FormSwitchRow`, `FormSegmented`, `FormSlider`)**: Container-query-aware 1/2-column card grids (`containerType: 'inline-size'`) and structured checkbox-threshold / switch rows.
 - **Document Tabs (`DocumentTabBar.tsx`)**: Square chrome tabs with a `2px` top `accent` indicator on the active tab, `6px` caution dot for unsaved drafts, `Lock` icon for read-only controlled methods, independent close button focus/hit area, and `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard support.
 - **AG Grid Community v37 (`src/theme/gridTheme.ts`)**: Styled via `themeQuartz.withParams(...)` synced to active `mode` and `density`, wrapped in `.wb-grid` for `tabular-nums lining-nums`.
 - **ECharts v6 (`src/utils/spectrumEngine.ts`, `SpectrumChart.tsx`)**: `animation: false`, rotated left-margin Y-axis label with units, top-left legend clear of axis titles, `insideEndTop` markLine labels, `confine: true` tooltip styled with surface/borderStrong tokens, and explicit `Synthetic preview` provenance badge for modeled spectra.

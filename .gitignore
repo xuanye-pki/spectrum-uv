@@ -23,3 +23,10 @@ pnpm-debug.log*
 # Playwright
 test-results/
 playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Vitest
+/coverage/
+/html/
+/.vitest/

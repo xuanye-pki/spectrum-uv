@@ -15,9 +15,10 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, HelpCircle, Plus, Trash2 } from 'lucide-react';
 import type { MethodRecord, ProcessStep, ProcessStepType } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { buildSpectrumChartOption, computeMethodSpectra } from '@/utils/spectrumEngine';
@@ -83,12 +84,7 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <Box>
-        <Typography variant="h2">Processing Pipeline Studio</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Order pipeline steps on the left, adjust parameters inline in the center, and inspect live Raw vs. Processed ECharts spectra with peak markers on the right.
-        </Typography>
-      </Box>
+      <Typography variant="h2">Processing Pipeline</Typography>
 
       <Box sx={{ flex: 1, minHeight: 0, containerType: 'inline-size' }}>
         <Box
@@ -223,7 +219,7 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
           <Box sx={{ p: 2, flex: 1, overflowY: 'auto' }}>
             {!activeStep ? (
               <Typography variant="body2" color="text.secondary">
-                Select a step on the left to configure its parameters
+                No step selected
               </Typography>
             ) : (
               <Stack spacing={2}>
@@ -247,9 +243,6 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
                         value={activeStep.params.points ?? 9}
                         onChange={(_, val) => updateActiveStepParam('points', val as number, false)}
                       />
-                      <Typography variant="caption" color="text.secondary">
-                        Drag the slider to observe live noise smoothing in the spectrum preview
-                      </Typography>
                     </Box>
                     <TextField
                       select
@@ -268,21 +261,16 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
                 )}
 
                 {activeStep.type === 'Derivative' && (
-                  <>
-                    <TextField
-                      select
-                      label="Derivative Order"
-                      disabled={readOnly}
-                      value={activeStep.params.order ?? 1}
-                      onChange={(e) => updateActiveStepParam('order', Number(e.target.value))}
-                    >
-                      <MenuItem value={1}>1st Derivative</MenuItem>
-                      <MenuItem value={2}>2nd Derivative</MenuItem>
-                    </TextField>
-                    <Typography variant="body2" color="text.secondary">
-                      Enable the checkbox on the left to preview the derivative curve in real time.
-                    </Typography>
-                  </>
+                  <TextField
+                    select
+                    label="Derivative Order"
+                    disabled={readOnly}
+                    value={activeStep.params.order ?? 1}
+                    onChange={(e) => updateActiveStepParam('order', Number(e.target.value))}
+                  >
+                    <MenuItem value={1}>1st Derivative</MenuItem>
+                    <MenuItem value={2}>2nd Derivative</MenuItem>
+                  </TextField>
                 )}
 
                 {activeStep.type === 'PeakTable' && (
@@ -336,7 +324,7 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
                     />
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
-                        Click a token to insert into the expression:
+                        Insert token
                       </Typography>
                       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
                         {['@A(260)', '@A(280)', '@A(230)', '@PeakMax', '@Area(250,270)'].map((tok) => (
@@ -355,9 +343,16 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
                 )}
 
                 {activeStep.type === 'Normalize' && (
-                  <Typography variant="body2" color="text.secondary">
-                    Normalize linearly scales the maximum ordinate of the current spectrum to 1.000.
-                  </Typography>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                    <Typography variant="body2" color="text.secondary">
+                      Max Normalize (1.000)
+                    </Typography>
+                    <Tooltip title="Linearly scales the maximum ordinate of the current spectrum to 1.000.">
+                      <IconButton size="small" aria-label="About Max Normalize" sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
+                        <HelpCircle size={14} />
+                      </IconButton>
+                    </Tooltip>
+                  </Stack>
                 )}
               </Stack>
             )}
@@ -391,7 +386,7 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
               </Typography>
               {peaks.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
-                  Enable the Peak Table step and adjust the threshold to detect peaks
+                  No peaks detected
                 </Typography>
               ) : (
                 <Table size="small" className="tabular-nums">

@@ -14,9 +14,10 @@ import {
   Tab,
   Tabs,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
-import { ChevronDown, ChevronRight, FileUp, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileUp, HelpCircle, X } from 'lucide-react';
 import {
   INSTRUMENT_SUBTYPES,
   METHOD_FOLDERS,
@@ -78,12 +79,7 @@ export function NewMethodDialog() {
   return (
     <Dialog open={open} onClose={closeNewDialog} maxWidth="md" fullWidth>
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'baseline' }}>
-          <Typography variant="h6">New Method</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Start blank, clone an existing method, or import a .wlmx package
-          </Typography>
-        </Stack>
+        <Typography variant="h6">New Method</Typography>
         <IconButton onClick={closeNewDialog} aria-label="Close">
           <X size={16} />
         </IconButton>
@@ -171,14 +167,23 @@ export function NewMethodDialog() {
                         '&:hover': blocked ? {} : { borderColor: 'var(--wb-accent)' },
                       }}
                     >
-                      <Typography variant="subtitle2" color={selected ? 'primary.main' : 'text.primary'}>
-                        {t.label}
-                      </Typography>
-                      <Typography variant="body2" sx={{ mt: 0.25, fontWeight: 500 }}>
+                      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
+                        <Typography variant="subtitle2" color={selected ? 'primary.main' : 'text.primary'}>
+                          {t.label}
+                        </Typography>
+                        <Tooltip title={t.desc} placement="top">
+                          <IconButton
+                            size="small"
+                            aria-label={`About ${t.label}`}
+                            onClick={(e) => e.stopPropagation()}
+                            sx={{ p: 0.25, color: 'var(--wb-muted)' }}
+                          >
+                            <HelpCircle size={13} />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, fontSize: 12 }}>
                         {t.subtitle}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontSize: 12, lineHeight: 1.4 }}>
-                        {t.desc}
                       </Typography>
                     </Box>
                   );
@@ -195,14 +200,13 @@ export function NewMethodDialog() {
               >
                 {showPresetMeta ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  Optional: Preset Method Name & Folder (can also be named on save)
+                  Preset Name & Folder
                 </Typography>
               </Stack>
               <Collapse in={showPresetMeta}>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mt: 1.5 }}>
                   <TextField
                     label="Method Name"
-                    placeholder="Leave blank for default draft name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     fullWidth
@@ -228,9 +232,7 @@ export function NewMethodDialog() {
 
         {mode === 'clone' && (
           <Stack spacing={2}>
-            <Typography variant="body2" color="text.secondary">
-              Select a source method to clone its full acquisition, quantification, sample table, and processing setup:
-            </Typography>
+            <Typography variant="subtitle2">Source Method</Typography>
             <Stack spacing={1} sx={{ maxHeight: 240, overflowY: 'auto' }}>
               {methods.map((m) => {
                 const selected = cloneSourceId === m.id;
@@ -268,7 +270,7 @@ export function NewMethodDialog() {
             </Stack>
             <TextField
               label="New Method Name"
-              placeholder={selectedCloneSrc ? `${selectedCloneSrc.name}_Copy` : 'Enter new method name'}
+              placeholder={selectedCloneSrc ? `e.g., ${selectedCloneSrc.name}_Copy` : undefined}
               value={name}
               onChange={(e) => setName(e.target.value)}
               fullWidth
@@ -288,15 +290,19 @@ export function NewMethodDialog() {
               }}
             >
               <FileUp size={28} style={{ color: 'var(--wb-accent)', margin: '0 auto 8px' }} aria-hidden="true" />
-              <Typography variant="subtitle1">Drop a .wlmx method package here, or select a sample file</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
-                Instrument compatibility is checked automatically and the method opens as a draft
-              </Typography>
+              <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'center', alignItems: 'center', mb: 2 }}>
+                <Typography variant="subtitle1">Drop .wlmx file</Typography>
+                <Tooltip title="Checks instrument compatibility automatically and opens the imported method as a draft.">
+                  <IconButton size="small" aria-label="About .wlmx import" sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
+                    <HelpCircle size={14} />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
               <Button
                 variant="outlined"
                 onClick={() => setImportFile('Imported_UV_SOP.wlmx')}
               >
-                {importFile ? `Selected: ${importFile}` : 'Select Sample Package (Imported_UV_SOP.wlmx)'}
+                {importFile ? 'Change File' : 'Select .wlmx File'}
               </Button>
             </Box>
             {importFile && <Alert severity="info">Ready to import: {importFile} (Compatible with Lambda 365+ / Scan)</Alert>}
@@ -304,18 +310,13 @@ export function NewMethodDialog() {
         )}
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', justifyContent: 'space-between', bgcolor: 'var(--wb-subtle)' }}>
-        <Typography variant="body2" color="text.secondary">
-          Tip: Double-click any method type card to create and open immediately
-        </Typography>
-        <Stack direction="row" spacing={1}>
-          <Button variant="outlined" color="inherit" onClick={closeNewDialog}>
-            Cancel
-          </Button>
-          <Button variant="contained" onClick={handleConfirm}>
-            Create & Open
-          </Button>
-        </Stack>
+      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
+        <Button variant="outlined" color="inherit" onClick={closeNewDialog}>
+          Cancel
+        </Button>
+        <Button variant="contained" onClick={handleConfirm}>
+          {mode === 'import' ? 'Import' : mode === 'clone' ? 'Clone Method' : 'Create Method'}
+        </Button>
       </DialogActions>
     </Dialog>
   );

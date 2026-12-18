@@ -29,12 +29,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 1080 }}>
-      <Box>
-        <Typography variant="h2">Beer&apos;s Law Quant</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Analyte, Quant Parameters, Calibration, and Acceptance Limits expanded into a single scannable view, synced live with the ECharts signal &amp; baseline overlay.
-        </Typography>
-      </Box>
+      <Typography variant="h2">Beer&apos;s Law Quant</Typography>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', xl: '1fr 1fr' }, gap: 2 }}>
         {/* 1. Analyte */}

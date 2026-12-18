@@ -250,12 +250,7 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <Box>
-        <Typography variant="subtitle1">Sample Info — Excel-Like Inline Editing</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Single-click any cell to edit, navigate with Tab/Enter, drag rows to reorder, paste batches from Excel, and inspect full row details in the docked Inspector.
-        </Typography>
-      </Box>
+      <Typography variant="h2">Sample Info</Typography>
 
       <Paper
         variant="outlined"
@@ -293,7 +288,7 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
           <Tooltip title="Simulate pasting multiple rows from Excel">
             <span>
               <Button variant="outlined" color="inherit" startIcon={<ClipboardPaste size={13} />} disabled={readOnly} onClick={handlePasteExcelDemo}>
-                Paste Excel Sample
+                Paste Excel
               </Button>
             </span>
           </Tooltip>

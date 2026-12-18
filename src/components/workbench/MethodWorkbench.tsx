@@ -341,7 +341,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             '& .MuiAlert-icon': { color: 'var(--wb-info)' },
           }}
         >
-          This method is in <strong>{method.status}</strong> controlled read-only status. Use "Save As" to create an editable draft copy, or "Unlock" with an ES signature to increment the revision.
+          Read-only (<strong>{method.status}</strong>). Use Save As to copy or Unlock (ES) to revise.
         </Alert>
       )}
 

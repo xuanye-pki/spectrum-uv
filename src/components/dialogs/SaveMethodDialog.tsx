@@ -103,7 +103,6 @@ export function SaveMethodDialog() {
               label="Description"
               multiline
               rows={3}
-              placeholder="Optional notes, applicable samples, or SOP reference"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               fullWidth

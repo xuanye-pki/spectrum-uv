@@ -14,12 +14,7 @@ export function ModulePlaceholder({ moduleId }: { moduleId: SystemModuleId }) {
       <Box sx={{ flex: 1, p: 'var(--wb-workspace-inset)', overflowY: 'auto', bgcolor: 'background.default' }}>
         <Stack spacing={2} sx={{ maxWidth: 920 }}>
           <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-            <Box>
-              <Typography variant="h2">{meta.title}</Typography>
-              <Typography variant="body2" color="text.secondary">
-                {meta.description}
-              </Typography>
-            </Box>
+            <Typography variant="h2">{meta.title}</Typography>
             <Button variant="outlined" startIcon={<FlaskConical size={14} />} onClick={() => setActiveModule('methods')}>
               Back to Methods
             </Button>
@@ -89,15 +84,12 @@ export function ModulePlaceholder({ moduleId }: { moduleId: SystemModuleId }) {
           bgcolor: 'background.paper',
         }}
       >
-        <Typography variant="h2" gutterBottom>
+        <Typography variant="h2" sx={{ mb: 2.5 }}>
           {meta.title}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-          {meta.description}
         </Typography>
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
           <Button variant="contained" endIcon={<ArrowRight size={14} />} onClick={() => setActiveModule('methods')}>
-            Open Methods Workbench
+            Open Methods
           </Button>
           <Button variant="outlined" color="inherit" onClick={() => setAuditDialogOpen(true)}>
             View Audit Trail

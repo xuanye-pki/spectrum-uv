@@ -278,11 +278,12 @@ export function MethodsExplorer() {
             >
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flex: '1 1 340px', minWidth: 0 }}>
                 <TextField
-                  placeholder="Search by name, description, or instrument..."
+                  placeholder="e.g., DNA, Lambda 365+"
                   value={search}
                   onChange={(e) => setExplorerSearch(e.target.value)}
                   sx={{ flex: '1 1 180px', minWidth: 160, maxWidth: 270 }}
                   slotProps={{
+                    htmlInput: { 'aria-label': 'Search methods' },
                     input: {
                       startAdornment: (
                         <InputAdornment position="start">
@@ -417,16 +418,16 @@ export function MethodsExplorer() {
 
                   <Stack spacing={1} sx={{ mt: 'auto', pt: 1.5 }}>
                     <Button variant="contained" fullWidth onClick={() => openMethodTab(previewMethod.id)}>
-                      Open in Workbench
+                      Open Method
                     </Button>
                     <Button variant="outlined" fullWidth onClick={() => openNewDialog('clone', previewMethod.id)}>
-                      Clone as New Method
+                      Clone Method
                     </Button>
                   </Stack>
                 </>
               ) : (
                 <Typography variant="body2" color="text.secondary">
-                  Select a method row in the table to inspect its parameters.
+                  No method selected
                 </Typography>
               )}
             </Box>

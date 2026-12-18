@@ -3,6 +3,7 @@ import {
   Box,
   Checkbox,
   FormControlLabel,
+  IconButton,
   MenuItem,
   Paper,
   Radio,
@@ -10,8 +11,10 @@ import {
   Stack,
   Switch,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
+import { HelpCircle } from 'lucide-react';
 import type { MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
@@ -34,12 +37,7 @@ export function AccessoriesSection({ method, readOnly }: SectionProps) {
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 880 }}>
-      <Box>
-        <Typography variant="h2">Accessories</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Clearly displays hardware dependencies and sample table column impacts (toggling Cell Changer dynamically shows or hides the Cell column in Sample Info).
-        </Typography>
-      </Box>
+      <Typography variant="h2">Accessories</Typography>
 
       <Stack spacing={1.25}>
         {items.map((item) => (
@@ -48,12 +46,14 @@ export function AccessoriesSection({ method, readOnly }: SectionProps) {
             variant="outlined"
             sx={{ p: 1.75, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, borderColor: 'divider' }}
           >
-            <Box>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
               <Typography variant="subtitle2">{item.name}</Typography>
-              <Typography variant="body2" color="text.secondary">
-                {item.impact}
-              </Typography>
-            </Box>
+              <Tooltip title={item.impact}>
+                <IconButton size="small" aria-label={`About ${item.name}`} sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
+                  <HelpCircle size={14} />
+                </IconButton>
+              </Tooltip>
+            </Stack>
             <Switch
               disabled={readOnly}
               checked={method.accessories[item.key]}
@@ -85,12 +85,7 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 920 }}>
-      <Box>
-        <Typography variant="h2">Baseline Corrections</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Unified baseline determination and expiration policy without hidden secondary drawers.
-        </Typography>
-      </Box>
+      <Typography variant="h2">Baseline Corrections</Typography>
 
       {isEnergy && (
         <Alert severity="info">Ordinate mode is currently set to Energy ({method.dataCollection.ordinateType}); baseline corrections are disabled.</Alert>
@@ -210,12 +205,7 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 920 }}>
-      <Box>
-        <Typography variant="h2">Output & Display Options</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Consolidates Report Output and Numeric Precision / Interpolation options into a single inline screen.
-        </Typography>
-      </Box>
+      <Typography variant="h2">Output & Display Options</Typography>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
         <Paper variant="outlined" sx={{ p: 2, borderColor: 'divider' }}>

@@ -57,12 +57,7 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
   return (
     <Stack spacing={2} sx={{ maxWidth: 1080 }}>
       <Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}>
-        <Box>
-          <Typography variant="h2">Data Collection</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Inline multi-section form replacing nested touch dialogs: edit scan range, ordinate, optics, lamps, and cycles in one view with live ECharts feedback.
-          </Typography>
-        </Box>
+        <Typography variant="h2">Data Collection</Typography>
         <Paper
           variant="outlined"
           className="tabular-nums"
@@ -118,7 +113,8 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
                 <Stack direction="row" spacing={1}>
                   <TextField
                     disabled={readOnly}
-                    placeholder="Add wavelength(s), e.g. 230, 340 and press Enter"
+                    placeholder="e.g., 230, 340"
+                    slotProps={{ htmlInput: { 'aria-label': 'Wavelengths (nm)' } }}
                     value={wlInput}
                     onChange={(e) => setWlInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -348,12 +344,9 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
 
         {/* Card 4: Cycles */}
         <Paper variant="outlined" sx={{ p: 2, borderColor: 'divider' }}>
-          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', pb: 1, mb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Typography variant="subtitle2">4. Cycles</Typography>
-            <Typography variant="caption" color="text.secondary">
-              Continuous or timed repeat scans
-            </Typography>
-          </Stack>
+          <Typography variant="subtitle2" sx={{ pb: 1, mb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+            4. Cycles
+          </Typography>
 
           <Stack spacing={1.5}>
             <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>

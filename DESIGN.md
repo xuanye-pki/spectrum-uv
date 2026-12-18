@@ -328,11 +328,14 @@ Use the scientific series palette exclusively for plotted curves and markers—n
 - **Focus & Scrollbars**: `2px` solid `focus` outline with `2px` offset (`focus-visible`). Use standard `scrollbar-width: thin` + `scrollbar-color` with an `@supports not (scrollbar-color: auto)` WebKit fallback.
 - **Motion**: `100ms ease-out` for control state changes, `150ms` / `100ms` for menus and dialogs, `0ms` for tab switching, splitter drags, and ECharts spectrum updates. Respect `@media (prefers-reduced-motion: reduce)`.
 
-## Voice, Language, and Minimal Copy
+## Voice, Language, and UI Microcopy
 
 - **Full English Laboratory UI**: Every visible label, tooltip, validation issue, sample seed, SOP preview, audit entry, and HTML title must be standard laboratory English (`0` Chinese characters in `src/` or `index.html`).
-- **Calm, Precise Action Labels**: Use sentence case and explicit verb phrases (`Save draft`, `Save As`, `Lock (ES)`, `Start acquisition (F5)`).
-- **Minimal Interface Copy**: Prefer self-explanatory controls and structured layouts over explanatory prose; retain helper text only for non-obvious domain constraints, validation, safety, or accessibility.
+- **Zero-Fluff Principle**: Never add decorative subtitles, welcome banners, or "Manage your X here" descriptions. Omit subtitles whenever a heading is self-explanatory.
+- **No Redundant Placeholders**: Never repeat a field label in its placeholder. Use placeholders solely for concrete format examples (e.g., `e.g., 230, 340`) or leave them empty.
+- **Helper Text Threshold**: Omit `helperText` / inline descriptions by default; retain them only for hard technical constraints (units, min/max, file format) or irreversible/compliance/security impacts (such as 21 CFR Part 11 ES actions).
+- **Progressive Disclosure**: Move domain-specific explanations exceeding 10 words out of inline layout and into a `HelpCircle` (`?`) icon `Tooltip` or `Popover` with an accessible `aria-label`.
+- **Action-Oriented Labels**: Use concise sentence-case verb + noun labels (`Save draft`, `Save As`, `Lock (ES)`, `Start acquisition (F5)`) instead of verbose phrases.
 
 ## Component Adapters
 

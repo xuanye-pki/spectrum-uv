@@ -52,18 +52,18 @@ const MENU_GROUPS: Array<{ title: string; items: MenuEntry[] }> = [
   },
 ];
 
-export const SYSTEM_MODULE_META: Record<SystemModuleId, { title: string; description: string }> = {
-  instrument: { title: 'Instrument Control', description: 'Connect to UV-Vis instruments, monitor lamp warm-up, and manage accessory hardware.' },
-  methods: { title: 'Methods', description: 'Create, organize, and edit analytical methods.' },
-  tasks: { title: 'Tasks & Results', description: 'Inspect acquired sample spectra, calibration curves, and online/offline reprocessing tasks.' },
-  ipv: { title: 'Instrument Performance Verification (IPV)', description: 'Run wavelength accuracy, photometric repeatability, stray light, and resolution checks.' },
-  reports: { title: 'Reports', description: 'Preview, sign, export, and print generated analytical reports.' },
-  reportTemplates: { title: 'Report Templates', description: 'Manage and customize report layout templates.' },
-  query: { title: 'Query Management', description: 'Cross-query historical tasks, samples, and spectra across methods.' },
-  auditTrail: { title: 'Audit Trail (21 CFR Part 11)', description: 'Review immutable system events, method revisions, and electronic signatures.' },
-  recycleBin: { title: 'Recycle Bin', description: 'Restore or permanently purge deleted methods and tasks.' },
-  administration: { title: 'Administration', description: 'Configure roles, user permissions, ES signature policies, and instrument profiles.' },
-  profile: { title: 'My Profile', description: 'Manage user preferences, timezone, date format, and active role.' },
+export const SYSTEM_MODULE_META: Record<SystemModuleId, { title: string }> = {
+  instrument: { title: 'Instrument Control' },
+  methods: { title: 'Methods' },
+  tasks: { title: 'Tasks & Results' },
+  ipv: { title: 'Instrument Performance Verification (IPV)' },
+  reports: { title: 'Reports' },
+  reportTemplates: { title: 'Report Templates' },
+  query: { title: 'Query Management' },
+  auditTrail: { title: 'Audit Trail (21 CFR Part 11)' },
+  recycleBin: { title: 'Recycle Bin' },
+  administration: { title: 'Administration' },
+  profile: { title: 'My Profile' },
 };
 
 export function SystemSidebar() {

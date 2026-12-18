@@ -129,13 +129,10 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
             <Typography variant="subtitle2">Selected Sample Row Inspector</Typography>
             {!selectedSample ? (
               <Typography variant="body2" color="text.secondary">
-                Select any row in the Sample Info table to inspect and edit all fields here.
+                No sample selected
               </Typography>
             ) : (
               <>
-                <Alert severity="info" sx={{ py: 0.25, fontSize: 12 }}>
-                  Replaces the blocking 700px touch drawer: edit primary fields inline in AG Grid and manage custom fields or long comments here.
-                </Alert>
                 <TextField
                   label="Sample ID"
                   disabled={readOnly}
@@ -213,9 +210,6 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                 </Box>
               </Stack>
             </Paper>
-            <Typography variant="caption" color="text.secondary">
-              Review SOP instructions side-by-side while editing method parameters without switching to a full-screen dialog.
-            </Typography>
           </Stack>
         )}
 
@@ -247,7 +241,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                         {iss.message}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        Select to jump to field
+                        Jump to field
                       </Typography>
                     </Box>
                   </Stack>

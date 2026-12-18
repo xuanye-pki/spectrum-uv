@@ -1,60 +1,78 @@
-import { Box, Chip, Divider, FormControlLabel, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
-import { Activity, Menu, ShieldCheck } from 'lucide-react';
+import { Box, Button, FormControlLabel, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Activity, Menu, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function TopTelemetryBar() {
   const alignEnabled = useWorkbenchStore((s) => s.alignEnabled);
   const setAlignEnabled = useWorkbenchStore((s) => s.setAlignEnabled);
   const toggleSidebarCollapsed = useWorkbenchStore((s) => s.toggleSidebarCollapsed);
+  const themeMode = useWorkbenchStore((s) => s.themeMode);
+  const toggleThemeMode = useWorkbenchStore((s) => s.toggleThemeMode);
+  const density = useWorkbenchStore((s) => s.density);
+  const toggleDensity = useWorkbenchStore((s) => s.toggleDensity);
+
+  const isCompact = density === 'compact';
+  const isDark = themeMode === 'dark';
 
   return (
     <Box
       component="header"
       sx={{
-        height: 38,
+        height: 'var(--wb-toolbar-top)',
         flexShrink: 0,
-        px: 1.5,
+        px: 'var(--wb-inset)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        bgcolor: '#F1F3F9',
-        borderBottom: '1px solid',
-        borderColor: 'divider',
-        gap: 2,
+        bgcolor: 'var(--wb-chrome)',
+        borderBottom: '1px solid var(--wb-rule)',
+        gap: 1.5,
       }}
     >
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
-        <Tooltip title="Toggle System Menu (Ctrl+B)">
-          <IconButton size="small" onClick={toggleSidebarCollapsed} aria-label="Toggle system menu">
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
+        <Tooltip title="Toggle system navigation (Ctrl+B)">
+          <IconButton
+            size="small"
+            color="inherit"
+            onClick={toggleSidebarCollapsed}
+            aria-label="Toggle system navigation"
+            sx={{ color: 'var(--wb-text)' }}
+          >
             <Menu size={16} />
           </IconButton>
         </Tooltip>
+
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
           <Box
+            aria-hidden="true"
             sx={{
               width: 22,
               height: 22,
-              borderRadius: 1,
-              bgcolor: 'primary.main',
-              color: '#FFFFFF',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 700,
+              borderRadius: 'var(--wb-radius)',
+              bgcolor: 'var(--wb-brand)',
+              color: 'var(--wb-on-brand)',
+              display: 'grid',
+              placeItems: 'center',
+              fontWeight: 600,
               fontSize: 11,
+              flexShrink: 0,
             }}
           >
             UV
           </Box>
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, letterSpacing: '-0.01em' }}>
-            Spectrum UV Desktop
+          <Typography variant="subtitle1" noWrap sx={{ fontSize: 14, fontWeight: 600 }}>
+            Spectrum UV
+          </Typography>
+          <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.6 }} />
+          <Typography variant="body2" color="text.secondary" noWrap sx={{ display: { xs: 'none', sm: 'block' } }}>
+            UV-Vis Workbench
           </Typography>
         </Stack>
 
-        <Divider orientation="vertical" flexItem sx={{ my: 1 }} />
+        <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.6, mx: 0.5 }} />
 
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
-          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.main' }} />
+          <Box component="i" className="wb-dot good" aria-hidden="true" />
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             Lambda 365+
           </Typography>
@@ -63,45 +81,61 @@ export function TopTelemetryBar() {
           </Typography>
         </Stack>
 
-        <Divider orientation="vertical" flexItem sx={{ my: 1, display: { xs: 'none', md: 'block' } }} />
+        <Box
+          sx={{
+            width: '1px',
+            height: 14,
+            bgcolor: 'var(--wb-rule-strong)',
+            opacity: 0.6,
+            mx: 0.5,
+            display: { xs: 'none', lg: 'block' },
+          }}
+        />
 
         <Stack
           direction="row"
-          spacing={2.5}
+          spacing={1.5}
           className="tabular-nums"
-          sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', color: 'text.secondary' }}
+          sx={{
+            display: { xs: 'none', lg: 'flex' },
+            alignItems: 'center',
+            color: 'text.secondary',
+            flexShrink: 1,
+            minWidth: 0,
+            overflow: 'hidden',
+          }}
         >
-          <Typography variant="body2">
+          <Typography variant="body2" noWrap sx={{ flexShrink: 0 }}>
             λ{' '}
-            <Box component="strong" sx={{ color: 'text.primary' }}>
+            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>
               {alignEnabled ? '0.00 nm' : '260.00 nm'}
             </Box>
           </Typography>
-          <Typography variant="body2">
-            Readout{' '}
-            <Box component="strong" sx={{ color: 'text.primary' }}>
+          <Typography variant="body2" noWrap sx={{ flexShrink: 0 }}>
+            Signal{' '}
+            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>
               0.4285 A
             </Box>
           </Typography>
-          <Typography variant="body2">
+          <Typography variant="body2" noWrap sx={{ flexShrink: 0, display: { lg: 'none', xl: 'block' } }}>
             Slit{' '}
-            <Box component="strong" sx={{ color: 'text.primary' }}>
+            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>
               1.00 nm
             </Box>
           </Typography>
-          <Typography variant="body2" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-            <Activity size={13} />
+          <Typography variant="body2" noWrap sx={{ display: { lg: 'none', xl: 'inline-flex' }, alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+            <Activity size={14} aria-hidden="true" />
             Lamps{' '}
-            <Box component="strong" sx={{ color: 'text.primary' }}>
+            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>
               UV + Vis
             </Box>
           </Typography>
         </Stack>
       </Stack>
 
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
         <FormControlLabel
-          sx={{ m: 0, display: { xs: 'none', sm: 'inline-flex' } }}
+          sx={{ m: 0, display: { xs: 'none', md: 'inline-flex' } }}
           control={
             <Switch
               size="small"
@@ -111,13 +145,42 @@ export function TopTelemetryBar() {
           }
           label={<Typography variant="body2">Align</Typography>}
         />
-        <Chip
-          size="small"
-          icon={<ShieldCheck size={13} />}
-          label="Supervisor · ES (21 CFR Part 11)"
-          variant="outlined"
-          sx={{ bgcolor: '#FFFFFF', borderColor: 'divider', fontWeight: 500 }}
-        />
+
+        <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.6, display: { xs: 'none', md: 'block' } }} />
+
+        <Tooltip title={isCompact ? 'Switch to standard density' : 'Switch to compact density'}>
+          <Button
+            color="inherit"
+            onClick={toggleDensity}
+            aria-pressed={isCompact}
+            sx={{
+              minHeight: 24,
+              height: 24,
+              px: 1,
+              fontSize: 12,
+              color: isCompact ? 'primary.main' : 'text.primary',
+              bgcolor: isCompact ? 'var(--wb-selection)' : 'transparent',
+            }}
+          >
+            {isCompact ? 'Compact' : 'Standard'}
+          </Button>
+        </Tooltip>
+
+        <Tooltip title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}>
+          <IconButton
+            color="inherit"
+            onClick={toggleThemeMode}
+            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            sx={{ color: 'var(--wb-text)' }}
+          >
+            {isDark ? <Sun size={16} /> : <Moon size={16} />}
+          </IconButton>
+        </Tooltip>
+
+        <Box className="wb-pill" sx={{ display: { xs: 'none', sm: 'inline-flex' }, bgcolor: 'var(--wb-surface)' }}>
+          <ShieldCheck size={13} aria-hidden="true" />
+          <span>Supervisor · 21 CFR Part 11</span>
+        </Box>
       </Stack>
     </Box>
   );

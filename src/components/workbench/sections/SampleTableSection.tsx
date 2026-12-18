@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { Box, Button, Divider, Paper, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import { AgGridReact } from 'ag-grid-react';
 import {
-  themeQuartz,
   type CellStyle,
   type CellValueChangedEvent,
   type ColDef,
@@ -11,18 +10,8 @@ import {
 import { ArrowDown, ArrowUp, ClipboardPaste, Copy, PanelRight, Plus, Settings2, Trash2 } from 'lucide-react';
 import type { MethodRecord, SampleRow } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
-
-const sampleGridTheme = themeQuartz.withParams({
-  fontFamily: `'Noto Sans SC', sans-serif`,
-  fontSize: 12.5,
-  headerFontSize: 12,
-  rowHeight: 34,
-  headerHeight: 34,
-  accentColor: '#4600B9',
-  borderColor: '#E2E5EE',
-  headerBackgroundColor: '#F6F7FB',
-  selectedRowBackgroundColor: '#F3EEFF',
-});
+import { colors } from '@/theme/designTokens';
+import { useWorkbenchGridTheme } from '@/theme/gridTheme';
 
 interface SampleTableSectionProps {
   method: MethodRecord;
@@ -30,6 +19,9 @@ interface SampleTableSectionProps {
 }
 
 export function SampleTableSection({ method, readOnly }: SampleTableSectionProps) {
+  const themeMode = useWorkbenchStore((s) => s.themeMode);
+  const sampleGridTheme = useWorkbenchGridTheme();
+  const palette = colors[themeMode];
   const selectedSampleId = useWorkbenchStore((s) => s.selectedSampleId);
   const setSelectedSampleId = useWorkbenchStore((s) => s.setSelectedSampleId);
   const setRightDockOpen = useWorkbenchStore((s) => s.setRightDockOpen);
@@ -53,7 +45,8 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
       {
         headerName: '#',
         valueGetter: (p) => (p.node?.rowIndex != null ? p.node.rowIndex + 1 : ''),
-        width: 58,
+        width: 76,
+        minWidth: 72,
         rowDrag: !readOnly,
         sortable: false,
         resizable: false,
@@ -65,7 +58,8 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
         editable: !readOnly,
         minWidth: 150,
         flex: 1,
-        cellStyle: (p) => (!p.value || !String(p.value).trim() ? { backgroundColor: '#FEF2F2' } : null),
+        cellStyle: (p): CellStyle | null =>
+          !p.value || !String(p.value).trim() ? { backgroundColor: palette.statusSurface.negative } : null,
       },
       {
         headerName: 'Type',
@@ -78,7 +72,7 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
         },
       },
       {
-        headerName: 'Concentration (ES 🛡️)',
+        headerName: 'Concentration (ES)',
         field: 'concentration',
         editable: !readOnly,
         width: 155,
@@ -86,10 +80,15 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
         cellStyle: (p): CellStyle | null => {
           const row = p.data;
           if (!row) return null;
-          const missing = (row.type === 'Standard' || row.type === 'Control') && (!row.concentration.trim() || Number.isNaN(Number(row.concentration)));
-          return missing ? { backgroundColor: '#FEF2F2', color: '#DC2626', textAlign: 'right' } : { textAlign: 'right' };
+          const missing =
+            (row.type === 'Standard' || row.type === 'Control') &&
+            (!row.concentration.trim() || Number.isNaN(Number(row.concentration)));
+          return missing
+            ? { backgroundColor: palette.statusSurface.negative, color: palette.status.negative, textAlign: 'right' }
+            : { textAlign: 'right' };
         },
-        valueFormatter: (p) => (p.value ? String(p.value) : p.data?.type === 'Standard' || p.data?.type === 'Control' ? 'Required' : '—'),
+        valueFormatter: (p) =>
+          p.value ? String(p.value) : p.data?.type === 'Standard' || p.data?.type === 'Control' ? 'Required' : '—',
       },
       {
         headerName: 'Factor',
@@ -131,7 +130,7 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
     );
 
     return base;
-  }, [readOnly, method.accessories.cellChanger, cellOptions]);
+  }, [readOnly, method.accessories.cellChanger, cellOptions, palette.status.negative, palette.statusSurface.negative]);
 
   const handleCellValueChanged = (e: CellValueChangedEvent<SampleRow>) => {
     if (!e.data) return;
@@ -330,11 +329,12 @@ export function SampleTableSection({ method, readOnly }: SampleTableSectionProps
 
       <Paper
         variant="outlined"
+        className="wb-grid"
         sx={{
           flex: 1,
           minHeight: 300,
           overflow: 'hidden',
-          borderColor: 'divider',
+          borderColor: 'var(--wb-rule)',
         }}
       >
         <AgGridReact<SampleRow>

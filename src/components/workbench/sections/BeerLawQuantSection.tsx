@@ -30,9 +30,9 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
   return (
     <Stack spacing={2} sx={{ maxWidth: 1080 }}>
       <Box>
-        <Typography variant="subtitle1">Beer's Law Quant — Inline Four-Section Configuration</Typography>
+        <Typography variant="h2">Beer&apos;s Law Quant</Typography>
         <Typography variant="body2" color="text.secondary">
-          Analyte, Quant Parameters, Calibration, and Acceptance Limits expanded into a single scannable view, synced live with the ECharts signal & baseline overlay.
+          Analyte, Quant Parameters, Calibration, and Acceptance Limits expanded into a single scannable view, synced live with the ECharts signal &amp; baseline overlay.
         </Typography>
       </Box>
 

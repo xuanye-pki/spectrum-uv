@@ -1,5 +1,13 @@
+:root {
+  color-scheme: light dark;
+  --wb-scrollbar-thumb: light-dark(#8492a6, #728096);
+  --wb-scrollbar-track: light-dark(#f2f3f6, #18191e);
+}
+
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--wb-scrollbar-thumb) var(--wb-scrollbar-track);
 }
 
 html,
@@ -10,73 +18,152 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
-  font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #f6f7fb;
-  color: #18181b;
+  font-family: "Noto Sans SC", system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
 }
 
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Compact desktop scrollbars */
-::-webkit-scrollbar {
+.wb-mono {
+  font-family: var(--wb-mono-font, "Cascadia Mono", Consolas, monospace);
+  font-size: 12px;
+}
+
+.wb-shell {
+  height: 100dvh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--wb-bg);
+  color: var(--wb-text);
+  accent-color: var(--wb-accent);
+}
+
+.wb-shell :where(button, a, [tabindex]):focus-visible {
+  outline: var(--wb-focus-ring, 2px) solid var(--wb-focus);
+  outline-offset: var(--wb-focus-offset, 2px);
+}
+
+/* Compact engineering pill (non-capsule) */
+.wb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--wb-rule);
+  border-radius: var(--wb-radius, 4px);
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--wb-muted);
+  background: var(--wb-subtle);
+  white-space: nowrap;
+}
+
+/* Status indicator dot */
+.wb-dot {
+  display: inline-block;
   width: 7px;
   height: 7px;
+  border-radius: 50%;
+  background: var(--wb-neutral);
+  flex: none;
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+.wb-dot.good {
+  background: var(--wb-good);
 }
 
-::-webkit-scrollbar-thumb {
-  background: #d4d4dc;
-  border-radius: 999px;
+.wb-dot.warning {
+  background: var(--wb-warning);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #a1a1b5;
+.wb-dot.danger {
+  background: var(--wb-danger);
 }
 
-/* Resizable panel separator handle */
+.wb-dot.info {
+  background: var(--wb-info);
+}
+
+/* Precision Workbench splitter (8px hit area, 1px crisp rule, instant accent highlight) */
 .uv-resize-handle {
-  width: 5px;
+  width: var(--wb-hit-area, 8px);
   background: transparent;
   position: relative;
-  transition: background-color 140ms ease;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
 }
 
-.uv-resize-handle::after {
+.uv-resize-handle::before {
   content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 2px;
-  width: 1px;
-  background: #e2e5ee;
-  transition: background-color 140ms ease, width 140ms ease;
+  width: var(--wb-splitter, 1px);
+  height: 100%;
+  background: var(--wb-rule);
 }
 
-.uv-resize-handle:hover::after,
-.uv-resize-handle[data-separator='active']::after {
-  left: 1px;
-  width: 3px;
-  background: #4600b9;
+.uv-resize-handle:hover,
+.uv-resize-handle:focus-visible,
+.uv-resize-handle[data-separator='active'] {
+  background: var(--wb-selection);
+}
+
+.uv-resize-handle:hover::before,
+.uv-resize-handle:focus-visible::before,
+.uv-resize-handle[data-separator='active']::before {
+  width: 2px;
+  background: var(--wb-accent);
+}
+
+/* AG Grid scientific numeric feature alignment */
+.wb-grid [role='grid'] {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Legacy scrollbar fallback for browsers without scrollbar-color support */
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--wb-scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--wb-scrollbar-thumb);
+  }
 }
 
 @keyframes pulseErrorRing {
   0% {
-    box-shadow: 0 0 0 0 rgba(211, 47, 47, 0.55);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--wb-danger, #b42318) 55%, transparent);
   }
   70% {
-    box-shadow: 0 0 0 8px rgba(211, 47, 47, 0);
+    box-shadow: 0 0 0 8px transparent;
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(211, 47, 47, 0);
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 
 .pulse-error {
   animation: pulseErrorRing 850ms ease-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-error {
+    animation: none;
+    outline: 2px solid var(--wb-danger);
+    outline-offset: 2px;
+  }
 }

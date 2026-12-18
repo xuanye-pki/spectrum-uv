@@ -11,11 +11,11 @@ export function ModulePlaceholder({ moduleId }: { moduleId: SystemModuleId }) {
 
   if (moduleId === 'auditTrail') {
     return (
-      <Box sx={{ flex: 1, p: 3, overflowY: 'auto', bgcolor: '#F6F7FB' }}>
+      <Box sx={{ flex: 1, p: 'var(--wb-workspace-inset)', overflowY: 'auto', bgcolor: 'background.default' }}>
         <Stack spacing={2} sx={{ maxWidth: 920 }}>
-          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
             <Box>
-              <Typography variant="h6">{meta.title}</Typography>
+              <Typography variant="h2">{meta.title}</Typography>
               <Typography variant="body2" color="text.secondary">
                 {meta.description}
               </Typography>
@@ -30,12 +30,20 @@ export function ModulePlaceholder({ moduleId }: { moduleId: SystemModuleId }) {
               <Paper
                 key={log.id}
                 variant="outlined"
-                sx={{ p: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderColor: 'divider' }}
+                sx={{
+                  p: 'var(--wb-inset)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 2,
+                  borderColor: 'divider',
+                  bgcolor: 'background.paper',
+                }}
               >
-                <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-                  <ScrollText size={16} color="#4600B9" />
-                  <Box>
-                    <Typography variant="subtitle2">
+                <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                  <ScrollText size={16} style={{ color: 'var(--wb-accent)', flexShrink: 0 }} aria-hidden="true" />
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2" noWrap>
                       {log.action} · {log.target}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
@@ -43,9 +51,13 @@ export function ModulePlaceholder({ moduleId }: { moduleId: SystemModuleId }) {
                     </Typography>
                   </Box>
                 </Stack>
-                <Box sx={{ textAlign: 'right' }} className="tabular-nums">
-                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{log.user}</Typography>
-                  <Typography variant="caption" color="text.secondary">{log.time}</Typography>
+                <Box sx={{ textAlign: 'right', flexShrink: 0 }} className="tabular-nums">
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                    {log.user}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" className="wb-mono">
+                    {log.time}
+                  </Typography>
                 </Box>
               </Paper>
             ))}
@@ -56,17 +68,36 @@ export function ModulePlaceholder({ moduleId }: { moduleId: SystemModuleId }) {
   }
 
   return (
-    <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3, bgcolor: '#F6F7FB' }}>
-      <Paper variant="outlined" sx={{ p: 3.5, maxWidth: 460, width: '100%', textAlign: 'center', borderColor: 'divider' }}>
-        <Typography variant="h6" gutterBottom>
+    <Box
+      sx={{
+        flex: 1,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        p: 'var(--wb-workspace-inset)',
+        bgcolor: 'background.default',
+      }}
+    >
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 3,
+          maxWidth: 460,
+          width: '100%',
+          textAlign: 'center',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
+        }}
+      >
+        <Typography variant="h2" gutterBottom>
           {meta.title}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5, lineHeight: 1.6 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
           {meta.description}
         </Typography>
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
           <Button variant="contained" endIcon={<ArrowRight size={14} />} onClick={() => setActiveModule('methods')}>
-            Go to Methods Workbench
+            Open Methods Workbench
           </Button>
           <Button variant="outlined" color="inherit" onClick={() => setAuditDialogOpen(true)}>
             View Audit Trail

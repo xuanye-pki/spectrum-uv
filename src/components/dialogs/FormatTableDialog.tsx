@@ -112,7 +112,7 @@ export function FormatTableDialog() {
             </TextField>
           </Box>
 
-          <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: '#F8F9FC', border: '1px solid', borderColor: 'divider' }}>
+          <Box sx={{ p: 'var(--wb-inset)', borderRadius: 'var(--wb-radius)', bgcolor: 'var(--wb-subtle)', border: '1px solid var(--wb-rule)' }}>
             <Stack direction="row" spacing={3}>
               <FormControlLabel
                 control={<Checkbox checked={ctrlStart} onChange={(e) => setCtrlStart(e.target.checked)} />}
@@ -127,7 +127,7 @@ export function FormatTableDialog() {
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC' }}>
+      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
         <Button variant="outlined" color="inherit" onClick={() => setFormatDialogOpen(false)}>
           Cancel
         </Button>

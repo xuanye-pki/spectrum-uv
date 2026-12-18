@@ -58,7 +58,7 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
     <Stack spacing={2} sx={{ maxWidth: 1080 }}>
       <Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}>
         <Box>
-          <Typography variant="subtitle1">Data Collection</Typography>
+          <Typography variant="h2">Data Collection</Typography>
           <Typography variant="body2" color="text.secondary">
             Inline multi-section form replacing nested touch dialogs: edit scan range, ordinate, optics, lamps, and cycles in one view with live ECharts feedback.
           </Typography>
@@ -66,9 +66,9 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
         <Paper
           variant="outlined"
           className="tabular-nums"
-          sx={{ px: 1.5, py: 0.75, display: 'flex', alignItems: 'center', gap: 1.5, borderColor: 'divider' }}
+          sx={{ px: 1.5, py: 0.75, display: 'flex', alignItems: 'center', gap: 1.5, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}
         >
-          <Clock size={14} color="#4600B9" />
+          <Clock size={14} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="body2">
             Est. Points: <strong>{estPoints}</strong>
           </Typography>

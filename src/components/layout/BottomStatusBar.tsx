@@ -1,4 +1,4 @@
-import { Box, Button, Stack, Typography } from '@mui/material';
+import { Box, Stack, Typography } from '@mui/material';
 import { ScrollText } from 'lucide-react';
 import { isMethodReadOnly, validateMethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -15,53 +15,93 @@ export function BottomStatusBar() {
   return (
     <Box
       component="footer"
+      aria-label="Workbench Status"
       sx={{
-        height: 28,
+        height: 'var(--wb-status)',
         flexShrink: 0,
-        px: 1.5,
+        px: 'var(--wb-inset)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        bgcolor: '#F1F3F9',
-        borderTop: '1px solid',
-        borderColor: 'divider',
-        color: 'text.secondary',
+        gap: 2,
+        bgcolor: 'var(--wb-surface)',
+        borderTop: '1px solid var(--wb-rule)',
+        color: 'var(--wb-muted)',
+        fontSize: 12,
+        lineHeight: '18px',
       }}
     >
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
-        <Typography variant="body2" noWrap sx={{ fontSize: 12 }}>
+        <Typography variant="body2" noWrap sx={{ color: 'inherit' }}>
           {activeMethod
-            ? `${activeMethod.name} (v${activeMethod.version}) · ${activeMethod.instrumentSubType} · ${isMethodReadOnly(activeMethod) ? 'Read-Only Controlled' : 'Editing'}`
-            : `Methods Library · ${methods.length} methods`}
+            ? `${activeMethod.name} (v${activeMethod.version}) · ${activeMethod.instrumentSubType} · ${isMethodReadOnly(activeMethod) ? 'Read-only controlled' : 'Editing'}`
+            : `Methods library · ${methods.length} methods`}
         </Typography>
-        <Typography variant="body2" noWrap sx={{ fontSize: 12, display: { xs: 'none', md: 'block' }, opacity: 0.85 }}>
-          · Shortcuts: Ctrl+S Save · Ctrl+Z/Y Undo/Redo · Single-click & Tab editing in AG Grid
+        <Typography
+          variant="body2"
+          noWrap
+          sx={{ color: 'inherit', display: { xs: 'none', lg: 'block' }, opacity: 0.85 }}
+        >
+          Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start
         </Typography>
       </Stack>
 
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexShrink: 0 }}>
+      <Stack direction="row" spacing={2} className="tabular-nums" sx={{ alignItems: 'center', flexShrink: 0 }}>
         {activeMethod && (
-          <Typography variant="body2" className="tabular-nums" sx={{ fontSize: 12 }}>
-            <Box component="span" sx={{ color: activeMethod.dirty ? 'warning.main' : 'success.main', fontWeight: 600 }}>
-              {activeMethod.dirty ? '● Unsaved Changes' : '● Saved'}
-            </Box>
-            {' · '}
-            Issues:{' '}
-            <Box component="strong" sx={{ color: issues.length > 0 ? 'error.main' : 'text.primary' }}>
-              {issues.length}
-            </Box>
-          </Typography>
+          <>
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+              <Box
+                component="i"
+                className={`wb-dot ${activeMethod.dirty ? 'warning' : 'good'}`}
+                aria-hidden="true"
+              />
+              <Typography
+                variant="body2"
+                sx={{
+                  color: activeMethod.dirty ? 'var(--wb-warning)' : 'var(--wb-good)',
+                  fontWeight: 500,
+                }}
+              >
+                {activeMethod.dirty ? 'Unsaved draft' : 'Saved'}
+              </Typography>
+            </Stack>
+
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+              <Box
+                component="i"
+                className={`wb-dot ${issues.length > 0 ? 'danger' : 'good'}`}
+                aria-hidden="true"
+              />
+              <Typography
+                variant="body2"
+                sx={{ color: issues.length > 0 ? 'var(--wb-danger)' : 'var(--wb-muted)' }}
+              >
+                Validation issues: <Box component="strong" sx={{ color: issues.length > 0 ? 'var(--wb-danger)' : 'var(--wb-text)' }}>{issues.length}</Box>
+              </Typography>
+            </Stack>
+          </>
         )}
 
-        <Button
-          size="small"
-          variant="text"
-          startIcon={<ScrollText size={13} />}
+        <Box
+          component="button"
+          type="button"
           onClick={() => setAuditDialogOpen(true)}
-          sx={{ height: 22, minHeight: 22, px: 1, fontSize: 12, color: 'text.secondary' }}
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.5,
+            border: 0,
+            p: 0,
+            bgcolor: 'transparent',
+            color: 'var(--wb-muted)',
+            font: 'inherit',
+            cursor: 'pointer',
+            '&:hover': { color: 'var(--wb-text)', textDecoration: 'underline' },
+          }}
         >
-          Audit Trail ({auditLogs.length})
-        </Button>
+          <ScrollText size={13} aria-hidden="true" />
+          <span>Audit trail ({auditLogs.length})</span>
+        </Box>
       </Stack>
     </Box>
   );

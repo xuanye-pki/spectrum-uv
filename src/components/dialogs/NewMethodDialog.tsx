@@ -114,9 +114,9 @@ export function NewMethodDialog() {
                       color={selected ? 'primary' : 'inherit'}
                       onClick={() => setSubType(st)}
                       sx={{
-                        height: 36,
-                        borderColor: selected ? 'primary.main' : 'divider',
-                        bgcolor: selected ? 'primary.main' : '#FFFFFF',
+                        height: 34,
+                        borderColor: selected ? 'primary.main' : 'var(--wb-rule-strong)',
+                        bgcolor: selected ? 'primary.main' : 'var(--wb-surface)',
                       }}
                     >
                       {st}
@@ -145,22 +145,30 @@ export function NewMethodDialog() {
                       key={t.key}
                       role="button"
                       tabIndex={blocked ? -1 : 0}
+                      aria-pressed={selected}
+                      aria-disabled={blocked || undefined}
                       onClick={() => !blocked && setMethodType(t.key)}
+                      onKeyDown={(e) => {
+                        if (!blocked && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          setMethodType(t.key);
+                        }
+                      }}
                       onDoubleClick={() => {
                         if (!blocked) {
                           createBlankMethod({ instrumentSubType: subType, methodType: t.key, name, folderId });
                         }
                       }}
                       sx={{
-                        p: 1.5,
-                        borderRadius: 1.5,
-                        border: '1px solid',
-                        borderColor: selected ? 'primary.main' : 'divider',
-                        bgcolor: selected ? '#F3EEFF' : '#FFFFFF',
+                        p: 'var(--wb-inset)',
+                        pb: 1.5,
+                        borderRadius: 'var(--wb-radius)',
+                        border: selected ? '1.5px solid var(--wb-accent)' : '1px solid var(--wb-rule)',
+                        bgcolor: selected ? 'var(--wb-selection)' : 'var(--wb-surface)',
                         opacity: blocked ? 0.42 : 1,
                         cursor: blocked ? 'not-allowed' : 'pointer',
-                        transition: 'all 120ms ease',
-                        '&:hover': blocked ? {} : { borderColor: 'primary.main' },
+                        transition: 'border-color 100ms ease-out, background-color 100ms ease-out',
+                        '&:hover': blocked ? {} : { borderColor: 'var(--wb-accent)' },
                       }}
                     >
                       <Typography variant="subtitle2" color={selected ? 'primary.main' : 'text.primary'}>
@@ -178,7 +186,7 @@ export function NewMethodDialog() {
               </Box>
             </Box>
 
-            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1.5, bgcolor: '#F8F9FC', p: 1.25 }}>
+            <Box sx={{ border: '1px solid var(--wb-rule)', borderRadius: 'var(--wb-radius)', bgcolor: 'var(--wb-subtle)', p: 'var(--wb-inset)' }}>
               <Stack
                 direction="row"
                 spacing={0.75}
@@ -231,11 +239,11 @@ export function NewMethodDialog() {
                     key={m.id}
                     onClick={() => setCloneSourceId(m.id)}
                     sx={{
-                      p: 1.25,
-                      borderRadius: 1.5,
+                      p: 'var(--wb-inset)',
+                      borderRadius: 'var(--wb-radius)',
                       border: '1px solid',
-                      borderColor: selected ? 'primary.main' : 'divider',
-                      bgcolor: selected ? '#F3EEFF' : '#FFFFFF',
+                      borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule)',
+                      bgcolor: selected ? 'var(--wb-selection)' : 'var(--wb-surface)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -273,14 +281,13 @@ export function NewMethodDialog() {
             <Box
               sx={{
                 p: 5,
-                border: '2px dashed',
-                borderColor: 'divider',
-                borderRadius: 2,
-                bgcolor: '#F8F9FC',
+                border: '1px dashed var(--wb-rule-strong)',
+                borderRadius: 'var(--wb-radius)',
+                bgcolor: 'var(--wb-subtle)',
                 textAlign: 'center',
               }}
             >
-              <FileUp size={28} color="#4600B9" style={{ margin: '0 auto 8px' }} />
+              <FileUp size={28} style={{ color: 'var(--wb-accent)', margin: '0 auto 8px' }} aria-hidden="true" />
               <Typography variant="subtitle1">Drop a .wlmx method package here, or select a sample file</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
                 Instrument compatibility is checked automatically and the method opens as a draft
@@ -297,7 +304,7 @@ export function NewMethodDialog() {
         )}
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid', borderColor: 'divider', justifyContent: 'space-between', bgcolor: '#F8F9FC' }}>
+      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', justifyContent: 'space-between', bgcolor: 'var(--wb-subtle)' }}>
         <Typography variant="body2" color="text.secondary">
           Tip: Double-click any method type card to create and open immediately
         </Typography>

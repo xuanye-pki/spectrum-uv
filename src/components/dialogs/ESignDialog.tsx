@@ -39,7 +39,7 @@ export function ESignDialog() {
     <Dialog open={Boolean(req)} onClose={closeESign} maxWidth="xs" fullWidth>
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <ShieldCheck size={17} color="#4600B9" />
+          <ShieldCheck size={17} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="h6">ES Electronic Signature · {req?.actionLabel}</Typography>
         </Stack>
         <IconButton onClick={closeESign} aria-label="Close">
@@ -65,7 +65,7 @@ export function ESignDialog() {
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC' }}>
+      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
         <Button variant="outlined" color="inherit" onClick={closeESign}>
           Cancel
         </Button>

@@ -24,6 +24,7 @@ interface RightContextDockProps {
 }
 
 export function RightContextDock({ method, activeSection, issues, readOnly }: RightContextDockProps) {
+  const themeMode = useWorkbenchStore((s) => s.themeMode);
   const rightDockTab = useWorkbenchStore((s) => s.rightDockTab);
   const setRightDockTab = useWorkbenchStore((s) => s.setRightDockTab);
   const selectedSampleId = useWorkbenchStore((s) => s.selectedSampleId);
@@ -33,7 +34,10 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const selectedSample = method.samples.find((s) => s.id === selectedSampleId) ?? method.samples[0] ?? null;
 
   const chartMode = activeSection === 'beerLawQuant' ? 'quant' : 'acquisition';
-  const chartOption = useMemo(() => buildSpectrumChartOption(method, chartMode), [method, chartMode]);
+  const chartOption = useMemo(
+    () => buildSpectrumChartOption(method, chartMode, themeMode),
+    [method, chartMode, themeMode]
+  );
 
   const updateSelectedSample = <K extends keyof SampleRow>(field: K, value: SampleRow[K]) => {
     if (!selectedSample) return;
@@ -57,14 +61,13 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   };
 
   return (
-    <Box sx={{ height: '100%', bgcolor: '#FFFFFF', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <Box sx={{ borderBottom: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC', px: 0.5 }}>
+    <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <Box sx={{ borderBottom: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)', px: 0.25 }}>
         <Tabs
           value={rightDockTab}
           onChange={(_, v: RightDockTab) => setRightDockTab(v)}
-          variant="scrollable"
-          scrollButtons={false}
-          sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36, minWidth: 64, px: 1.25, py: 0.5, fontSize: 12 } }}
+          variant="fullWidth"
+          sx={{ '& .MuiTab-root': { minWidth: 0, px: 0.75, py: 0.5, fontSize: 12 } }}
         >
           <Tab value="visual" label="Preview" />
           <Tab value="inspector" label="Inspector" />
@@ -73,20 +76,23 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
         </Tabs>
       </Box>
 
-      <Box sx={{ flex: 1, overflowY: 'auto', p: 1.75 }}>
+      <Box sx={{ flex: 1, overflowY: 'auto', p: 'var(--wb-inset)' }}>
         {rightDockTab === 'visual' && (
           <Stack spacing={1.5}>
-            <Typography variant="subtitle2">
-              {chartMode === 'quant' ? 'Quant Signal & Baseline Preview' : 'Scan Range & Lamp Changeover Preview'}
-            </Typography>
-            <Paper variant="outlined" sx={{ p: 1, borderColor: 'divider' }}>
-              <SpectrumChart option={chartOption} height={200} />
+            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+              <Typography variant="h3">
+                {chartMode === 'quant' ? 'Quant Signal & Baseline' : 'Scan Range & Lamp Switch'}
+              </Typography>
+              <span className="wb-pill">Synthetic preview</span>
+            </Stack>
+            <Paper variant="outlined" sx={{ p: 1, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
+              <SpectrumChart option={chartOption} height={210} />
             </Paper>
 
             <Paper
               variant="outlined"
               className="tabular-nums"
-              sx={{ p: 1.5, bgcolor: '#F8F9FC', borderColor: 'divider' }}
+              sx={{ p: 'var(--wb-inset)', bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}
             >
               <Stack spacing={0.75}>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
@@ -184,8 +190,8 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
 
         {rightDockTab === 'sop' && (
           <Stack spacing={1.5}>
-            <Typography variant="subtitle2">{method.sopTitle}</Typography>
-            <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#F8F9FC', borderColor: 'divider' }}>
+            <Typography variant="h3">{method.sopTitle}</Typography>
+            <Paper variant="outlined" sx={{ p: 'var(--wb-inset)', bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
               <Stack spacing={1.25}>
                 <Box>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>1. Warm-up & Baseline</Typography>
@@ -227,21 +233,21 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                   variant="outlined"
                   onClick={() => handleJumpIssue(iss)}
                   sx={{
-                    p: 1.25,
+                    p: 'var(--wb-inset)',
                     cursor: 'pointer',
-                    borderColor: 'error.light',
-                    bgcolor: '#FEF2F2',
-                    '&:hover': { bgcolor: '#FEE2E2' },
+                    borderColor: 'var(--wb-danger)',
+                    bgcolor: 'var(--wb-danger-bg)',
+                    '&:hover': { borderColor: 'var(--wb-danger)' },
                   }}
                 >
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>
-                    <AlertCircle size={15} color="#DC2626" style={{ marginTop: 2, flexShrink: 0 }} />
+                    <AlertCircle size={15} style={{ color: 'var(--wb-danger)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
                     <Box>
-                      <Typography variant="body2" color="error.main" sx={{ fontWeight: 500 }}>
+                      <Typography variant="body2" sx={{ color: 'var(--wb-danger)', fontWeight: 500 }}>
                         {iss.message}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        Click to jump to field →
+                        Select to jump to field
                       </Typography>
                     </Box>
                   </Stack>

@@ -21,7 +21,7 @@ export function AuditTrailDialog() {
     <Dialog open={open} onClose={() => setAuditDialogOpen(false)} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <ScrollText size={16} color="#4600B9" />
+          <ScrollText size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="h6">Method Audit Trail (ES)</Typography>
         </Stack>
         <IconButton onClick={() => setAuditDialogOpen(false)} aria-label="Close">
@@ -35,11 +35,10 @@ export function AuditTrailDialog() {
             <Box
               key={log.id}
               sx={{
-                p: 1.5,
-                borderRadius: 1.5,
-                bgcolor: '#F8F9FC',
-                border: '1px solid',
-                borderColor: 'divider',
+                p: 'var(--wb-inset)',
+                borderRadius: 'var(--wb-radius)',
+                bgcolor: 'var(--wb-subtle)',
+                border: '1px solid var(--wb-rule)',
                 display: 'flex',
                 justifyContent: 'space-between',
                 gap: 2,
@@ -57,7 +56,7 @@ export function AuditTrailDialog() {
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>
                   {log.user}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="text.secondary" className="wb-mono">
                   {log.time}
                 </Typography>
               </Box>
@@ -66,7 +65,7 @@ export function AuditTrailDialog() {
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.25, borderTop: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC' }}>
+      <DialogActions sx={{ px: 2.5, py: 1.25, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
         <Button variant="outlined" color="inherit" onClick={() => setAuditDialogOpen(false)}>
           Close
         </Button>

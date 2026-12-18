@@ -37,6 +37,7 @@ const STEP_DEFAULTS: Record<ProcessStepType, { name: string; params: ProcessStep
 };
 
 export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSectionProps) {
+  const themeMode = useWorkbenchStore((s) => s.themeMode);
   const selectedProcessId = useWorkbenchStore((s) => s.selectedProcessId);
   const setSelectedProcessId = useWorkbenchStore((s) => s.setSelectedProcessId);
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
@@ -46,7 +47,10 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
   const steps = method.processSteps;
   const activeStep = steps.find((s) => s.id === selectedProcessId) ?? steps[0] ?? null;
 
-  const chartOption = useMemo(() => buildSpectrumChartOption(method, 'processing'), [method]);
+  const chartOption = useMemo(
+    () => buildSpectrumChartOption(method, 'processing', themeMode),
+    [method, themeMode]
+  );
   const { peaks } = useMemo(() => computeMethodSpectra(method), [method]);
 
   const handleAddStep = () => {
@@ -80,24 +84,31 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Box>
-        <Typography variant="subtitle1">Processing Pipeline Studio</Typography>
+        <Typography variant="h2">Processing Pipeline Studio</Typography>
         <Typography variant="body2" color="text.secondary">
           Order pipeline steps on the left, adjust parameters inline in the center, and inspect live Raw vs. Processed ECharts spectra with peak markers on the right.
         </Typography>
       </Box>
 
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 360,
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: '280px 1fr 1.25fr' },
-          gap: 1.5,
-        }}
-      >
-        {/* Col 1: Ordered Pipeline List */}
-        <Paper variant="outlined" sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', borderColor: 'divider' }}>
-          <Box sx={{ p: 1.25, borderBottom: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC', display: 'flex', alignItems: 'center', gap: 0.75 }}>
+      <Box sx={{ flex: 1, minHeight: 0, containerType: 'inline-size' }}>
+        <Box
+          sx={{
+            height: '100%',
+            minHeight: 360,
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr)',
+            gap: 1.5,
+            '@container (min-width: 620px)': {
+              gridTemplateColumns: 'minmax(220px, 260px) minmax(0, 1fr)',
+            },
+            '@container (min-width: 960px)': {
+              gridTemplateColumns: '250px minmax(240px, 1fr) minmax(320px, 1.25fr)',
+            },
+          }}
+        >
+          {/* Col 1: Ordered Pipeline List */}
+          <Paper variant="outlined" sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderColor: 'var(--wb-rule)' }}>
+          <Box sx={{ p: 'var(--wb-inset)', borderBottom: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)', display: 'flex', alignItems: 'center', gap: 0.75 }}>
             <TextField
               select
               disabled={readOnly}
@@ -111,12 +122,12 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
               <MenuItem value="PeakTable">Peak Table</MenuItem>
               <MenuItem value="Equation">Equation</MenuItem>
             </TextField>
-            <Button variant="contained" disabled={readOnly} onClick={handleAddStep} sx={{ minWidth: 34, px: 1 }}>
+            <Button variant="contained" aria-label="Add processing step" disabled={readOnly} onClick={handleAddStep} sx={{ minWidth: 34, px: 1 }}>
               <Plus size={15} />
             </Button>
           </Box>
 
-          <Stack spacing={0.75} sx={{ p: 1.25, flex: 1, overflowY: 'auto' }}>
+          <Stack spacing={0.75} sx={{ p: 'var(--wb-inset)', flex: 1, overflowY: 'auto' }}>
             {steps.map((step, idx) => {
               const selected = activeStep?.id === step.id;
               return (
@@ -132,8 +143,9 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 0.5,
-                    borderColor: selected ? 'primary.main' : 'divider',
-                    bgcolor: selected ? '#F3EEFF' : '#FFFFFF',
+                    borderRadius: 'var(--wb-radius)',
+                    borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule)',
+                    bgcolor: selected ? 'var(--wb-selection)' : 'var(--wb-surface)',
                   }}
                 >
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
@@ -204,9 +216,9 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
         </Paper>
 
         {/* Col 2: Selected Step Inline Parameter Editor */}
-        <Paper variant="outlined" sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', borderColor: 'divider' }}>
-          <Box sx={{ px: 1.5, py: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC' }}>
-            <Typography variant="subtitle2">Step Parameters {activeStep ? `· ${activeStep.type}` : ''}</Typography>
+        <Paper variant="outlined" sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderColor: 'var(--wb-rule)' }}>
+          <Box sx={{ minHeight: 'var(--wb-panel-header)', px: 'var(--wb-inset)', py: 0.75, borderBottom: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)', display: 'flex', alignItems: 'center' }}>
+            <Typography variant="h3">Step Parameters {activeStep ? `· ${activeStep.type}` : ''}</Typography>
           </Box>
           <Box sx={{ p: 2, flex: 1, overflowY: 'auto' }}>
             {!activeStep ? (
@@ -320,7 +332,7 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
                       disabled={readOnly}
                       value={activeStep.params.formula ?? ''}
                       onChange={(e) => updateActiveStepParam('formula', e.target.value)}
-                      slotProps={{ htmlInput: { style: { fontFamily: 'ui-monospace, SFMono-Regular, monospace' } } }}
+                      slotProps={{ htmlInput: { style: { fontFamily: 'var(--wb-mono-font)' } } }}
                     />
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
@@ -334,7 +346,7 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
                             variant="outlined"
                             disabled={readOnly}
                             onClick={() => updateActiveStepParam('formula', `${activeStep.params.formula ?? ''} ${tok}`.trim())}
-                            sx={{ fontFamily: 'ui-monospace, monospace', cursor: 'pointer' }}
+                            sx={{ fontFamily: 'var(--wb-mono-font)', cursor: 'pointer' }}
                           />
                         ))}
                       </Stack>
@@ -353,12 +365,22 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
         </Paper>
 
         {/* Col 3: Live ECharts Spectrum + Peak Table */}
-        <Paper variant="outlined" sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', borderColor: 'divider' }}>
-          <Box sx={{ px: 1.5, py: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Typography variant="subtitle2">Live Spectrum Preview</Typography>
-            <Typography variant="caption" color="text.secondary">
-              Dashed = Raw · Solid = Processed
-            </Typography>
+        <Paper
+          variant="outlined"
+          sx={{
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            borderColor: 'var(--wb-rule)',
+            '@container (min-width: 620px) and (max-width: 959px)': {
+              gridColumn: '1 / -1',
+            },
+          }}
+        >
+          <Box sx={{ minHeight: 'var(--wb-panel-header)', px: 'var(--wb-inset)', py: 0.75, borderBottom: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 0.75 }}>
+            <Typography variant="h3">Live Spectrum Preview</Typography>
+            <span className="wb-pill">Synthetic preview</span>
           </Box>
           <Box sx={{ p: 1.5, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
             <SpectrumChart option={chartOption} height={240} />
@@ -394,6 +416,7 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
             </Box>
           </Box>
         </Paper>
+        </Box>
       </Box>
     </Box>
   );

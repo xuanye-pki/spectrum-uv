@@ -71,7 +71,7 @@ export function SaveMethodDialog() {
             <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 0.75 }}>
               Save In
             </Typography>
-            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1.5, overflow: 'hidden' }}>
+            <Box sx={{ border: '1px solid var(--wb-rule)', borderRadius: 'var(--wb-radius)', overflow: 'hidden' }}>
               <List dense disablePadding>
                 {realFolders.map((f) => (
                   <ListItemButton
@@ -122,7 +122,7 @@ export function SaveMethodDialog() {
         </Box>
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC' }}>
+      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
         <Button variant="outlined" color="inherit" onClick={closeSaveDialog}>
           Cancel
         </Button>

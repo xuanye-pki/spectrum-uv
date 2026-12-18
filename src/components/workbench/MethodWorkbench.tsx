@@ -178,14 +178,14 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      {/* Compact Command Bar */}
+      {/* Compact Workspace Command Bar */}
       <Box
         sx={{
-          px: 1.5,
-          py: 1,
-          bgcolor: '#FFFFFF',
-          borderBottom: '1px solid',
-          borderColor: 'divider',
+          minHeight: 'var(--wb-toolbar)',
+          px: 'var(--wb-inset)',
+          py: 0.75,
+          bgcolor: 'var(--wb-surface)',
+          borderBottom: '1px solid var(--wb-rule)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -193,20 +193,19 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           gap: 1.25,
         }}
       >
-        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
           <Button
             variant="outlined"
             color="inherit"
             startIcon={<ArrowLeft size={14} />}
             onClick={() => setActiveTab('explorer')}
-            sx={{ borderColor: 'divider' }}
           >
             Methods
           </Button>
-          <Typography variant="subtitle1" noWrap sx={{ maxWidth: 220 }}>
+          <Typography variant="h2" noWrap sx={{ maxWidth: 240, fontSize: 16 }}>
             {method.name}
           </Typography>
-          <Typography variant="body2" color="text.secondary" className="tabular-nums">
+          <Typography variant="body2" color="text.secondary" className="tabular-nums wb-mono">
             v{method.version}
           </Typography>
           <MethodTypeBadge type={method.methodType} />
@@ -221,7 +220,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                 color="inherit"
                 disabled={readOnly || undoCount === 0}
                 onClick={undo}
-                sx={{ minWidth: 36, px: 0.75, borderColor: 'divider' }}
+                sx={{ minWidth: 36, px: 0.75 }}
               >
                 <Undo2 size={14} />
                 {undoCount > 0 && (
@@ -239,7 +238,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                 color="inherit"
                 disabled={readOnly || redoCount === 0}
                 onClick={redo}
-                sx={{ minWidth: 32, px: 0.75, borderColor: 'divider' }}
+                sx={{ minWidth: 32, px: 0.75 }}
               >
                 <Redo2 size={14} />
               </Button>
@@ -255,14 +254,13 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             disabled={readOnly}
             onClick={handleSave}
           >
-            Save
+            Save draft
           </Button>
           <Button
             variant="outlined"
             color="inherit"
             startIcon={<SaveAll size={14} />}
             onClick={() => openSaveDialog(true)}
-            sx={{ borderColor: 'divider' }}
           >
             Save As
           </Button>
@@ -273,7 +271,6 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
               color="inherit"
               startIcon={<Lock size={13} />}
               onClick={handleLock}
-              sx={{ borderColor: 'divider' }}
             >
               Lock (ES)
             </Button>
@@ -284,12 +281,11 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                 color="inherit"
                 startIcon={<Unlock size={13} />}
                 onClick={handleUnlock}
-                sx={{ borderColor: 'divider' }}
               >
                 Unlock
               </Button>
               {method.status === 'Locked' && (
-                <Button variant="outlined" color="inherit" startIcon={<CheckCircle2 size={13} />} onClick={handleReview} sx={{ borderColor: 'divider' }}>
+                <Button variant="outlined" color="inherit" startIcon={<CheckCircle2 size={13} />} onClick={handleReview}>
                   Review
                 </Button>
               )}
@@ -307,25 +303,26 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             variant="outlined"
             color="inherit"
             onClick={() => notify('AutoZero command sent to Lambda 365+', 'info')}
-            sx={{ borderColor: 'divider' }}
           >
             AutoZero
           </Button>
           <Button variant="contained" startIcon={<Play size={14} />} onClick={handleRun}>
-            Start (F5)
+            Start acquisition (F5)
           </Button>
 
-          <Tooltip title={rightDockOpen ? 'Collapse Context Dock' : 'Expand Context Dock'}>
+          <Tooltip title={rightDockOpen ? 'Hide inspector dock' : 'Show inspector dock'}>
             <IconButton
+              aria-label={rightDockOpen ? 'Hide inspector dock' : 'Show inspector dock'}
+              aria-pressed={rightDockOpen}
               onClick={() => setRightDockOpen(!rightDockOpen)}
               sx={{
                 border: '1px solid',
-                borderColor: rightDockOpen ? 'primary.main' : 'divider',
-                bgcolor: rightDockOpen ? '#F3EEFF' : '#FFFFFF',
-                color: rightDockOpen ? 'primary.main' : 'text.secondary',
+                borderColor: rightDockOpen ? 'var(--wb-selection-border)' : 'var(--wb-rule-strong)',
+                bgcolor: rightDockOpen ? 'var(--wb-selection)' : 'var(--wb-surface)',
+                color: rightDockOpen ? 'var(--wb-accent)' : 'var(--wb-muted)',
               }}
             >
-              <PanelRight size={15} />
+              <PanelRight size={16} />
             </IconButton>
           </Tooltip>
         </Stack>
@@ -335,7 +332,14 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
         <Alert
           severity="info"
           icon={<Lock size={15} />}
-          sx={{ borderRadius: 0, py: 0.25, borderBottom: '1px solid', borderColor: 'divider' }}
+          sx={{
+            borderRadius: 0,
+            py: 0.25,
+            borderBottom: '1px solid var(--wb-rule)',
+            bgcolor: 'var(--wb-info-bg)',
+            color: 'var(--wb-text)',
+            '& .MuiAlert-icon': { color: 'var(--wb-info)' },
+          }}
         >
           This method is in <strong>{method.status}</strong> controlled read-only status. Use "Save As" to create an editable draft copy, or "Unlock" with an ES signature to increment the revision.
         </Alert>
@@ -346,11 +350,23 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
         <Group orientation="horizontal" style={{ width: '100%', height: '100%' }}>
           {/* Left Navigation Tree */}
           <Panel defaultSize={220} minSize={175} maxSize={300}>
-            <Box sx={{ height: '100%', bgcolor: '#F8F9FC', p: 1.25, overflowY: 'auto' }}>
-              <Stack spacing={1.75}>
-                {navGroups.map((group) => (
+            <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+              <Box
+                sx={{
+                  minHeight: 'var(--wb-panel-header)',
+                  px: 'var(--wb-inset)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  borderBottom: '1px solid var(--wb-rule)',
+                }}
+              >
+                <Typography variant="h3">Method Sections</Typography>
+              </Box>
+              <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
+                <Stack spacing={1.5}>
+                  {navGroups.map((group) => (
                     <Box key={group.title}>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, px: 1, display: 'block', mb: 0.5 }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
                         {group.title}
                       </Typography>
                       <List dense disablePadding>
@@ -363,26 +379,40 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                               selected={selected}
                               onClick={() => setActiveSection(it.id)}
                               sx={{
-                                borderRadius: 1,
-                                mb: 0.35,
-                                py: 0.6,
-                                px: 1.25,
+                                position: 'relative',
+                                borderRadius: 'var(--wb-radius)',
+                                mb: 0.25,
+                                py: 0.5,
+                                px: 1,
+                                color: selected ? 'var(--wb-accent)' : 'var(--wb-text)',
                                 '&.Mui-selected': {
-                                  bgcolor: 'primary.main',
-                                  color: '#FFFFFF',
-                                  '&:hover': { bgcolor: 'primary.dark' },
+                                  bgcolor: 'var(--wb-selection)',
+                                  color: 'var(--wb-accent)',
+                                  '&:hover': { bgcolor: 'var(--wb-selection)' },
                                 },
+                                '&::before': selected
+                                  ? {
+                                      content: '""',
+                                      position: 'absolute',
+                                      left: 0,
+                                      top: 5,
+                                      bottom: 5,
+                                      width: 2,
+                                      borderRadius: 1,
+                                      bgcolor: 'var(--wb-accent)',
+                                    }
+                                  : undefined,
                               }}
                             >
                               <ListItemText
                                 primary={it.label}
-                                slotProps={{ primary: { noWrap: true, sx: { fontSize: 12.5, fontWeight: selected ? 600 : 400 } } }}
+                                slotProps={{ primary: { noWrap: true, sx: { fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
                               />
                               <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                                 {secIssues > 0 && (
                                   <Box
                                     title={`${secIssues} validation issue(s)`}
-                                    sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: selected ? '#FCA5A5' : 'error.main' }}
+                                    sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'var(--wb-danger)' }}
                                   />
                                 )}
                                 {it.badge !== undefined && (
@@ -390,10 +420,13 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                                     className="tabular-nums"
                                     sx={{
                                       px: 0.75,
-                                      borderRadius: 99,
+                                      borderRadius: 'var(--wb-radius)',
                                       fontSize: 11,
-                                      bgcolor: selected ? 'rgba(255,255,255,0.22)' : '#E5E7EB',
-                                      color: selected ? '#FFFFFF' : '#3F3F46',
+                                      fontWeight: 500,
+                                      border: '1px solid',
+                                      borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule)',
+                                      bgcolor: selected ? 'var(--wb-surface)' : 'var(--wb-subtle)',
+                                      color: selected ? 'var(--wb-accent)' : 'var(--wb-muted)',
                                     }}
                                   >
                                     {it.badge}
@@ -405,8 +438,9 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                         })}
                       </List>
                     </Box>
-                ))}
-              </Stack>
+                  ))}
+                </Stack>
+              </Box>
             </Box>
           </Panel>
 
@@ -414,7 +448,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
 
           {/* Central Main Editor Canvas */}
           <Panel minSize={400}>
-            <Box sx={{ height: '100%', overflowY: 'auto', p: 2.5, bgcolor: '#F6F7FB' }}>
+            <Box sx={{ height: '100%', overflowY: 'auto', p: 'var(--wb-workspace-inset)', bgcolor: 'var(--wb-bg)' }}>
               {activeSection === 'sampleInfo' && <SampleTableSection method={method} readOnly={readOnly} />}
               {activeSection === 'dataCollection' && <DataCollectionSection method={method} readOnly={readOnly} />}
               {activeSection === 'beerLawQuant' && <BeerLawQuantSection method={method} readOnly={readOnly} />}

@@ -1,4 +1,5 @@
-import { Box, Button, IconButton, Stack, Typography } from '@mui/material';
+import type { KeyboardEvent } from 'react';
+import { Box, Button, IconButton } from '@mui/material';
 import { FlaskConical, FolderKanban, Lock, Plus, X } from 'lucide-react';
 import { isMethodReadOnly } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -11,61 +12,99 @@ export function DocumentTabBar() {
   const closeMethodTab = useWorkbenchStore((s) => s.closeMethodTab);
   const openNewDialog = useWorkbenchStore((s) => s.openNewDialog);
 
+  const visibleTabs = openTabs.filter(
+    (tabKey) => tabKey === 'explorer' || methods.some((item) => item.id === tabKey)
+  );
+
+  const handleTabKeys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (visibleTabs.length === 0) return;
+    const nextIndex = {
+      ArrowLeft: (index + visibleTabs.length - 1) % visibleTabs.length,
+      ArrowRight: (index + 1) % visibleTabs.length,
+      Home: 0,
+      End: visibleTabs.length - 1,
+    }[event.key];
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    const nextTab = visibleTabs[nextIndex];
+    setActiveTab(nextTab);
+    document.getElementById(`doc-tab-${String(nextTab)}`)?.focus();
+  };
+
   return (
     <Box
       sx={{
-        height: 36,
+        height: 'var(--wb-tabs)',
         flexShrink: 0,
-        px: 1,
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'stretch',
         justifyContent: 'space-between',
-        gap: 1,
-        bgcolor: '#E9ECF4',
-        borderBottom: '1px solid',
-        borderColor: 'divider',
+        bgcolor: 'var(--wb-chrome)',
+        borderBottom: '1px solid var(--wb-rule)',
+        minWidth: 0,
       }}
     >
-      <Stack
-        direction="row"
-        spacing={0.5}
+      <Box
         role="tablist"
-        aria-label="Open method tabs"
-        sx={{ flex: 1, minWidth: 0, height: '100%', alignItems: 'stretch', overflowX: 'auto', pt: 0.5 }}
+        aria-label="Open method documents"
+        sx={{
+          display: 'flex',
+          alignItems: 'stretch',
+          flex: '1 1 auto',
+          minWidth: 0,
+          overflowX: 'auto',
+          overflowY: 'hidden',
+          scrollbarWidth: 'none',
+          '&::-webkit-scrollbar': { display: 'none', height: 0 },
+        }}
       >
-        {openTabs.map((tabKey) => {
+        {visibleTabs.map((tabKey, index) => {
           const isSelected = activeTab === tabKey;
 
           if (tabKey === 'explorer') {
             return (
               <Box
                 key="explorer"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => setActiveTab('explorer')}
+                data-selected={isSelected}
                 sx={{
-                  px: 1.5,
                   display: 'flex',
-                  alignItems: 'center',
-                  gap: 0.75,
-                  cursor: 'pointer',
-                  borderTopLeftRadius: 6,
-                  borderTopRightRadius: 6,
-                  bgcolor: isSelected ? '#FFFFFF' : 'transparent',
-                  color: isSelected ? 'text.primary' : 'text.secondary',
-                  borderTop: isSelected ? '2px solid' : '2px solid transparent',
-                  borderColor: isSelected ? 'primary.main' : 'transparent',
-                  borderLeft: isSelected ? '1px solid #E2E5EE' : '1px solid transparent',
-                  borderRight: isSelected ? '1px solid #E2E5EE' : '1px solid transparent',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                  '&:hover': { bgcolor: isSelected ? '#FFFFFF' : 'rgba(255,255,255,0.55)' },
+                  alignItems: 'stretch',
+                  flex: '0 0 auto',
+                  borderTop: '2px solid',
+                  borderTopColor: isSelected ? 'var(--wb-accent)' : 'transparent',
+                  borderRight: '1px solid var(--wb-rule)',
+                  bgcolor: isSelected ? 'var(--wb-surface)' : 'transparent',
+                  '&:hover': { bgcolor: isSelected ? 'var(--wb-surface)' : 'action.hover' },
                 }}
               >
-                <FolderKanban size={14} />
-                <Typography variant="body2" sx={{ fontWeight: isSelected ? 600 : 500 }}>
-                  Methods
-                </Typography>
+                <Box
+                  component="button"
+                  type="button"
+                  id="doc-tab-explorer"
+                  role="tab"
+                  aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
+                  onClick={() => setActiveTab('explorer')}
+                  onKeyDown={(e) => handleTabKeys(e, index)}
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    px: 'var(--wb-inset)',
+                    border: 0,
+                    bgcolor: 'transparent',
+                    color: 'var(--wb-text)',
+                    font: 'inherit',
+                    fontSize: 13,
+                    fontWeight: isSelected ? 600 : 500,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    '&:focus-visible': { outlineOffset: '-2px' },
+                  }}
+                >
+                  <FolderKanban size={14} aria-hidden="true" />
+                  <span>Methods</span>
+                </Box>
               </Box>
             );
           }
@@ -77,70 +116,115 @@ export function DocumentTabBar() {
           return (
             <Box
               key={m.id}
-              role="tab"
-              aria-selected={isSelected}
-              onClick={() => setActiveTab(m.id)}
+              data-selected={isSelected}
               sx={{
-                pl: 1.25,
-                pr: 0.5,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 0.75,
-                cursor: 'pointer',
-                borderTopLeftRadius: 6,
-                borderTopRightRadius: 6,
-                bgcolor: isSelected ? '#FFFFFF' : 'transparent',
-                color: isSelected ? 'text.primary' : 'text.secondary',
-                borderTop: isSelected ? '2px solid' : '2px solid transparent',
-                borderColor: isSelected ? 'primary.main' : 'transparent',
-                borderLeft: isSelected ? '1px solid #E2E5EE' : '1px solid transparent',
-                borderRight: isSelected ? '1px solid #E2E5EE' : '1px solid transparent',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-                '&:hover': { bgcolor: isSelected ? '#FFFFFF' : 'rgba(255,255,255,0.55)' },
+                flex: '0 0 auto',
+                minWidth: 112,
+                maxWidth: 224,
+                borderTop: '2px solid',
+                borderTopColor: isSelected ? 'var(--wb-accent)' : 'transparent',
+                borderRight: '1px solid var(--wb-rule)',
+                bgcolor: isSelected ? 'var(--wb-surface)' : 'transparent',
+                pr: 0.75,
+                '&:hover': { bgcolor: isSelected ? 'var(--wb-surface)' : 'action.hover' },
               }}
             >
-              {locked ? <Lock size={13} /> : <FlaskConical size={13} color="#4600B9" />}
-              <Typography
-                variant="body2"
-                sx={{ fontWeight: isSelected ? 600 : 500, maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis' }}
+              <Box
+                component="button"
+                type="button"
+                id={`doc-tab-${m.id}`}
+                role="tab"
+                aria-selected={isSelected}
+                tabIndex={isSelected ? 0 : -1}
+                title={locked ? `${m.name} (Read-only)` : m.dirty ? `${m.name} (Unsaved changes)` : m.name}
+                onClick={() => setActiveTab(m.id)}
+                onKeyDown={(e) => handleTabKeys(e, index)}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  flex: '1 1 auto',
+                  minWidth: 0,
+                  alignSelf: 'stretch',
+                  pl: 'var(--wb-inset)',
+                  pr: 0.75,
+                  border: 0,
+                  bgcolor: 'transparent',
+                  color: 'var(--wb-text)',
+                  font: 'inherit',
+                  fontSize: 13,
+                  fontWeight: isSelected ? 600 : 500,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  '&:focus-visible': { outlineOffset: '-2px' },
+                }}
               >
-                {m.name}
-              </Typography>
-              {m.dirty && (
+                {locked ? (
+                  <Lock size={14} style={{ flexShrink: 0, color: 'var(--wb-muted)' }} aria-hidden="true" />
+                ) : (
+                  <FlaskConical
+                    size={14}
+                    style={{ flexShrink: 0, color: isSelected ? 'var(--wb-accent)' : 'var(--wb-muted)' }}
+                    aria-hidden="true"
+                  />
+                )}
                 <Box
                   component="span"
-                  title="Unsaved changes"
-                  sx={{ color: 'warning.main', fontWeight: 700, fontSize: 14, lineHeight: 1 }}
+                  sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}
                 >
-                  *
+                  {m.name}
                 </Box>
-              )}
+                {m.dirty && (
+                  <Box
+                    component="span"
+                    aria-label="Unsaved changes"
+                    title="Unsaved changes"
+                    sx={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      bgcolor: 'var(--wb-warning)',
+                      flexShrink: 0,
+                    }}
+                  />
+                )}
+              </Box>
+
               <IconButton
                 size="small"
                 aria-label={`Close ${m.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  closeMethodTab(m.id);
-                }}
-                sx={{ width: 20, height: 20, ml: 0.25 }}
+                title="Close tab"
+                onClick={() => closeMethodTab(m.id)}
+                sx={{ width: 22, height: 22, flexShrink: 0, color: 'var(--wb-muted)' }}
               >
-                <X size={12} />
+                <X size={13} />
               </IconButton>
             </Box>
           );
         })}
-      </Stack>
+      </Box>
 
-      <Button
-        variant="contained"
-        size="small"
-        startIcon={<Plus size={14} />}
-        onClick={() => openNewDialog('blank')}
-        sx={{ height: 26, flexShrink: 0 }}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          flexShrink: 0,
+          px: 1,
+          borderLeft: '1px solid var(--wb-rule)',
+        }}
       >
-        New Method
-      </Button>
+        <Button
+          variant="contained"
+          size="small"
+          startIcon={<Plus size={14} />}
+          onClick={() => openNewDialog('blank')}
+          sx={{ minHeight: 24, height: 24, px: 1.25, fontSize: 12 }}
+        >
+          New Method
+        </Button>
+      </Box>
     </Box>
   );
 }

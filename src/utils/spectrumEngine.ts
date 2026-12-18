@@ -1,5 +1,6 @@
 import type { EChartsOption } from 'echarts';
-import type { MethodRecord } from '@/schemas/methodSchema';
+import type { MethodRecord, OrdinateType } from '@/schemas/methodSchema';
+import { colors, spacing, typography, type ThemeMode } from '@/theme/designTokens';
 
 export interface SpectrumPoint {
   x: number;
@@ -15,6 +16,21 @@ export interface ComputedSpectra {
   end: number;
 }
 
+function formatOrdinateAxisName(ordinate: OrdinateType): string {
+  switch (ordinate) {
+    case 'Absorbance':
+      return 'Absorbance (A)';
+    case 'Transmittance':
+      return 'Transmittance (%T)';
+    case 'Reflectance':
+      return 'Reflectance (%R)';
+    case 'E1':
+      return 'Energy (E1)';
+    case 'E2':
+      return 'Energy (E2)';
+  }
+}
+
 export function computeMethodSpectra(m: MethodRecord): ComputedSpectra {
   const start = Math.max(190, Math.min(950, Number(m.dataCollection.start) || 200));
   const end = Math.max(start + 20, Math.min(1100, Number(m.dataCollection.end) || 400));
@@ -23,7 +39,7 @@ export function computeMethodSpectra(m: MethodRecord): ComputedSpectra {
 
   for (let i = 0; i <= count; i++) {
     const wl = start + ((end - start) * i) / count;
-    const p1 = 0.86 * Math.exp(-Math.pow((wl - (start + (end - start) * 0.30)) / ((end - start) * 0.065), 2));
+    const p1 = 0.86 * Math.exp(-Math.pow((wl - (start + (end - start) * 0.3)) / ((end - start) * 0.065), 2));
     const p2 = 0.46 * Math.exp(-Math.pow((wl - (start + (end - start) * 0.44)) / ((end - start) * 0.075), 2));
     const p3 = 0.24 * Math.exp(-Math.pow((wl - (start + (end - start) * 0.68)) / ((end - start) * 0.05), 2));
     const noise = 0.03 * Math.sin(i * 1.85) + 0.016 * Math.cos(i * 3.6);
@@ -88,11 +104,30 @@ export function computeMethodSpectra(m: MethodRecord): ComputedSpectra {
 
 export function buildSpectrumChartOption(
   m: MethodRecord,
-  mode: 'acquisition' | 'quant' | 'processing'
+  mode: 'acquisition' | 'quant' | 'processing',
+  themeMode: ThemeMode = 'light'
 ): EChartsOption {
   const { raw, processed, peaks, peakThreshold, start, end } = computeMethodSpectra(m);
   const dc = m.dataCollection;
   const q = m.quant;
+  const palette = colors[themeMode];
+  const isDark = themeMode === 'dark';
+
+  // Scientific series colors from flow-pilot DESIGN.md (status colors are never used for data curves)
+  const primaryCurve = isDark ? colors.series.tealDark : colors.series.teal;
+  const rawCurve = isDark ? colors.series.slateDark : colors.series.slate;
+  const changeoverColor = isDark ? colors.series.amberDark : colors.series.amber;
+  const baselineColor = isDark ? colors.series.blueDark : colors.series.blue;
+  const thresholdColor = isDark ? colors.series.violetDark : colors.series.violet;
+  const peakMarkerColor = isDark ? colors.series.roseDark : colors.series.rose;
+
+  const axisText = {
+    color: palette.textSecondary,
+    fontFamily: typography.chartLabel.fontFamily,
+    fontSize: typography.chartLabel.fontSize,
+  };
+  const axisLine = { lineStyle: { color: palette.borderStrong } };
+  const splitLine = { lineStyle: { color: palette.border, width: spacing.chart.gridLine } };
 
   const markLineData: Array<Record<string, unknown>> = [];
   const markAreaData: Array<[Record<string, unknown>, Record<string, unknown>]> = [];
@@ -101,40 +136,65 @@ export function buildSpectrumChartOption(
     if (dc.lampChangeOverWavelength >= start && dc.lampChangeOverWavelength <= end) {
       markLineData.push({
         xAxis: dc.lampChangeOverWavelength,
-        lineStyle: { color: '#D97706', type: 'dashed', width: 1.5 },
-        label: { formatter: `Switch ${dc.lampChangeOverWavelength}nm`, color: '#B45309', fontSize: 11 },
+        lineStyle: { color: changeoverColor, type: 'dashed', width: spacing.chart.line },
+        label: {
+          position: 'insideEndTop',
+          distance: 4,
+          formatter: `Switch ${dc.lampChangeOverWavelength} nm`,
+          color: changeoverColor,
+          fontSize: 11,
+        },
       });
     }
   }
 
   if (mode === 'quant') {
     const s1 = Math.max(start, Math.min(end, q.signalStart));
-    const s2 = q.ordinateMode === 'Wavelength' ? Math.min(end, s1 + 2) : Math.max(start, Math.min(end, q.signalEnd));
+    const s2 =
+      q.ordinateMode === 'Wavelength' ? Math.min(end, s1 + 2) : Math.max(start, Math.min(end, q.signalEnd));
     markAreaData.push([
       {
         name: q.ordinateMode,
         xAxis: Math.min(s1, s2),
-        itemStyle: { color: 'rgba(70, 0, 185, 0.14)' },
+        itemStyle: { color: isDark ? 'rgba(107, 160, 232, 0.20)' : 'rgba(57, 113, 193, 0.14)' },
       },
       { xAxis: Math.max(s1, s2) },
     ]);
     if (q.baselineMode === 'OnePoint') {
       markLineData.push({
         xAxis: q.basePoint1,
-        lineStyle: { color: '#0284C7', type: 'dashed', width: 1.5 },
-        label: { formatter: `Base ${q.basePoint1}nm`, color: '#0369A1', fontSize: 11 },
+        lineStyle: { color: baselineColor, type: 'dashed', width: spacing.chart.line },
+        label: {
+          position: 'insideEndTop',
+          distance: 4,
+          formatter: `Base ${q.basePoint1} nm`,
+          color: baselineColor,
+          fontSize: 11,
+        },
       });
     } else if (q.baselineMode === 'TwoPoint') {
       markLineData.push(
         {
           xAxis: q.basePoint1,
-          lineStyle: { color: '#0284C7', type: 'dashed', width: 1.5 },
-          label: { formatter: `B1 ${q.basePoint1}`, color: '#0369A1', fontSize: 11 },
+          lineStyle: { color: baselineColor, type: 'dashed', width: spacing.chart.line },
+          label: {
+            position: 'insideEndTop',
+            distance: 4,
+            formatter: `B1 ${q.basePoint1} nm`,
+            color: baselineColor,
+            fontSize: 11,
+          },
         },
         {
           xAxis: q.basePoint2,
-          lineStyle: { color: '#0284C7', type: 'dashed', width: 1.5 },
-          label: { formatter: `B2 ${q.basePoint2}`, color: '#0369A1', fontSize: 11 },
+          lineStyle: { color: baselineColor, type: 'dashed', width: spacing.chart.line },
+          label: {
+            position: 'insideEndTop',
+            distance: 4,
+            formatter: `B2 ${q.basePoint2} nm`,
+            color: baselineColor,
+            fontSize: 11,
+          },
         }
       );
     }
@@ -143,8 +203,14 @@ export function buildSpectrumChartOption(
   if (mode === 'processing' && peakThreshold !== null) {
     markLineData.push({
       yAxis: peakThreshold,
-      lineStyle: { color: '#15803D', type: 'dotted', width: 1.2 },
-      label: { formatter: `Threshold ${peakThreshold.toFixed(2)}A`, color: '#15803D', fontSize: 11 },
+      lineStyle: { color: thresholdColor, type: 'dotted', width: spacing.chart.line },
+      label: {
+        position: 'insideEndTop',
+        distance: 4,
+        formatter: `Threshold ${peakThreshold.toFixed(2)} A`,
+        color: thresholdColor,
+        fontSize: 11,
+      },
     });
   }
 
@@ -154,7 +220,8 @@ export function buildSpectrumChartOption(
       type: 'line',
       data: raw.map((p) => [p.x, p.y]),
       showSymbol: false,
-      lineStyle: { width: 1.2, type: 'dashed', color: '#9CA3AF' },
+      lineStyle: { width: spacing.chart.line, type: 'dashed', color: rawCurve },
+      itemStyle: { color: rawCurve },
       smooth: false,
     },
     {
@@ -162,10 +229,8 @@ export function buildSpectrumChartOption(
       type: 'line',
       data: processed.map((p) => [p.x, p.y]),
       showSymbol: false,
-      lineStyle: { width: 2, color: '#4600B9' },
-      areaStyle: {
-        color: 'rgba(70, 0, 185, 0.06)',
-      },
+      lineStyle: { width: spacing.chart.selectedLine, color: primaryCurve },
+      itemStyle: { color: primaryCurve },
       markLine: markLineData.length > 0 ? { symbol: 'none', silent: true, data: markLineData as never } : undefined,
       markArea: markAreaData.length > 0 ? { silent: true, data: markAreaData as never } : undefined,
     },
@@ -176,52 +241,77 @@ export function buildSpectrumChartOption(
       name: 'Detected Peaks',
       type: 'scatter',
       data: peaks.map((p) => [p.x, p.y]),
-      symbolSize: 8,
-      itemStyle: { color: '#DC2626', borderColor: '#FFFFFF', borderWidth: 1.5 },
+      symbolSize: spacing.chart.marker * 2,
+      itemStyle: { color: peakMarkerColor, borderColor: palette.surface, borderWidth: 1.5 },
       label: {
         show: true,
         position: 'top',
         formatter: (params: unknown) => {
           const val = (params as { value: [number, number] }).value;
-          return `${val[0].toFixed(0)}nm`;
+          return `${val[0].toFixed(0)} nm`;
         },
         fontSize: 11,
-        color: '#18181B',
+        fontFamily: typography.chartLabel.fontFamily,
+        color: palette.onSurface,
       },
     });
   }
 
   return {
-    animationDuration: 220,
+    animation: false,
+    backgroundColor: 'transparent',
     tooltip: {
       trigger: 'axis',
-      textStyle: { fontSize: 12 },
-      valueFormatter: (val) => (typeof val === 'number' ? val.toFixed(4) : String(val ?? '')),
+      confine: true,
+      backgroundColor: palette.surface,
+      borderColor: palette.borderStrong,
+      textStyle: {
+        color: palette.onSurface,
+        fontFamily: typography.chartLabel.fontFamily,
+        fontSize: typography.chartLabel.fontSize,
+      },
+      valueFormatter: (val) => (typeof val === 'number' ? val.toFixed(4) : String(val ?? '—')),
     },
     legend: {
       top: 0,
-      right: 6,
+      left: 0,
       itemWidth: 14,
       itemHeight: 8,
-      textStyle: { fontSize: 11, color: '#52525B' },
+      itemGap: 12,
+      textStyle: {
+        fontSize: 11,
+        fontFamily: typography.chartLabel.fontFamily,
+        color: palette.textSecondary,
+      },
     },
     grid: {
-      left: 42,
-      right: 16,
-      top: 28,
-      bottom: 26,
+      left: 58,
+      right: 14,
+      top: 30,
+      bottom: 40,
     },
     xAxis: {
       type: 'value',
+      name: 'Wavelength (nm)',
+      nameLocation: 'middle',
+      nameGap: 24,
+      nameTextStyle: axisText,
       min: start,
       max: end,
-      axisLabel: { fontSize: 11, color: '#52525B', formatter: '{value} nm' },
-      splitLine: { lineStyle: { color: '#ECEEF4' } },
+      axisLabel: axisText,
+      axisLine,
+      splitLine,
     },
     yAxis: {
       type: 'value',
-      axisLabel: { fontSize: 11, color: '#52525B' },
-      splitLine: { lineStyle: { color: '#ECEEF4' } },
+      name: formatOrdinateAxisName(dc.ordinateType),
+      nameLocation: 'middle',
+      nameGap: 42,
+      nameRotate: 90,
+      nameTextStyle: axisText,
+      axisLabel: axisText,
+      axisLine: { ...axisLine, show: true },
+      splitLine,
     },
     series,
   };

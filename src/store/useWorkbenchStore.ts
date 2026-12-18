@@ -6,6 +6,23 @@ import {
   type MethodType,
   type WorkbenchSection,
 } from '@/schemas/methodSchema';
+import type { DensityMode, ThemeMode } from '@/theme/designTokens';
+
+function readPref(key: string): string | null {
+  try {
+    return localStorage.getItem(`spectrum-uv-${key}-v1`);
+  } catch {
+    return null;
+  }
+}
+
+function writePref(key: string, value: string): void {
+  try {
+    localStorage.setItem(`spectrum-uv-${key}-v1`, value);
+  } catch {
+    // Active session keeps in-memory preference.
+  }
+}
 
 export interface AuditLogItem {
   id: string;
@@ -272,6 +289,8 @@ interface HistoryStack {
 }
 
 interface WorkbenchStoreState {
+  themeMode: ThemeMode;
+  density: Extract<DensityMode, 'standard' | 'compact'>;
   activeModule: SystemModuleId;
   sidebarCollapsed: boolean;
   methods: MethodRecord[];
@@ -310,6 +329,10 @@ interface WorkbenchStoreState {
   toast: ToastNotice | null;
 
   // Actions
+  setThemeMode: (mode: ThemeMode) => void;
+  toggleThemeMode: () => void;
+  setDensity: (density: Extract<DensityMode, 'standard' | 'compact'>) => void;
+  toggleDensity: () => void;
   setActiveModule: (mod: SystemModuleId) => void;
   toggleSidebarCollapsed: () => void;
   setAlignEnabled: (v: boolean) => void;
@@ -356,6 +379,8 @@ interface WorkbenchStoreState {
 }
 
 export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
+  themeMode: readPref('theme') === 'dark' ? 'dark' : 'light',
+  density: readPref('density') === 'compact' ? 'compact' : 'standard',
   activeModule: 'methods',
   sidebarCollapsed: false,
   methods: INITIAL_METHODS,
@@ -394,6 +419,25 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     { id: 'a3', time: '11:25:44', user: 'Wang_QC', action: 'LOCK_METHOD', target: 'Pharma_API_UVScan v2', detail: 'Locked after method validation' },
   ],
   toast: null,
+
+  setThemeMode: (mode) => {
+    writePref('theme', mode);
+    set({ themeMode: mode });
+  },
+  toggleThemeMode: () => {
+    const next: ThemeMode = get().themeMode === 'dark' ? 'light' : 'dark';
+    writePref('theme', next);
+    set({ themeMode: next });
+  },
+  setDensity: (density) => {
+    writePref('density', density);
+    set({ density });
+  },
+  toggleDensity: () => {
+    const next = get().density === 'compact' ? 'standard' : 'compact';
+    writePref('density', next);
+    set({ density: next });
+  },
 
   setActiveModule: (mod) => set({ activeModule: mod }),
   toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),

@@ -35,7 +35,7 @@ export function AccessoriesSection({ method, readOnly }: SectionProps) {
   return (
     <Stack spacing={2} sx={{ maxWidth: 880 }}>
       <Box>
-        <Typography variant="subtitle1">Accessories</Typography>
+        <Typography variant="h2">Accessories</Typography>
         <Typography variant="body2" color="text.secondary">
           Clearly displays hardware dependencies and sample table column impacts (toggling Cell Changer dynamically shows or hides the Cell column in Sample Info).
         </Typography>
@@ -86,7 +86,7 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
   return (
     <Stack spacing={2} sx={{ maxWidth: 920 }}>
       <Box>
-        <Typography variant="subtitle1">Baseline Corrections</Typography>
+        <Typography variant="h2">Baseline Corrections</Typography>
         <Typography variant="body2" color="text.secondary">
           Unified baseline determination and expiration policy without hidden secondary drawers.
         </Typography>
@@ -211,7 +211,7 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
   return (
     <Stack spacing={2} sx={{ maxWidth: 920 }}>
       <Box>
-        <Typography variant="subtitle1">Output & Display Options</Typography>
+        <Typography variant="h2">Output & Display Options</Typography>
         <Typography variant="body2" color="text.secondary">
           Consolidates Report Output and Numeric Precision / Interpolation options into a single inline screen.
         </Typography>

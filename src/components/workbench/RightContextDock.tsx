@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { formatWavelengths } from '@/schemas/methodSchema';
 import type { MethodRecord, SampleColumn, SampleRow, ValidationIssue, WorkbenchSection } from '@/schemas/methodSchema';
 import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore';
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
@@ -32,6 +33,9 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const setActiveSection = useWorkbenchStore((s) => s.setActiveSection);
   const selectedSample = method.samples.find((s) => s.id === selectedSampleId) ?? method.samples[0] ?? null;
 
+  const timed = method.methodType === 'TimeDrive';
+  const thermal = method.methodType === 'ThermalDenaturation';
+  const discrete = thermal || method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
   const chartMode = activeSection === 'beerLawQuant' ? 'quant' : 'acquisition';
   const chartOption = useMemo(
     () => buildSpectrumChartOption(method, chartMode, themeMode),
@@ -78,6 +82,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
       <Box sx={{ flex: 1, overflowY: 'auto', p: 'var(--wb-inset)' }}>
         {rightDockTab === 'visual' && (
           <Stack spacing={1.5}>
+            {!timed && !thermal && activeSection !== 'calibration' && <>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
               <Typography variant="h3">
                 {chartMode === 'quant' ? 'Quant Signal & Baseline' : 'Scan Range & Lamp Switch'}
@@ -87,6 +92,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
             <Paper variant="outlined" sx={{ p: 1, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
               <SpectrumChart option={chartOption} height={210} />
             </Paper>
+            </>}
 
             <Paper
               variant="outlined"
@@ -95,9 +101,10 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
             >
               <Stack spacing={0.75}>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                  <Typography variant="body2" color="text.secondary">Wavelength Range</Typography>
+                  <Typography variant="body2" color="text.secondary">{timed ? 'Wavelength' : discrete ? 'Wavelengths' : 'Wavelength Range'}</Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {method.dataCollection.start} – {method.dataCollection.end} nm
+                    {timed || discrete ? formatWavelengths(method.dataCollection.wavelengths)
+                      : `${method.dataCollection.start} – ${method.dataCollection.end} nm`}
                   </Typography>
                 </Stack>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
@@ -105,9 +112,9 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{method.dataCollection.ordinateType}</Typography>
                 </Stack>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                  <Typography variant="body2" color="text.secondary">Slit / Interval</Typography>
+                  <Typography variant="body2" color="text.secondary">{thermal ? 'Slit Width' : 'Slit / Interval'}</Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {method.dataCollection.slitWidth} nm / {method.dataCollection.interval} nm
+                    {method.dataCollection.slitWidth} nm{!thermal && (timed ? ` / ${method.timeDrive.interval} s` : ` / ${method.dataCollection.interval} nm`)}
                   </Typography>
                 </Stack>
                 {method.methodType.includes('Quant') && (

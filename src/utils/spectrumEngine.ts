@@ -104,10 +104,11 @@ export function computeMethodSpectra(m: MethodRecord): ComputedSpectra {
 
 export function buildSpectrumChartOption(
   m: MethodRecord,
-  mode: 'acquisition' | 'quant' | 'processing',
+  mode: 'acquisition' | 'quant' | 'processing' | {
+    kind: 'ramp' | 'calibration'; line: number[][]; points?: number[][];
+  },
   themeMode: ThemeMode = 'light'
 ): EChartsOption {
-  const { raw, processed, peaks, peakThreshold, start, end } = computeMethodSpectra(m);
   const dc = m.dataCollection;
   const q = m.quant;
   const palette = colors[themeMode];
@@ -129,6 +130,23 @@ export function buildSpectrumChartOption(
   const axisLine = { lineStyle: { color: palette.borderStrong } };
   const splitLine = { lineStyle: { color: palette.border, width: spacing.chart.gridLine } };
 
+  if (typeof mode === 'object') {
+    const ramp = mode.kind === 'ramp';
+    const axis = { axisLabel: axisText, nameTextStyle: axisText, axisLine, splitLine, nameLocation: 'middle' as const };
+    return {
+      animation: false,
+      grid: { top: 16, left: 76, right: 26, bottom: 54 },
+      tooltip: { trigger: 'item', renderMode: 'richText', backgroundColor: palette.surface, textStyle: axisText },
+      xAxis: { ...axis, type: 'value', name: ramp ? 'Time (min)' : 'Concentration (' + q.unit + ')', nameGap: 32 },
+      yAxis: { ...axis, type: 'value', scale: true, name: ramp ? 'Temperature (°C)' : 'Response', nameGap: 52 },
+      series: [
+        { type: 'line', data: mode.line, showSymbol: ramp, color: primaryCurve },
+        { type: 'scatter', data: mode.points ?? [], color: baselineColor },
+      ],
+    };
+  }
+
+  const { raw, processed, peaks, peakThreshold, start, end } = computeMethodSpectra(m);
   const markLineData: Array<Record<string, unknown>> = [];
   const markAreaData: Array<[Record<string, unknown>, Record<string, unknown>]> = [];
 

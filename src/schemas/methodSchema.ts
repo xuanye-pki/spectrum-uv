@@ -14,7 +14,7 @@ export type MethodType = z.infer<typeof MethodTypeSchema>;
 export const InstrumentSubTypeSchema = z.enum([
   'Lambda 365+',
   'Lambda 365',
-  'Lambda P (LP)',
+  'Lambda 35 Peak',
   'Lambda 45',
 ]);
 export type InstrumentSubType = z.infer<typeof InstrumentSubTypeSchema>;
@@ -144,6 +144,48 @@ export const TableFormatSchema = z.object({
 });
 export type TableFormat = z.infer<typeof TableFormatSchema>;
 
+export const secondsPerUnit = { s: 1, min: 60, h: 3600 };
+
+const timeDriveSchema = z.object({
+  durationSeconds: z.number().positive(), unit: z.enum(['s', 'min', 'h']),
+  interval: z.number().positive(), response: z.number().positive(),
+  analysis: z.enum(['None', 'Slope', 'Endpoint']), endpoint: z.enum(['Automatic', 'Manual', 'Baseline corrected']),
+  start: z.number(), end: z.number(), manual: z.number(),
+  baseline: z.boolean(), baselineStart: z.number(), baselineEnd: z.number(),
+  enzyme: z.boolean(), factor: z.number(), enzymeName: z.string(), enzymeUnit: z.string(),
+  substrate: z.boolean(), substrateName: z.string(), substrateUnit: z.string(),
+  weight: z.number(), path: z.number(), extinction: z.number(),
+});
+export type TimeDrive = z.infer<typeof timeDriveSchema>;
+
+export function displayDuration(t: TimeDrive) {
+  return Number((t.durationSeconds / secondsPerUnit[t.unit]).toPrecision(12));
+}
+
+export function formatWavelengths(values: readonly number[]) {
+  return values.length ? values.join(', ') + ' nm' : '—';
+}
+
+const positiveFinite = (value: number) => Number.isFinite(value) && value > 0;
+
+export function estimatedPoints(t: TimeDrive) {
+  if (!positiveFinite(t.durationSeconds) || !positiveFinite(t.interval)) return NaN;
+  return Math.floor(t.durationSeconds / t.interval + 1e-9) + 1;
+}
+
+export const rampSchema = z.object({
+  start: z.number().min(-5).max(100), end: z.number().min(-5).max(100),
+  interval: z.number().positive(), tolerance: z.number().min(0.1).max(2),
+  rate: z.number().positive().max(100), hold: z.number().min(0).max(60),
+  wait: z.number().min(0).max(60), cycles: z.number().int().min(1).max(100),
+}).superRefine((r, ctx) => {
+  if (r.interval > Math.abs(r.end - r.start))
+    ctx.addIssue({ code: 'custom', path: ['interval'], message: 'Interval must fit the temperature range' });
+  if (r.tolerance >= r.interval)
+    ctx.addIssue({ code: 'custom', path: ['tolerance'], message: 'Tolerance must be below the interval' });
+});
+export type Ramp = z.infer<typeof rampSchema>;
+
 export const MethodRecordSchema = z.object({
   id: z.number(),
   name: z.string().min(1, 'Method name is required'),
@@ -159,6 +201,12 @@ export const MethodRecordSchema = z.object({
   isNew: z.boolean(),
   dirty: z.boolean(),
   dataCollection: DataCollectionSchema,
+  timeDrive: timeDriveSchema,
+  ramps: z.array(rampSchema).min(1),
+  standardLevel: z.number().positive().optional(),
+  responses: z.record(z.string(), z.number()),
+  slope: z.number(),
+  intercept: z.number(),
   quant: QuantSettingsSchema,
   correction: z.object({
     collectionType: z.enum(['AlwaysTaskStart', 'AsRequiredTaskStart', 'Import']),
@@ -198,6 +246,9 @@ export type WorkbenchSection =
   | 'dataCollection'
   | 'accessories'
   | 'corrections'
+  | 'rate'
+  | 'ramp'
+  | 'calibration'
   | 'beerLawQuant'
   | 'processing'
   | 'output';
@@ -237,7 +288,7 @@ export const METHOD_TYPES: Array<{ key: MethodType; label: string; subtitle: str
 export const INSTRUMENT_SUBTYPES: InstrumentSubType[] = [
   'Lambda 365+',
   'Lambda 365',
-  'Lambda P (LP)',
+  'Lambda 35 Peak',
   'Lambda 45',
 ];
 
@@ -273,7 +324,7 @@ export const INSTRUMENT_CAPABILITIES: Record<InstrumentSubType, InstrumentCapabi
     intervalMode: 'discrete',
     scanSpeedIntervals: SCAN_SPEED_INTERVALS,
   },
-  'Lambda P (LP)': {
+  'Lambda 35 Peak': {
     slitWidths: [0.5, 1.0, 2.0, 4.0],
     intervalMode: 'input',
     scanSpeedIntervals: INPUT_SCAN_SPEED_RANGES,
@@ -288,7 +339,7 @@ export const INSTRUMENT_CAPABILITIES: Record<InstrumentSubType, InstrumentCapabi
 export const INSTRUMENT_SLIT_WIDTHS: Record<InstrumentSubType, number[]> = {
   'Lambda 365+': INSTRUMENT_CAPABILITIES['Lambda 365+'].slitWidths,
   'Lambda 365': INSTRUMENT_CAPABILITIES['Lambda 365'].slitWidths,
-  'Lambda P (LP)': INSTRUMENT_CAPABILITIES['Lambda P (LP)'].slitWidths,
+  'Lambda 35 Peak': INSTRUMENT_CAPABILITIES['Lambda 35 Peak'].slitWidths,
   'Lambda 45': INSTRUMENT_CAPABILITIES['Lambda 45'].slitWidths,
 };
 
@@ -498,12 +549,68 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
   if (!m) return [];
   const issues: ValidationIssue[] = [];
 
+  const scan = m.methodType === 'Scan' || m.methodType === 'ScanningQuant';
+  const time = m.methodType === 'TimeDrive';
+  if (time) {
+    const t = m.timeDrive;
+    const validDuration = positiveFinite(t.durationSeconds);
+    const withinDuration = (seconds: number) => !validDuration || seconds <= t.durationSeconds + 1e-9;
+    const [min, max] = m.instrumentSubType === 'Lambda 35 Peak' ? [0.05, 60] : [1, 100];
+    const check = (valid: boolean, fieldId: keyof TimeDrive | 'duration', message: string, section: WorkbenchSection = 'rate') => {
+      if (!valid) issues.push({ section, fieldId: 'td-' + fieldId, message });
+    };
+    const validInterval = t.interval >= min && t.interval <= max;
+    check(validInterval, 'interval', `Sampling interval must be ${min}–${max} s`, 'dataCollection');
+    check(positiveFinite(t.response) && (!validInterval || t.response <= t.interval), 'response',
+      'Response must be positive and within the sampling interval', 'dataCollection');
+    check(validDuration, 'duration', 'Duration must be positive', 'dataCollection');
+    if (validDuration && validInterval) {
+      const points = estimatedPoints(t);
+      check(points >= 3 && points <= 59990, 'duration', 'Duration must yield 3–59,990 points', 'dataCollection');
+    }
+    const slope = t.analysis === 'Slope';
+    if (slope) {
+      check(t.start >= 0 && t.start < t.end, 'start', 'Slope start must be nonnegative and before end');
+      check(withinDuration(t.end), 'end', 'Slope end exceeds duration');
+    }
+    if (slope ? t.baseline : t.analysis === 'Endpoint' && t.endpoint === 'Baseline corrected') {
+      check(t.baselineStart >= 0 && t.baselineStart < t.baselineEnd, 'baselineStart', 'Invalid baseline range');
+      check(withinDuration(t.baselineEnd), 'baselineEnd', 'Baseline end exceeds duration');
+    }
+    if (t.analysis === 'Endpoint' && t.endpoint === 'Manual') check(t.manual >= 0 && withinDuration(t.manual), 'manual', 'Endpoint must be within duration');
+    if (slope && t.enzyme) {
+      check(t.factor >= 0.000001 && t.factor <= 100000, 'factor', 'Activity factor must be 0.000001–100000');
+      check(!!t.enzymeName.trim(), 'enzymeName', 'Enzyme component required');
+      check(!!t.enzymeUnit.trim(), 'enzymeUnit', 'Enzyme units required');
+    }
+    if (t.analysis === 'Endpoint' && t.substrate) {
+      check(!!t.substrateName.trim(), 'substrateName', 'Substrate component required');
+      check(!!t.substrateUnit.trim(), 'substrateUnit', 'Substrate units required');
+      check(t.weight >= 1 && t.weight <= 1e7, 'weight', 'Molecular weight must be 1–10,000,000');
+      check(t.path >= 0.1 && t.path <= 100, 'path', 'Path length must be 0.1–100 cm');
+      check(t.extinction > 0 && t.extinction <= 1e6, 'extinction', 'Extinction coefficient must be positive and ≤ 1,000,000');
+    }
+  }
+  if (!scan && !m.dataCollection.wavelengths.length)
+    issues.push({ section: 'dataCollection', fieldId: 'dc-wavelength', message: 'Add a wavelength' });
+  if (m.methodType === 'ThermalDenaturation') {
+    m.ramps.forEach((row, i) => {
+      const result = rampSchema.safeParse(row);
+      for (const issue of result.error?.issues ?? []) {
+        const field = String(issue.path[0]);
+        issues.push({ section: 'ramp', fieldId: `ramp-${i}-${field}`, message: `Ramp ${i + 1} ${field}: ${issue.message}` });
+      }
+    });
+  }
+
   // 1. DataCollection Zod validation
   const dcResult = DataCollectionSchema.safeParse(m.dataCollection);
   if (!dcResult.success) {
     for (const iss of dcResult.error.issues) {
       const pathKey = String(iss.path[0] ?? 'start');
+      if (!scan && ['start', 'end', 'interval', 'scanSpeed'].includes(pathKey)) continue;
       const fieldMap: Record<string, string> = {
+        wavelengths: 'dc-wavelength',
         start: 'dc-start',
         end: 'dc-end',
         lampChangeOverWavelength: 'dc-switch-wl',
@@ -521,7 +628,7 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
   }
 
   // 1b. Instrument-aware Data Interval constraint check (scan methods)
-  if (m.methodType !== 'WavelengthProgram' && m.methodType !== 'WavelengthQuant') {
+  if (scan) {
     const ivSpec = getInstrumentIntervalConstraint(m.instrumentSubType, m.dataCollection.scanSpeed);
     const iv = m.dataCollection.interval;
     if (ivSpec.mode === 'input' && (!Number.isFinite(iv) || iv < ivSpec.min || iv > ivSpec.max)) {
@@ -541,6 +648,10 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
 
   // 2. Quant Zod validation (only for Quant methods)
   if (m.methodType === 'ScanningQuant' || m.methodType === 'WavelengthQuant') {
+    if (m.quant.calibrationType === 'Factor' && !m.quant.factor)
+      issues.push({ section: 'calibration', fieldId: 'cal-factor', message: 'Factor cannot be zero' });
+    if (m.quant.calibrationType === 'SlopeIntercept' && !m.slope)
+      issues.push({ section: 'calibration', fieldId: 'cal-slope', message: 'Slope cannot be zero' });
     const qResult = QuantSettingsSchema.safeParse(m.quant);
     if (!qResult.success) {
       for (const iss of qResult.error.issues) {

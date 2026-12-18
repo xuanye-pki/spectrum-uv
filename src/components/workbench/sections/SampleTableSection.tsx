@@ -1,14 +1,16 @@
-import { useMemo } from 'react';
+import { commitSampleCell, editableSampleCell, sampleChoices } from '../sampleEditing';
+import { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Divider, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { AgGridReact } from 'ag-grid-react';
 import {
   type CellStyle,
   type CellEditRequestEvent,
   type ColDef,
+  type GridApi,
   type RowDragEndEvent,
 } from 'ag-grid-community';
 import { TriangleAlert, ArrowDown, ArrowUp, ClipboardPaste, Copy, PanelRight, Plus, Settings2, Trash2 } from 'lucide-react';
-import { activeColumns, arrange, cellValue, computed, finished, formatValue, groups, newSample, newSamples, repeatable, updateCell } from '@/utils/sampleTable';
+import { activeColumns, arrange, cellValue, computed, finished, formatValue, groups, newSample, newSamples, repeatable, requiredCell } from '@/utils/sampleTable';
 import type { MethodRecord, SampleRow } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { colors } from '@/theme/designTokens';
@@ -34,10 +36,29 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
   const setRightDockTab = useWorkbenchStore((s) => s.setRightDockTab);
   const setFormatDraft = useWorkbenchStore((s) => s.setFormatDraft);
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
-  const notify = useWorkbenchStore((s) => s.notify);
+  const focus = useWorkbenchStore(s => s.sampleFocus);
+  const [grid, setGrid] = useState<GridApi<SampleRow>>();
+  const [countDraft, setCountDraft] = useState<string>();
 
   const f = method.tableFormat;
-  const blocks = groups(method.samples);
+  const blocks = useMemo(() => groups(method.samples), [method.samples]);
+  useEffect(() => {
+    if (preview || !grid || grid.isDestroyed() || focus?.methodId !== method.id) return;
+    const row = grid.getRowNode(focus.rowId);
+    if (row && row.rowIndex !== null) {
+      const visible = grid.getColumn(focus.column)?.isVisible();
+      const key = visible ? focus.column : 'sampleId';
+      grid.ensureIndexVisible(row.rowIndex, 'middle');
+      grid.ensureColumnVisible(key);
+      row.setSelected(true, true);
+      grid.setFocusedCell(row.rowIndex, key);
+      if (!visible) {
+        const name = f.columns.find(column => column.key === focus.column)?.name;
+        useWorkbenchStore.getState().notify('Show ' + name + ' in Format Table to edit this value.', 'warning');
+      }
+    }
+    useWorkbenchStore.setState({ sampleFocus: undefined });
+  }, [grid, focus, method.id, f, preview]);
   const sampleOnlyCount = blocks.filter(([r]) => r.type === 'Sample').length;
   const controls = method.samples.filter(row => row.type === 'Control').length;
   const count = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
@@ -52,8 +73,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
     }];
     for (const c of activeColumns(f, method.accessories.cellChanger)) {
       if (c.hidden) continue;
-      const choices = c.key === 'type' ? ['Blank', 'Standard', 'Sample', 'Control'] :
-        c.key === 'cell' ? Array.from({ length: method.accessories.cellCount }, (_, i) => String(i + 1)) : c.choices;
+      const choices = sampleChoices(c, method.accessories.cellCount);
       columns.push({
         colId: c.key,
         pinned: preview && c.key === 'sampleId' ? 'left' : undefined,
@@ -64,8 +84,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
         flex: c.key === 'comments' ? 1 : undefined,
         minWidth: c.key === 'comments' ? 125 : undefined,
         cellDataType: false,
-        editable: p => !!p.data && !readOnly && !finished(p.data) && !computed(c.key, f) && c.key !== 'status'
-          && !(c.key === 'type' && (measured || p.data.generated)) && !(measured && c.key === 'sampleId'),
+        editable: p => !!p.data && editableSampleCell(method, p.data, c, readOnly, measured),
         valueGetter: p => p.data ? cellValue(p.data, c.key, f) : '',
         cellEditor: choices ? 'agSelectCellEditor' : 'agTextCellEditor',
         cellEditorParams: choices ? { values: choices } : undefined,
@@ -74,12 +93,11 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
           if (r && c.key === 'type' && repeatable(r) && f.replicates > 1) {
             return (r.type === 'Standard' ? 'Std ' : '') + f.mode.slice(0, -1) + ' ' + r.repeat;
           }
-          const required = c.required || (c.key === 'concentration' && r && ['Standard', 'Control'].includes(r.type));
-          return formatValue(c, p.value ?? '') || (required ? 'Required' : '—');
+          return formatValue(c, p.value ?? '') || (requiredCell(c, r) ? 'Required' : '—');
         },
         cellStyle: (p): CellStyle | null => ({
           textAlign: c.numeric ? 'right' : 'left',
-          backgroundColor: !p.value && (c.required || (c.key === 'concentration' && p.data && ['Standard', 'Control'].includes(p.data.type)))
+          backgroundColor: !p.value && requiredCell(c, p.data)
             ? palette.statusSurface.negative : 'transparent',
         }),
       });
@@ -90,23 +108,8 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
   const edit = (e: CellEditRequestEvent<SampleRow>) => {
     const key = e.colDef.colId;
     const column = f.columns.find(c => c.key === key);
-    if (!key || !column || readOnly) return;
-    const value = String(e.newValue ?? '');
-    if (column.numeric && ((value && !Number.isFinite(Number(value))) || (key === 'factor' && !value.trim()))) {
-      notify('Enter a valid number', 'error');
-      return;
-    }
-    const commit = () => mutateActiveMethod(m => updateCell(m, e.data.id, key, value));
-    if (!column.protected) return commit();
-    const store = useWorkbenchStore.getState();
-    store.requestESign({
-      actionLabel: 'Edit protected data',
-      description: 'Change ' + column.name + ' for ' + e.data.sampleId + '?',
-      onConfirm: reason => {
-        commit();
-        store.addAuditLog('EDIT_SAMPLE', method.name, e.data.sampleId + ' / ' + column.name + ': ' + reason);
-      },
-    });
+    if (!column || readOnly) return;
+    commitSampleCell(method, e.data, column, String(e.newValue ?? ''));
   };
 
   const changeRows = (change: (items: SampleRow[][]) => void) => {
@@ -199,8 +202,16 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
                 min={1}
                 max={sampleCountInputMax}
                 disabled={locked}
-                value={sampleOnlyCount}
-                onChange={(e) => handleSampleCountChange(Number(e.target.value))}
+                value={countDraft ?? sampleOnlyCount}
+                onChange={event => setCountDraft(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') event.currentTarget.blur();
+                  if (event.key === 'Escape') setCountDraft(undefined);
+                }}
+                onBlur={() => {
+                  if (countDraft !== undefined) handleSampleCountChange(Number(countDraft));
+                  setCountDraft(undefined);
+                }}
                 sx={{ width: 80 }}
               />
             </Stack>
@@ -275,6 +286,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
       >
         <AgGridReact<SampleRow>
           theme={sampleGridTheme}
+          onFirstDataRendered={event => setGrid(event.api)}
           rowData={method.samples}
           columnDefs={colDefs}
           getRowId={(p) => p.data.id}

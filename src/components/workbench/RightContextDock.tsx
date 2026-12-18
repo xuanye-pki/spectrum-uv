@@ -1,5 +1,6 @@
-import { activeColumns, cellValue, computed, finished, updateCell } from '@/utils/sampleTable';
-import { useMemo } from 'react';
+import { activeColumns, cellValue, finished, requiredCell } from '@/utils/sampleTable';
+import { commitSampleCell, editableSampleCell, sampleChoices } from './sampleEditing';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Box,
@@ -10,7 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import type { MethodRecord, SampleRow, ValidationIssue, WorkbenchSection } from '@/schemas/methodSchema';
+import type { MethodRecord, SampleColumn, SampleRow, ValidationIssue, WorkbenchSection } from '@/schemas/methodSchema';
 import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore';
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
 import { SpectrumChart } from '@/components/common/SpectrumChart';
@@ -29,8 +30,6 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const setRightDockTab = useWorkbenchStore((s) => s.setRightDockTab);
   const selectedSampleId = useWorkbenchStore((s) => s.selectedSampleId);
   const setActiveSection = useWorkbenchStore((s) => s.setActiveSection);
-  const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
-
   const selectedSample = method.samples.find((s) => s.id === selectedSampleId) ?? method.samples[0] ?? null;
 
   const chartMode = activeSection === 'beerLawQuant' ? 'quant' : 'acquisition';
@@ -39,16 +38,16 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
     [method, chartMode, themeMode]
   );
 
-  const updateSelectedSample = <K extends keyof SampleRow>(field: K, value: SampleRow[K]) => {
-    if (!selectedSample) return;
-    mutateActiveMethod((m) => {
-      updateCell(m, selectedSample.id, field, String(value));
-    });
-  };
-
-  const sampleLocked = readOnly || method.samples.some(finished);
+  const measured = method.samples.some(finished);
   const handleJumpIssue = (issue: ValidationIssue) => {
     setActiveSection(issue.section);
+    if (issue.sampleCell) {
+      useWorkbenchStore.setState({
+        selectedSampleId: issue.sampleCell.rowId,
+        sampleFocus: { methodId: method.id, ...issue.sampleCell },
+      });
+      return;
+    }
     setTimeout(() => {
       const target = document.getElementById(issue.fieldId);
       if (target) {
@@ -132,42 +131,11 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                 No sample selected
               </Typography>
             ) : (
-              <>
-                <FormInput
-                  label="Sample ID"
-                  required
-                  disabled={sampleLocked}
-                  value={selectedSample.sampleId}
-                  error={!selectedSample.sampleId.trim() ? 'Required' : false}
-                  onChange={(e) => updateSelectedSample('sampleId', e.target.value)}
-                />
-                <FormSelect<SampleRow['type']>
-                  label="Sample Type"
-                  disabled={sampleLocked || selectedSample.generated}
-                  value={selectedSample.type}
-                  options={[
-                    { value: 'Blank', label: 'Blank' },
-                    { value: 'Standard', label: 'Standard' },
-                    { value: 'Sample', label: 'Sample' },
-                    { value: 'Control', label: 'Control' },
-                  ]}
-                  onChange={(val) => updateSelectedSample('type', val)}
-                />
-                {activeColumns(method.tableFormat, method.accessories.cellChanger)
-                  .filter(c => !c.hidden && c.numeric && c.kind === 'System')
-                  .map(c => <FormInput key={c.key} label={c.name} unit={c.unit} numeric
-                    disabled={readOnly || finished(selectedSample) || computed(c.key, method.tableFormat)}
-                    value={cellValue(selectedSample, c.key, method.tableFormat)}
-                    onChange={e => mutateActiveMethod(m => updateCell(m, selectedSample.id, c.key, e.target.value))} />)}
-                <FormInput
-                  label="Comments"
-                  multiline
-                  rows={4}
-                  disabled={readOnly || finished(selectedSample)}
-                  value={selectedSample.comments}
-                  onChange={(e) => updateSelectedSample('comments', e.target.value)}
-                />
-              </>
+              activeColumns(method.tableFormat, method.accessories.cellChanger)
+                .filter(column => !column.hidden && column.key !== 'status')
+                .map(column => <SampleField key={method.id + '/' + selectedSample.id + '/' + column.key}
+                  method={method} row={selectedSample} column={column}
+                  disabled={!editableSampleCell(method, selectedSample, column, readOnly, measured)} />)
             )}
           </Box>
         )}
@@ -240,4 +208,34 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
       </Box>
     </Box>
   );
+}
+
+function SampleField({ method, row, column, disabled }: {
+  method: MethodRecord; row: SampleRow; column: SampleColumn; disabled: boolean;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const value = cellValue(row, column.key, method.tableFormat);
+  const choices = sampleChoices(column, method.accessories.cellCount);
+  const required = requiredCell(column, row);
+  const label = column.key === 'type' ? 'Sample Type' : column.name;
+  const commit = (next: string) => commitSampleCell(method, row, column, next);
+  if (choices) {
+    const valid = !value || choices.includes(value);
+    return <FormSelect label={label} disabled={disabled} required={required} value={valid ? value : ''}
+      error={!valid ? 'Invalid selection' : required && !value ? 'Required' : false}
+      options={choices.map(option => ({ value: option, label: option || '—' }))} onChange={commit} />;
+  }
+  const multiline = column.key === 'comments';
+  return <FormInput label={label} unit={column.unit} numeric={column.numeric}
+    multiline={multiline} rows={multiline ? 4 : undefined} disabled={disabled} required={required}
+    error={required && !(draft ?? value).trim() ? 'Required' : false}
+    value={draft ?? value} onChange={event => setDraft(event.target.value)}
+    onKeyDown={event => {
+      if (event.key === 'Escape') setDraft(undefined);
+      if (!multiline && event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
+    }}
+    onBlur={() => {
+      if (!disabled && draft !== undefined) commit(draft);
+      setDraft(undefined);
+    }} />;
 }

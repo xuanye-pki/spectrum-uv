@@ -1,4 +1,4 @@
-import { useId, type ChangeEventHandler, type KeyboardEventHandler, type ReactNode } from 'react';
+import { useId, type ChangeEventHandler, type FocusEventHandler, type KeyboardEventHandler, type ReactNode } from 'react';
 import { InputAdornment, OutlinedInput, type SxProps, type Theme } from '@mui/material';
 import { FormField } from './FormField';
 
@@ -10,6 +10,7 @@ export interface FormInputProps {
   type?: string;
   value: string | number;
   onChange: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>;
+  onBlur?: FocusEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   placeholder?: string;
   disabled?: boolean;
@@ -52,6 +53,7 @@ export function FormInput({
   type = 'text',
   value,
   onChange,
+  onBlur,
   onKeyDown,
   placeholder,
   disabled,
@@ -128,6 +130,7 @@ export function FormInput({
       fullWidth={fullWidth}
       value={value}
       onChange={onChange}
+      onBlur={onBlur}
       onKeyDown={onKeyDown}
       placeholder={placeholder}
       disabled={disabled}

@@ -170,13 +170,13 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
     },
     tableFormat: overrides.tableFormat ?? defaultFormat(overrides.methodType ?? 'ScanningQuant'),
     samples: overrides.samples ?? [
-      { id: 's1', sampleId: 'Blank_TE', type: 'Blank', concentration: '', factor: 1.0, cell: '1', status: 'Pending', comments: 'TE buffer blank' },
-      { id: 's2', sampleId: 'STD_10', type: 'Standard', concentration: '10.0', factor: 1.0, cell: '2', status: 'Pending', comments: 'Calibration level 1' },
-      { id: 's3', sampleId: 'STD_50', type: 'Standard', concentration: '50.0', factor: 1.0, cell: '3', status: 'Pending', comments: 'Calibration level 2' },
-      { id: 's4', sampleId: 'STD_100', type: 'Standard', concentration: '100.0', factor: 1.0, cell: '4', status: 'Pending', comments: 'Calibration level 3' },
-      { id: 's5', sampleId: 'Sample_1', type: 'Sample', concentration: '', factor: 2.0, cell: '5', status: 'Pending', comments: 'Batch #2026-12A' },
-      { id: 's6', sampleId: 'Sample_2', type: 'Sample', concentration: '', factor: 2.0, cell: '6', status: 'Pending', comments: 'Batch #2026-12B' },
-      { id: 's7', sampleId: 'Control_QC', type: 'Control', concentration: '50.0', factor: 1.0, cell: '7', status: 'Pending', comments: 'Mid-level QC check' },
+      { id: 's1', sampleId: 'Blank_TE', type: 'Blank', concentration: '', factor: 1.0, cell: '1', status: 'Pending', description: '', comments: 'TE buffer blank' },
+      { id: 's2', sampleId: 'STD_10', type: 'Standard', concentration: '10.0', factor: 1.0, cell: '2', status: 'Pending', description: '', comments: 'Calibration level 1' },
+      { id: 's3', sampleId: 'STD_50', type: 'Standard', concentration: '50.0', factor: 1.0, cell: '3', status: 'Pending', description: '', comments: 'Calibration level 2' },
+      { id: 's4', sampleId: 'STD_100', type: 'Standard', concentration: '100.0', factor: 1.0, cell: '4', status: 'Pending', description: '', comments: 'Calibration level 3' },
+      { id: 's5', sampleId: 'Sample_1', type: 'Sample', concentration: '', factor: 2.0, cell: '5', status: 'Pending', description: '', comments: 'Batch #2026-12A' },
+      { id: 's6', sampleId: 'Sample_2', type: 'Sample', concentration: '', factor: 2.0, cell: '6', status: 'Pending', description: '', comments: 'Batch #2026-12B' },
+      { id: 's7', sampleId: 'Control_QC', type: 'Control', concentration: '50.0', factor: 1.0, cell: '7', status: 'Pending', description: '', comments: 'Mid-level QC check' },
     ],
     processSteps: overrides.processSteps ?? [
       { id: 'p1', type: 'Smooth', name: 'Savitzky-Golay Smooth', enabled: true, params: { points: 9, order: 2 } },
@@ -489,6 +489,7 @@ interface WorkbenchStoreState {
   rightDockOpen: boolean;
   rightDockTab: RightDockTab;
   selectedSampleId: string | null;
+  sampleFocus?: { methodId: number; rowId: string; column: string };
   selectedProcessId: string | null;
 
   // Undo/Redo stacks keyed by method id

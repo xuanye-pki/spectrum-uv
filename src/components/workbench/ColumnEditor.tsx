@@ -2,13 +2,14 @@ import { useState, useRef, useEffect } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { ArrowDown, ArrowUp, GripVertical, Lock, Plus, Star, Trash2 } from 'lucide-react';
 import { ColumnSchema, type SampleColumn, type TableFormat } from '@/schemas/methodSchema';
-import { activeColumns, formatValue } from '@/utils/sampleTable';
+import { useWorkbenchStore } from '@/store/useWorkbenchStore';
+import { activeColumns, columnsError, formatValue } from '@/utils/sampleTable';
 import { FormInput, FormSelect } from '@/components/form';
 
 const storageKey = 'sample-column-favorites';
 function favorites(): SampleColumn[] {
   try {
-    return ColumnSchema.array().parse(JSON.parse(localStorage.getItem(storageKey) || '[]')).filter(c => c.kind !== 'System');
+    return ColumnSchema.array().parse(JSON.parse(localStorage.getItem(storageKey) || '[]')).filter(c => c.kind !== 'System' && !columnsError([c]));
   } catch {
     return [];
   }
@@ -53,11 +54,17 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
     select(key);
     setAnchor(null);
   };
-  const favorite = saved.some(item => item.name === c.name);
+  const normalized = (name: string) => name.trim().toLowerCase();
+  const matches = (item: SampleColumn) => normalized(item.name) === normalized(c.name);
+  const favorite = saved.some(matches);
   const toggleFavorite = () => {
-    const next = favorite ? saved.filter(item => item.name !== c.name) : [...saved, c];
-    localStorage.setItem(storageKey, JSON.stringify(next));
-    setSaved(next);
+    const next = favorite ? saved.filter(item => !matches(item)) : [...saved, { ...c, name: c.name.trim() }];
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSaved(next);
+    } catch {
+      useWorkbenchStore.getState().notify('Could not save favorite columns.', 'error');
+    }
   };
   return <>
     <Stack sx={{ minWidth: 0 }}>
@@ -68,7 +75,7 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
             <MenuItem key={kind} disabled={kind === 'Sample Tag' && hasTag} onClick={() => add({
               key: '', kind, name: kind === 'Sample Tag' ? kind : '', choices: kind === 'Data Entry' ? undefined : [],
             })}>{kind}</MenuItem>)}
-          {saved.map(item => <MenuItem key={item.name} disabled={list.some(col => col.name === item.name)}
+          {saved.map(item => <MenuItem key={item.name} disabled={format.columns.some(col => normalized(col.name) === normalized(item.name))}
             onClick={() => add(item)}><Star size={14} /> {item.name}</MenuItem>)}
         </Menu>
         <IconButton aria-label="Move column up" disabled={readOnly || index <= 2} onClick={() => move(index, index - 1)}><ArrowUp size={16} /></IconButton>
@@ -133,10 +140,10 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
           options={(['Automatic', 'Decimal places', 'Significant figures'] as const).map(value => ({ value, label: value }))}
           onChange={value => update({ precision: value === 'Automatic' ? undefined : value, digits: 3 })} />
         {c.precision && <FormInput label={c.precision} type="number" min={c.precision === 'Significant figures' ? 1 : 0} max={9}
-          disabled={readOnly} value={c.digits ?? ''} onChange={e => update({ digits: Number(e.target.value) })} />}
+          disabled={readOnly} value={c.digits ?? ''} onChange={e => update({ digits: e.target.value === '' ? undefined : Number(e.target.value) })} />}
         <FormInput label="Example" readOnly value={formatValue(c, '123.45678')} onChange={() => {}} />
       </>}
-      {custom && !tag && <Button disabled={readOnly || !c.name.trim()} startIcon={<Star size={14} />} onClick={toggleFavorite}>
+      {custom && !tag && <Button disabled={readOnly || (!favorite && !!columnsError([c]))} startIcon={<Star size={14} />} onClick={toggleFavorite}>
         {favorite ? 'Remove from favorites' : 'Add to favorites'}
       </Button>}
     </Stack>

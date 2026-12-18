@@ -36,6 +36,7 @@ export function defaultFormat(type: MethodType): TableFormat {
     mode: 'Replicates', replicates: 1, seq: 'BySample', ctrlStart: false, ctrlEnd: false, ctrlEvery: null,
     columns: [
       { ...system('sampleId', 'Sample ID'), required: true }, { ...system('type', 'Type'), required: true },
+      system('description', 'Description'),
       system('weight', 'Weight', true), system('substrate', 'Substrate concentration', true),
       ...Object.entries(volumeLabels).map(([key, name]) => system(key, name, true, 'mL')),
       system('concentration', 'Concentration', true), system('factor', 'Factor', true),
@@ -46,6 +47,7 @@ export function defaultFormat(type: MethodType): TableFormat {
 
 export function activeColumns(f: TableFormat, changer: boolean) {
   return f.columns.filter(({ key }) => {
+    if (key === 'concentration') return f.prep === 'Concentration' || f.prep.startsWith('Dissolved');
     if (key === 'cell') return changer;
     if (key === 'factor') return f.prep === 'Factor' || f.prep === 'Dilution' || f.prep.startsWith('Dissolved');
     if (key in volumeLabels || key === 'weight' || key === 'substrate') return inputs[f.prep].includes(key);
@@ -53,18 +55,32 @@ export function activeColumns(f: TableFormat, changer: boolean) {
   });
 }
 
-export function formatError(f: TableFormat) {
-  if (f.auto && !f.prefix.trim()) return 'Enter a sample ID prefix.';
+export function columnsError(columns: SampleColumn[]) {
   const names = new Set<string>();
-  for (const c of f.columns) {
+  for (const c of columns) {
     const name = c.name.trim().toLowerCase();
     if (!name || names.has(name)) return 'Column names must be unique and nonempty.';
     names.add(name);
     if (c.kind === 'Text Selection' || c.kind === 'Sample Tag') {
       if (!c.choices?.some(v => v.trim())) return 'Add at least one choice for ' + c.name + '.';
     }
-    if (c.precision === 'Significant figures' && !c.digits) return 'Use at least one significant figure.';
+    if (c.precision) {
+      const min = c.precision === 'Decimal places' ? 0 : 1;
+      if (c.digits === undefined || !Number.isInteger(c.digits) || c.digits < min || c.digits > 9) {
+        return c.precision + ' must be an integer from ' + min + ' to 9.';
+      }
+    }
   }
+}
+
+export function formatError(format: TableFormat) {
+  if (format.auto && !format.prefix.trim()) return 'Enter a sample ID prefix.';
+  if (Object.values(format.volumes).some(value => value <= 0)) return 'Volumes must be greater than zero.';
+  return columnsError(format.columns);
+}
+
+export function requiredCell(column: SampleColumn, row?: SampleRow) {
+  return !!column.required || (column.key === 'concentration' && (row?.type === 'Control' || row?.type === 'Standard'));
 }
 
 export function computed(key: string, f: TableFormat) {
@@ -86,7 +102,7 @@ export function cellValue(row: SampleRow, key: string, f: TableFormat): string {
     return Number.isFinite(result) && result > 0 ? String(result) : '';
   }
   switch (key) {
-    case 'sampleId': case 'type': case 'comments': case 'cell': case 'status': case 'concentration':
+    case 'sampleId': case 'type': case 'description': case 'comments': case 'cell': case 'status': case 'concentration':
       return row[key];
     case 'factor': return String(row.factor);
     default: return row.values?.[key] ?? '';
@@ -95,8 +111,10 @@ export function cellValue(row: SampleRow, key: string, f: TableFormat): string {
 
 export function formatValue(c: SampleColumn, value: string) {
   if (!value || !c.numeric || !c.precision || !Number.isFinite(Number(value))) return value;
-  return c.precision === 'Decimal places' ? Number(value).toFixed(c.digits) :
-    Number(value).toPrecision(Math.max(1, c.digits ?? 3));
+  const decimal = c.precision === 'Decimal places';
+  const digits = c.digits ?? 3;
+  if (!Number.isInteger(digits) || digits < (decimal ? 0 : 1) || digits > 9) return value;
+  return decimal ? Number(value).toFixed(digits) : Number(value).toPrecision(digits);
 }
 
 export const groupKey = (row: SampleRow) => row.groupId ?? row.id;
@@ -137,14 +155,16 @@ export function newSamples(rows: SampleRow[], f: TableFormat, cells: number, cou
 
 function createSample(index: number, cells: number, sampleId: string, source?: SampleRow): SampleRow {
   return {
-    type: 'Sample', concentration: '', factor: 1, comments: '', cell: String(index % cells + 1),
+    type: 'Sample', concentration: '', factor: 1, description: '', comments: '', cell: String(index % cells + 1),
     ...source, id: crypto.randomUUID(), groupId: undefined, groupOrder: undefined, repeat: undefined, generated: false,
     values: { ...source?.values }, status: 'Pending',
     sampleId,
   };
 }
 
-function withDefaults(row: SampleRow, f: TableFormat, previous?: TableFormat) {
+type Arrangement = Pick<TableFormat, 'replicates' | 'seq' | 'ctrlStart' | 'ctrlEnd' | 'ctrlEvery' | 'prep' | 'volumes'>;
+
+function withDefaults(row: SampleRow, f: Arrangement, previous?: Arrangement) {
   const values = { ...row.values };
   for (const key of volumeKeys(f.prep)) {
     const value = f.volumes[key];
@@ -155,18 +175,18 @@ function withDefaults(row: SampleRow, f: TableFormat, previous?: TableFormat) {
   return { ...row, values };
 }
 
-export function arrange(rows: SampleRow[], f: TableFormat, previous?: TableFormat): SampleRow[] {
+export function arrange(rows: SampleRow[], format: Arrangement | TableFormat, previous?: Arrangement): SampleRow[] {
   const blocks = groups(rows).map((group, groupOrder) => {
     const first = group[0];
-    const count = repeatable(first) ? f.replicates : 1;
+    const count = repeatable(first) ? format.replicates : 1;
     return Array.from({ length: count }, (_, i) => {
       const row = group[i] ?? { ...first, id: crypto.randomUUID() };
-      return withDefaults({ ...row, groupId: first.id, groupOrder, repeat: i + 1 }, f, previous);
+      return withDefaults({ ...row, groupId: first.id, groupOrder, repeat: i + 1 }, format, previous);
     });
   });
   // Reorder only the measurement slots, keeping manual blanks and controls anchored.
   const ordered = blocks.flat();
-  if (f.seq === 'ByReplicate') {
+  if (format.seq === 'ByReplicate') {
     const rounds = ordered.filter(repeatable).sort((a, b) => a.repeat! - b.repeat!);
     let index = 0;
     ordered.forEach((r, i) => { if (repeatable(r)) ordered[i] = rounds[index++]; });
@@ -179,16 +199,16 @@ export function arrange(rows: SampleRow[], f: TableFormat, previous?: TableForma
     const existing = controls[index++];
     const row: SampleRow = existing ?? {
       id: crypto.randomUUID(), generated: true, sampleId: nextControl(),
-      type: 'Control', cell: '1', concentration: '', comments: '', factor: 1, status: 'Pending',
+      type: 'Control', cell: '1', concentration: '', description: '', comments: '', factor: 1, status: 'Pending',
     };
-    result.push(withDefaults(row, f, previous));
+    result.push(withDefaults(row, format, previous));
   };
-  if (f.ctrlStart && ordered.length && ordered[0].type !== 'Control') control();
+  if (format.ctrlStart && ordered.length && ordered[0].type !== 'Control') control();
   ordered.forEach((row, i) => {
-    if (i && f.ctrlEvery && i % f.ctrlEvery === 0 && row.type !== 'Control' && ordered[i-1].type !== 'Control') control();
+    if (i && format.ctrlEvery && i % format.ctrlEvery === 0 && row.type !== 'Control' && ordered[i-1].type !== 'Control') control();
     result.push(row);
   });
-  if (f.ctrlEnd && ordered.length && result.at(-1)?.type !== 'Control') control();
+  if (format.ctrlEnd && ordered.length && result.at(-1)?.type !== 'Control') control();
   return result;
 }
 
@@ -204,34 +224,41 @@ export function updateCell(m: SampleTable, id: string, key: string, value: strin
       else item.type = value as SampleRow['type'];
     }
     if (key === 'type') m.samples = arrange(m.samples, m.tableFormat);
-  } else if (key === 'comments' || key === 'concentration' || key === 'cell') row[key] = value;
+  } else if (key === 'description' || key === 'comments' || key === 'concentration' || key === 'cell') row[key] = value;
   else if (key === 'factor') {
     if (value.trim() && Number.isFinite(Number(value))) row.factor = Number(value);
   } else row.values = { ...row.values, [key]: value };
 }
 
-export function sampleIssues(m: SampleTable & { accessories: Pick<MethodRecord['accessories'], 'cellChanger'> }): ValidationIssue[] {
+export function sampleIssues(method: SampleTable & { accessories: Pick<MethodRecord['accessories'], 'cellChanger'> }): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const seen = new Map<string, string>();
-  const f = m.tableFormat;
-  const columns = activeColumns(f, m.accessories.cellChanger);
-  if (f.mustComplete && !m.samples.length) issues.push({ runOnly: true, section: 'sampleInfo', fieldId: 'sample-count-input', message: 'Add a sample before running.' });
-  m.samples.forEach((row, i) => {
-    const issue = (message: string, runOnly = false) => issues.push({ runOnly, section: 'sampleInfo', fieldId: 'sample-row-' + row.id, message: 'Row ' + (i+1) + ': ' + message });
+  const format = method.tableFormat;
+  const columns = activeColumns(format, method.accessories.cellChanger);
+  if (format.mustComplete && !method.samples.length) issues.push({ runOnly: true, section: 'sampleInfo', fieldId: 'sample-count-input', message: 'Add a sample before running.' });
+  method.samples.forEach((row, i) => {
+    const issue = (column: string, message: string, runOnly = false) => issues.push({
+      runOnly, section: 'sampleInfo', fieldId: 'sample-row-' + row.id,
+      sampleCell: { rowId: row.id, column }, message: 'Row ' + (i + 1) + ': ' + message,
+    });
     const id = row.sampleId.trim();
-    if (id && seen.has(id) && seen.get(id) !== groupKey(row)) issue('Duplicate Sample ID "' + id + '"');
+    if (id && seen.has(id) && seen.get(id) !== groupKey(row)) issue('sampleId', 'Duplicate Sample ID "' + id + '"');
     seen.set(id, groupKey(row));
-    for (const c of columns) {
-      const value = cellValue(row, c.key, f).trim();
-      const required = c.required || (c.key === 'concentration' && ['Control', 'Standard'].includes(row.type));
-      const preRun = f.mustComplete && row.type !== 'Blank' && (inputs[f.prep].includes(c.key) ||
-        (c.key === 'concentration' && f.prep === 'Concentration') || (c.key === 'factor' && computed(c.key, f)));
-      if (!value && (required || preRun)) issue(c.name + ' is required', !required);
-      if (value && inputs[f.prep].includes(c.key) && (Number(value) < 0 || (c.key in volumeLabels && Number(value) > 999999.99))) {
-        issue(c.name + ' is out of range');
+    for (const column of columns) {
+      const value = cellValue(row, column.key, format).trim();
+      const required = requiredCell(column, row);
+      const preRun = format.mustComplete && row.type !== 'Blank' && (inputs[format.prep].includes(column.key) ||
+        (column.key === 'concentration' && format.prep === 'Concentration') || (column.key === 'factor' && computed(column.key, format)));
+      if (!value && (required || preRun)) issue(column.key, column.name + ' is required', !required);
+      if (value && inputs[format.prep].includes(column.key)) {
+        const number = Number(value);
+        const isVolume = column.key in volumeLabels;
+        if (number < 0 || (number === 0 && (isVolume || column.key === 'weight')) || (isVolume && number > 999999.99)) {
+          issue(column.key, column.name + ' is out of range');
+        }
       }
-      if (value && c.numeric && !Number.isFinite(Number(value))) issue(c.name + ' must be numeric');
-      if (value && c.choices && !c.choices.includes(value)) issue('Invalid ' + c.name);
+      if (value && column.numeric && !Number.isFinite(Number(value))) issue(column.key, column.name + ' must be numeric');
+      if (value && column.choices && !column.choices.includes(value)) issue(column.key, 'Invalid ' + column.name);
     }
   });
   return issues;

@@ -1,11 +1,21 @@
 import { expect, test } from 'vitest';
 import { TableFormatSchema, type SampleRow } from '../src/schemas/methodSchema';
-import { arrange, cellValue, defaultFormat, formatError, formatValue, groups, newSample, prepOptions, sampleIssues, updateCell } from '../src/utils/sampleTable';
+import { activeColumns, arrange, cellValue, defaultFormat, formatError, formatValue, groups, newSample, prepOptions, sampleIssues, updateCell } from '../src/utils/sampleTable';
 
 const f = defaultFormat('Scan');
 const a = newSample([], f, 4);
 const b = newSample([a], f, 4);
 const control: SampleRow = { ...newSample([a, b], f, 4), type: 'Control', concentration: '50' };
+
+test('Description follows Type and is independent of Comments', () => {
+  expect(f.columns.slice(0, 3).map(c => c.key)).toEqual(['sampleId', 'type', 'description']);
+  expect(f.columns[2]).toMatchObject({ name: 'Description', kind: 'System', numeric: false });
+  const row = { ...a, comments: 'Keep this note' };
+  expect(cellValue(row, 'description', f)).toBe('');
+  updateCell({ samples: [row], tableFormat: f }, row.id, 'description', 'Buffer');
+  expect(cellValue(row, 'description', f)).toBe('Buffer');
+  expect(row.comments).toBe('Keep this note');
+});
 
 test('method options and boundaries', () => {
   expect(prepOptions('ScanningQuant')).toEqual(['Concentration', 'DissolvedSolid', 'DissolvedAndDilution']);
@@ -88,4 +98,41 @@ test('column names, choices and numeric display', () => {
   expect(formatError({ ...f, columns: [...f.columns, c] })).toContain('unique');
   expect(formatError({ ...f, columns: [{ ...c, name: 'Batch' }] })).toContain('choice');
   expect(formatValue({ ...c, numeric: true, precision: 'Significant figures', digits: 2 }, '1.234')).toBe('1.2');
+});
+
+test('invalid precision cannot break preview or be applied', () => {
+  for (const precision of ['Decimal places', 'Significant figures'] as const) {
+    for (const digits of [-1, 101, 1.5, NaN]) {
+      const column = { ...f.columns[0], numeric: true, precision, digits };
+      expect(formatValue(column, '1.25')).toBe('1.25');
+      expect(formatError({ ...f, columns: [column] })).toBeTruthy();
+    }
+  }
+});
+
+test('concentration visibility and required checks follow preparation', () => {
+  for (const type of ['TimeDrive', 'Scan', 'ScanningQuant'] as const) {
+    const tableFormat = defaultFormat(type);
+    const method = { tableFormat, samples: [{ ...control, concentration: '' }], accessories: { cellChanger: false } };
+    expect(activeColumns(tableFormat, false).some(c => c.key === 'concentration')).toBe(type === 'ScanningQuant');
+    expect(sampleIssues(method)).toHaveLength(type === 'ScanningQuant' ? 1 : 0);
+  }
+});
+
+test('zero volume and weight are invalid and issues identify the exact cell', () => {
+  const tableFormat = { ...f, prep: 'DissolvedSolid' as const };
+  expect(TableFormatSchema.safeParse({ ...tableFormat, volumes: { volume: 0 } }).success).toBe(false);
+  const row = { ...a, values: { weight: '0', volume: '0' } };
+  const issues = sampleIssues({ tableFormat, samples: [row], accessories: { cellChanger: false } });
+  expect(issues.map(issue => issue.sampleCell)).toEqual(['weight', 'volume'].map(column => ({ rowId: a.id, column })));
+});
+
+test('hidden choices still validate and controls count blank and replicate rows', () => {
+  const tableFormat = { ...f, columns: [...f.columns, {
+    key: 'lot', name: 'Lot', kind: 'Text Selection' as const, choices: ['A'], hidden: true,
+  }] };
+  const samples = [{ ...a, values: { lot: 'B' } }];
+  expect(sampleIssues({ tableFormat, samples, accessories: { cellChanger: false } })[0].sampleCell?.column).toBe('lot');
+  const rows = arrange([{ ...a, type: 'Blank' }, b], { ...f, ctrlStart: true, ctrlEvery: 2, replicates: 2 });
+  expect(rows.map(row => row.type)).toEqual(['Control', 'Blank', 'Sample', 'Control', 'Sample']);
 });

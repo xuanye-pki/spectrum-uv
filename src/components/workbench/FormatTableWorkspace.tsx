@@ -25,10 +25,6 @@ function SettingsGroup({ title, children, initial = true }: { title: string; chi
   );
 }
 
-function design(f: TableFormat) {
-  return [f.mode, f.replicates, f.seq, f.ctrlStart, f.ctrlEvery, f.ctrlEnd].join('|');
-}
-
 interface FormatProps {
   method: MethodRecord;
   draft: TableFormat;
@@ -53,21 +49,29 @@ export function FormatTableWorkspace({ method, draft: f }: FormatProps) {
   const error = formatError(f) || (!TableFormatSchema.safeParse(f).success && 'Check numeric limits.');
   // An incomplete column name should not undo an unrelated sequence preview.
   const validCount = Number.isInteger(f.replicates) && f.replicates >= 1 && f.replicates <= 9;
-  const preview = useMemo(() => measured || !validCount ? method.samples : arrange(method.samples, f, original),
-    [measured, validCount, method.samples, f, original]);
-  const changedDesign = design(f) !== design(original) || f.prep !== original.prep ||
-    JSON.stringify(f.volumes) !== JSON.stringify(original.volumes) ||
-    original.columns.some(c => !f.columns.some(n => n.key === c.key));
+  const { replicates, seq, ctrlStart, ctrlEnd, ctrlEvery, prep, volumes } = f;
+  const preview = useMemo(() => measured || !validCount ? method.samples : arrange(method.samples,
+    { replicates, seq, ctrlStart, ctrlEnd, ctrlEvery, prep, volumes }, original),
+    [measured, validCount, method.samples, original, replicates, seq, ctrlStart, ctrlEnd, ctrlEvery, prep, volumes]);
+  const removed = original.columns.filter(column => !f.columns.some(next => next.key === column.key));
+  const losesData = () => {
+    const volumeColumns = volumeKeys(prep);
+    const remaining = new Map(preview.map(row => [row.id, row]));
+    return method.samples.some(row => {
+      const next = remaining.get(row.id);
+      return !next || removed.some(column => row.values?.[column.key]) ||
+        volumeColumns.some(key => row.values?.[key] && row.values[key] !== next.values?.[key]);
+    });
+  };
   const requestClose = () => dirty ? setConfirm('discard') : close();
   const apply = () => {
     if (error || readOnly || !dirty) return;
     const columns = f.columns.map(c => c.choices ? { ...c, choices: [...new Set(c.choices.map(v => v.trim()).filter(Boolean))] } : c);
     const next = { ...f, columns };
     mutate(m => {
-      if (!measured) m.samples = preview;
-      const removed = original.columns.filter(c => !next.columns.some(n => n.key === c.key));
+      if (!measured) m.samples = structuredClone(preview);
       for (const row of m.samples) {
-        for (const c of removed) delete row.values?.[c.key];
+        for (const column of removed) delete row.values?.[column.key];
       }
       m.tableFormat = next;
     });
@@ -86,7 +90,7 @@ export function FormatTableWorkspace({ method, draft: f }: FormatProps) {
         {readOnly && <Lock size={15} aria-label="Read-only" />}
         <Button color="inherit" variant="outlined" onClick={requestClose}>{readOnly ? 'Close' : 'Cancel'}</Button>
         {!readOnly && <Button variant="contained" startIcon={<Check size={15} />} disabled={!dirty || !!error}
-          onClick={() => changedDesign ? setConfirm('apply') : apply()}>Apply changes</Button>}
+          onClick={() => losesData() ? setConfirm('apply') : apply()}>Apply changes</Button>}
       </Stack>
       <Box sx={{ flex: 1, minHeight: 0 }}>
         <Group orientation="horizontal">
@@ -125,7 +129,7 @@ export function FormatTableWorkspace({ method, draft: f }: FormatProps) {
                   {toggle('At start of run', f.ctrlStart, ctrlStart => change({ ctrlStart }))}
                   <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
                     {toggle('Every', f.ctrlEvery !== null, v => change({ ctrlEvery: v ? 5 : null }))}
-                    <FormInput ariaLabel="Control interval" type="number" min={1} max={999} unit="samples" sx={{ width: 150 }}
+                    <FormInput ariaLabel="Control interval" type="number" min={1} max={999} unit="rows" sx={{ width: 150 }}
                       disabled={designLocked || f.ctrlEvery === null} value={f.ctrlEvery || ''} onChange={e => change({ ctrlEvery: Number(e.target.value) })} />
                   </Stack>
                   {toggle('At end of run', f.ctrlEnd, ctrlEnd => change({ ctrlEnd }))}
@@ -161,7 +165,7 @@ export function FormatTableWorkspace({ method, draft: f }: FormatProps) {
       </Box>
       <Dialog open={!!confirm} onClose={() => setConfirm(null)}>
         <DialogTitle>{confirm === 'discard' ? 'Discard unsaved changes?' : 'Apply table changes?'}</DialogTitle>
-        {confirm === 'apply' && <DialogContent>Removed rows and columns may contain entered data.</DialogContent>}
+        {confirm === 'apply' && <DialogContent>Applying these changes will remove rows or overwrite existing data.</DialogContent>}
         <DialogActions>
           <Button color="inherit" onClick={() => setConfirm(null)}>Cancel</Button>
           <Button variant="contained" onClick={confirm === 'discard' ? () => close() : apply}>{confirm === 'discard' ? 'Discard' : 'Apply'}</Button>

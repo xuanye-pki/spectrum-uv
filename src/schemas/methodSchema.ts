@@ -41,6 +41,7 @@ export const SampleRowSchema = z.object({
   factor: z.number(),
   cell: z.string(),
   status: z.enum(['Pending', 'Completed', 'Excluded', 'Imported']),
+  description: z.string().default(''),
   comments: z.string(),
 });
 export type SampleRow = z.infer<typeof SampleRowSchema>;
@@ -131,7 +132,7 @@ export const TableFormatSchema = z.object({
   auto: z.boolean(),
   prefix: z.string(),
   prep: z.enum(['None', 'Factor', 'Dilution', 'DissolvedSolid', 'DissolvedAndDilution', 'Concentration', 'SubstrateConcentration']),
-  volumes: z.record(z.string(), z.number().min(0).max(999999.99)),
+  volumes: z.record(z.string(), z.number().positive().max(999999.99)),
   mustComplete: z.boolean(),
   mode: z.enum(['Replicates', 'Measurements']),
   replicates: z.number().int().min(1).max(9),
@@ -202,6 +203,7 @@ export type WorkbenchSection =
   | 'output';
 
 export interface ValidationIssue {
+  sampleCell?: { rowId: string; column: string };
   runOnly?: boolean;
   section: WorkbenchSection;
   fieldId: string;

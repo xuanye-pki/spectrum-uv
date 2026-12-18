@@ -19,8 +19,8 @@ import { ChevronDown, ChevronRight, FileUp, HelpCircle, X } from 'lucide-react';
 import {
   buildFolderTree,
   flattenFolderTree,
+  getRealFolders,
   INSTRUMENT_SUBTYPES,
-  METHOD_FOLDERS,
   METHOD_TYPES,
   type InstrumentSubType,
   type MethodType,
@@ -33,6 +33,7 @@ export function NewMethodDialog() {
   const open = useWorkbenchStore((s) => s.newDialogOpen);
   const initialMode = useWorkbenchStore((s) => s.newDialogMode);
   const initialCloneId = useWorkbenchStore((s) => s.newDialogCloneId);
+  const folders = useWorkbenchStore((s) => s.folders);
   const methods = useWorkbenchStore((s) => s.methods);
   const explorerFolderId = useWorkbenchStore((s) => s.explorerFolderId);
   const closeNewDialog = useWorkbenchStore((s) => s.closeNewDialog);
@@ -50,14 +51,23 @@ export function NewMethodDialog() {
   const [importFile, setImportFile] = useState('');
 
   useEffect(() => {
-    if (open) {
-      setMode(initialMode);
-      setCloneSourceId(initialCloneId);
-      setName('');
-      setImportFile('');
-      if (explorerFolderId !== 'all' && explorerFolderId !== 'fav') {
-        setFolderId(explorerFolderId);
-      }
+    if (!open) return;
+    const latestFolders = useWorkbenchStore.getState().folders;
+    setMode(initialMode);
+    setCloneSourceId(initialCloneId);
+    setName('');
+    setImportFile('');
+    const realFolders = getRealFolders(latestFolders);
+    if (
+      explorerFolderId !== 'all' &&
+      explorerFolderId !== 'fav' &&
+      realFolders.some((f) => f.id === explorerFolderId)
+    ) {
+      setFolderId(explorerFolderId);
+    } else {
+      setFolderId((prev) =>
+        realFolders.some((f) => f.id === prev) ? prev : (realFolders[0]?.id ?? '')
+      );
     }
   }, [open, initialMode, initialCloneId, explorerFolderId]);
 
@@ -81,11 +91,11 @@ export function NewMethodDialog() {
 
   const folderOptions = useMemo(
     () =>
-      flattenFolderTree(buildFolderTree(METHOD_FOLDERS)).map((node) => ({
+      flattenFolderTree(buildFolderTree(folders)).map((node) => ({
         value: node.folder.id,
         label: node.path,
       })),
-    []
+    [folders]
   );
   const selectedCloneSrc = methods.find((m) => m.id === cloneSourceId);
 

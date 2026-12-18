@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -12,6 +12,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { AgGridReact } from 'ag-grid-react';
 import { type CellStyle, type ColDef, type ICellRendererParams } from 'ag-grid-community';
 import { Group, Panel } from 'react-resizable-panels';
@@ -21,6 +22,8 @@ import {
   ChevronsUpDown,
   Copy,
   FolderOpen,
+  FolderPlus,
+  GripVertical,
   PanelRight,
   Plus,
   Search,
@@ -32,23 +35,141 @@ import {
   getExpandableFolderIds,
   getFolderPath,
   getFolderPathSegments,
-  METHOD_FOLDERS,
   METHOD_TYPES,
+  type MethodFolder,
   type MethodRecord,
   type MethodType,
 } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { useWorkbenchGridTheme } from '@/theme/gridTheme';
 import { formatDateTimeTooltip, formatDateTimeWithTz, parseTimestampMs } from '@/utils/dateTime';
+import { attachCompactDragPreview, createMethodDragData } from '@/utils/workbenchDnd';
 import { MethodStatusBadge, MethodTypeBadge } from '@/components/common/StatusBadge';
 import { ResizeHandle } from '@/components/common/ResizeHandle';
 import { FormInput, FormSelect } from '@/components/form';
+import {
+  CreateFolderDialog,
+  DeleteFolderDialog,
+  MoveFolderDialog,
+  MoveMethodDialog,
+} from '@/components/dialogs/FolderDialogs';
 import { FolderTree } from './FolderTree';
 import { MethodInspectorPanel } from './MethodInspectorPanel';
+
+function DraggableMethodNameCell({ row }: { row: MethodRecord }) {
+  const cellRef = useRef<HTMLDivElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const folders = useWorkbenchStore((s) => s.folders);
+  const liveMethod = useWorkbenchStore((s) => s.methods.find((m) => m.id === row.id)) ?? row;
+  const folderPath = useMemo(() => getFolderPath(liveMethod.folderId, folders), [liveMethod.folderId, folders]);
+
+  const liveMethodRef = useRef(liveMethod);
+  liveMethodRef.current = liveMethod;
+
+  useEffect(() => {
+    const el = cellRef.current;
+    if (!el) return;
+    return draggable({
+      element: el,
+      getInitialData: () => createMethodDragData(liveMethodRef.current),
+      onGenerateDragPreview: ({ nativeSetDragImage }) => {
+        attachCompactDragPreview({
+          nativeSetDragImage,
+          label: liveMethodRef.current.name,
+          badge: 'Method',
+        });
+      },
+      onDragStart: () => setIsDragging(true),
+      onDrop: () => setIsDragging(false),
+    });
+  }, [row.id]);
+
+  const tooltipContent = (
+    <Box sx={{ maxWidth: 360 }}>
+      <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere', color: 'inherit' }}>
+        {liveMethod.name}
+        {liveMethod.dirty ? ' *' : ''}
+      </Typography>
+      {liveMethod.description && (
+        <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.9, color: 'inherit' }}>
+          {liveMethod.description}
+        </Typography>
+      )}
+      <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.75, color: 'inherit' }}>
+        {folderPath}
+      </Typography>
+    </Box>
+  );
+
+  return (
+    <Box
+      ref={cellRef}
+      data-draggable-method-id={liveMethod.id}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 0.5,
+        width: '100%',
+        height: '100%',
+        minWidth: 0,
+        cursor: isDragging ? 'grabbing' : 'grab',
+        opacity: isDragging ? 0.45 : 1,
+        WebkitUserSelect: 'none',
+        userSelect: 'none',
+        '& .wb-drag-grip': {
+          opacity: 0.42,
+          transition: 'opacity 100ms ease-out',
+        },
+        '&:hover .wb-drag-grip': {
+          opacity: 0.95,
+        },
+      }}
+    >
+      <Box
+        className="wb-drag-grip"
+        aria-hidden="true"
+        sx={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          flexShrink: 0,
+          color: 'var(--wb-muted)',
+          touchAction: 'none',
+        }}
+      >
+        <GripVertical size={13} />
+      </Box>
+      <Tooltip title={tooltipContent} enterDelay={350} placement="top-start" disableHoverListener={isDragging}>
+        <Typography
+          variant="body2"
+          sx={{
+            fontWeight: 600,
+            lineHeight: 1.32,
+            whiteSpace: 'normal',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
+            overflowWrap: 'anywhere',
+            flex: 1,
+            minWidth: 0,
+          }}
+        >
+          {liveMethod.name}
+          {liveMethod.dirty && (
+            <Box component="span" sx={{ color: 'warning.main', ml: 0.5 }}>
+              *
+            </Box>
+          )}
+        </Typography>
+      </Tooltip>
+    </Box>
+  );
+}
 
 export function MethodsExplorer() {
   const density = useWorkbenchStore((s) => s.density);
   const explorerGridTheme = useWorkbenchGridTheme({ rowHeight: density === 'compact' ? 44 : 50 });
+  const folders = useWorkbenchStore((s) => s.folders);
   const methods = useWorkbenchStore((s) => s.methods);
   const folderId = useWorkbenchStore((s) => s.explorerFolderId);
   const search = useWorkbenchStore((s) => s.explorerSearch);
@@ -65,17 +186,29 @@ export function MethodsExplorer() {
   const toggleFavorite = useWorkbenchStore((s) => s.toggleFavorite);
   const openMethodTab = useWorkbenchStore((s) => s.openMethodTab);
   const openNewDialog = useWorkbenchStore((s) => s.openNewDialog);
+  const createFolder = useWorkbenchStore((s) => s.createFolder);
+  const renameFolder = useWorkbenchStore((s) => s.renameFolder);
+  const deleteFolder = useWorkbenchStore((s) => s.deleteFolder);
+  const moveFolder = useWorkbenchStore((s) => s.moveFolder);
+  const moveMethodToFolder = useWorkbenchStore((s) => s.moveMethodToFolder);
 
-  const folderTree = useMemo(() => buildFolderTree(METHOD_FOLDERS), []);
-  const expandableFolderIds = useMemo(() => getExpandableFolderIds(METHOD_FOLDERS), []);
+  const folderTree = useMemo(() => buildFolderTree(folders), [folders]);
+  const expandableFolderIds = useMemo(() => getExpandableFolderIds(folders), [folders]);
   const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(
     () => new Set(expandableFolderIds)
   );
+  const [createDialogState, setCreateDialogState] = useState<{ open: boolean; parentId: string | null }>({
+    open: false,
+    parentId: null,
+  });
+  const [deleteTarget, setDeleteTarget] = useState<MethodFolder | null>(null);
+  const [moveFolderTarget, setMoveFolderTarget] = useState<MethodFolder | null>(null);
+  const [moveMethodTarget, setMoveMethodTarget] = useState<MethodRecord | null>(null);
 
   // Ensure ancestor folders remain expanded when a nested folder is selected
   useEffect(() => {
     if (folderId === 'all' || folderId === 'fav') return;
-    const segments = getFolderPathSegments(folderId, METHOD_FOLDERS);
+    const segments = getFolderPathSegments(folderId, folders);
     if (segments.length <= 1) return;
     setExpandedFolderIds((prev) => {
       let changed = false;
@@ -88,9 +221,9 @@ export function MethodsExplorer() {
       }
       return changed ? next : prev;
     });
-  }, [folderId]);
+  }, [folderId, folders]);
 
-  const allExpanded = expandableFolderIds.every((id) => expandedFolderIds.has(id));
+  const allExpanded = expandableFolderIds.length > 0 && expandableFolderIds.every((id) => expandedFolderIds.has(id));
 
   const handleToggleFolderExpand = useCallback((id: string) => {
     setExpandedFolderIds((prev) => {
@@ -108,12 +241,41 @@ export function MethodsExplorer() {
     setExpandedFolderIds(allExpanded ? new Set() : new Set(expandableFolderIds));
   }, [allExpanded, expandableFolderIds]);
 
+  const handleFolderCreated = useCallback(
+    (created: MethodFolder) => {
+      if (created.parentId) {
+        setExpandedFolderIds((prev) => {
+          const next = new Set(prev);
+          next.add(created.parentId!);
+          return next;
+        });
+      }
+      setExplorerFolder(created.id);
+    },
+    [setExplorerFolder]
+  );
+
+  const handleMoveFolder = useCallback(
+    (sourceId: string, targetParentId: string | null) => {
+      const result = moveFolder(sourceId, targetParentId);
+      if (result.ok && targetParentId) {
+        setExpandedFolderIds((prev) => {
+          const next = new Set(prev);
+          next.add(targetParentId);
+          return next;
+        });
+      }
+      return result;
+    },
+    [moveFolder]
+  );
+
   // Recursive method count per real folder
   const folderCounts = useMemo(() => {
     const map = new Map<string, number>();
-    for (const folder of METHOD_FOLDERS) {
+    for (const folder of folders) {
       if (folder.virtual) continue;
-      const descendantIds = getDescendantFolderIds(folder.id, METHOD_FOLDERS);
+      const descendantIds = getDescendantFolderIds(folder.id, folders);
       let count = 0;
       for (const m of methods) {
         if (descendantIds.has(m.folderId)) count += 1;
@@ -121,17 +283,17 @@ export function MethodsExplorer() {
       map.set(folder.id, count);
     }
     return map;
-  }, [methods]);
+  }, [folders, methods]);
 
   const activeFolderScopeIds = useMemo(() => {
     if (folderId === 'all' || folderId === 'fav') return null;
-    return getDescendantFolderIds(folderId, METHOD_FOLDERS);
-  }, [folderId]);
+    return getDescendantFolderIds(folderId, folders);
+  }, [folderId, folders]);
 
   const breadcrumbSegments = useMemo(() => {
     if (folderId === 'all' || folderId === 'fav') return [];
-    return getFolderPathSegments(folderId, METHOD_FOLDERS);
-  }, [folderId]);
+    return getFolderPathSegments(folderId, folders);
+  }, [folderId, folders]);
 
   const filteredMethods = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -140,7 +302,7 @@ export function MethodsExplorer() {
       if (activeFolderScopeIds && !activeFolderScopeIds.has(m.folderId)) return false;
       if (typeFilter !== 'ALL' && m.methodType !== typeFilter) return false;
       if (q) {
-        const folderPath = getFolderPath(m.folderId, METHOD_FOLDERS).toLowerCase();
+        const folderPath = getFolderPath(m.folderId, folders).toLowerCase();
         return (
           m.name.toLowerCase().includes(q) ||
           m.description.toLowerCase().includes(q) ||
@@ -151,7 +313,7 @@ export function MethodsExplorer() {
       }
       return true;
     });
-  }, [methods, folderId, activeFolderScopeIds, search, typeFilter]);
+  }, [methods, folders, folderId, activeFolderScopeIds, search, typeFilter]);
 
   const previewMethod = useMemo(() => {
     return methods.find((m) => m.id === selectedId) ?? filteredMethods[0] ?? null;
@@ -204,48 +366,7 @@ export function MethodsExplorer() {
         cellRenderer: (params: ICellRendererParams<MethodRecord>) => {
           const row = params.data;
           if (!row) return null;
-          const folderPath = getFolderPath(row.folderId, METHOD_FOLDERS);
-          const tooltipContent = (
-            <Box sx={{ maxWidth: 360 }}>
-              <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere', color: 'inherit' }}>
-                {row.name}
-                {row.dirty ? ' *' : ''}
-              </Typography>
-              {row.description && (
-                <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.9, color: 'inherit' }}>
-                  {row.description}
-                </Typography>
-              )}
-              <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.75, color: 'inherit' }}>
-                {folderPath}
-              </Typography>
-            </Box>
-          );
-          return (
-            <Tooltip title={tooltipContent} enterDelay={350} placement="top-start">
-              <Typography
-                variant="body2"
-                sx={{
-                  fontWeight: 600,
-                  lineHeight: 1.32,
-                  whiteSpace: 'normal',
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden',
-                  overflowWrap: 'anywhere',
-                  width: '100%',
-                }}
-              >
-                {row.name}
-                {row.dirty && (
-                  <Box component="span" sx={{ color: 'warning.main', ml: 0.5 }}>
-                    *
-                  </Box>
-                )}
-              </Typography>
-            </Tooltip>
-          );
+          return <DraggableMethodNameCell row={row} />;
         },
       },
       {
@@ -371,23 +492,42 @@ export function MethodsExplorer() {
               <Typography variant="h3" noWrap>
                 Library Folders
               </Typography>
-              <Tooltip title={allExpanded ? 'Collapse all folders' : 'Expand all folders'}>
-                <IconButton
-                  size="small"
-                  aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'}
-                  onClick={handleToggleExpandAll}
-                  sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
-                >
-                  {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
-                </IconButton>
-              </Tooltip>
+              <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                <Tooltip title="New folder">
+                  <IconButton
+                    size="small"
+                    aria-label="New folder"
+                    onClick={() =>
+                      setCreateDialogState({
+                        open: true,
+                        parentId: folderId !== 'all' && folderId !== 'fav' ? folderId : null,
+                      })
+                    }
+                    sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
+                  >
+                    <FolderPlus size={14} />
+                  </IconButton>
+                </Tooltip>
+                {expandableFolderIds.length > 0 && (
+                  <Tooltip title={allExpanded ? 'Collapse all folders' : 'Expand all folders'}>
+                    <IconButton
+                      size="small"
+                      aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'}
+                      onClick={handleToggleExpandAll}
+                      sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
+                    >
+                      {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Stack>
             </Box>
             <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
                 Quick Views
               </Typography>
               <List dense disablePadding sx={{ mb: 1.5 }}>
-                {METHOD_FOLDERS.filter((f) => f.virtual).map((f) => {
+                {folders.filter((f) => f.virtual).map((f) => {
                   const count = f.id === 'all' ? methods.length : methods.filter((m) => m.isFavorited).length;
                   const selected = folderId === f.id;
                   return (
@@ -435,14 +575,46 @@ export function MethodsExplorer() {
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
                 Method Folders
               </Typography>
-              <FolderTree
-                nodes={folderTree}
-                selectedId={folderId}
-                expandedIds={expandedFolderIds}
-                onSelect={setExplorerFolder}
-                onToggleExpand={handleToggleFolderExpand}
-                counts={folderCounts}
-              />
+              {folderTree.length > 0 ? (
+                <FolderTree
+                  nodes={folderTree}
+                  folders={folders}
+                  selectedId={folderId}
+                  expandedIds={expandedFolderIds}
+                  onSelect={setExplorerFolder}
+                  onToggleExpand={handleToggleFolderExpand}
+                  counts={folderCounts}
+                  onRequestCreateSubfolder={(parent) =>
+                    setCreateDialogState({ open: true, parentId: parent.id })
+                  }
+                  onRenameFolder={renameFolder}
+                  onRequestMoveFolder={setMoveFolderTarget}
+                  onRequestDeleteFolder={setDeleteTarget}
+                  onMoveFolder={handleMoveFolder}
+                  onMoveMethod={moveMethodToFolder}
+                />
+              ) : (
+                <Box
+                  sx={{
+                    p: 1.5,
+                    border: '1px dashed var(--wb-rule)',
+                    borderRadius: 'var(--wb-radius)',
+                    textAlign: 'center',
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                    No folders
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<FolderPlus size={13} />}
+                    onClick={() => setCreateDialogState({ open: true, parentId: null })}
+                  >
+                    New Folder
+                  </Button>
+                </Box>
+              )}
             </Box>
           </Box>
         </Panel>
@@ -627,15 +799,48 @@ export function MethodsExplorer() {
             <Panel defaultSize={315} minSize={255} maxSize={440}>
               <MethodInspectorPanel
                 method={previewMethod}
+                folders={folders}
                 onCollapse={() => setExplorerInspectorOpen(false)}
                 onOpenMethod={openMethodTab}
                 onCloneMethod={(id) => openNewDialog('clone', id)}
                 onToggleFavorite={toggleFavorite}
+                onMoveMethod={setMoveMethodTarget}
               />
             </Panel>
           </>
         )}
       </Group>
+
+      <CreateFolderDialog
+        open={createDialogState.open}
+        initialParentId={createDialogState.parentId}
+        folders={folders}
+        onClose={() => setCreateDialogState((prev) => ({ ...prev, open: false }))}
+        onCreate={createFolder}
+        onCreated={handleFolderCreated}
+      />
+
+      <DeleteFolderDialog
+        folder={deleteTarget}
+        folders={folders}
+        methods={methods}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={deleteFolder}
+      />
+
+      <MoveFolderDialog
+        folder={moveFolderTarget}
+        folders={folders}
+        onClose={() => setMoveFolderTarget(null)}
+        onMove={handleMoveFolder}
+      />
+
+      <MoveMethodDialog
+        method={moveMethodTarget}
+        folders={folders}
+        onClose={() => setMoveMethodTarget(null)}
+        onMove={moveMethodToFolder}
+      />
     </Box>
   );
 }

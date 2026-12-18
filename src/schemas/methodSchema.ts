@@ -375,6 +375,84 @@ export function getExpandableFolderIds(folders: MethodFolder[] = METHOD_FOLDERS)
   return Array.from(parentIds);
 }
 
+export const MAX_FOLDER_NAME_LENGTH = 64;
+
+export function validateFolderName(
+  rawName: string,
+  parentId: string | null,
+  folders: MethodFolder[],
+  excludeFolderId?: string
+): string | null {
+  const trimmed = rawName.trim();
+  if (!trimmed) {
+    return 'Folder name is required';
+  }
+  if (trimmed.length > MAX_FOLDER_NAME_LENGTH) {
+    return `Folder name must be ${MAX_FOLDER_NAME_LENGTH} characters or fewer`;
+  }
+  const normalized = trimmed.toLowerCase();
+  const normalizedParent = parentId ?? null;
+  const duplicate = getRealFolders(folders).some(
+    (f) =>
+      f.id !== excludeFolderId &&
+      (f.parentId ?? null) === normalizedParent &&
+      f.name.trim().toLowerCase() === normalized
+  );
+  if (duplicate) {
+    return `A folder named "${trimmed}" already exists here`;
+  }
+  return null;
+}
+
+export function canMoveFolder(
+  folderId: string,
+  targetParentId: string | null,
+  folders: MethodFolder[]
+): { ok: boolean; error?: string } {
+  const source = folders.find((f) => f.id === folderId && !f.virtual);
+  if (!source) {
+    return { ok: false, error: 'Folder not found' };
+  }
+
+  const normalizedTarget = targetParentId ?? null;
+  if ((source.parentId ?? null) === normalizedTarget) {
+    return { ok: false, error: 'Folder is already in this location' };
+  }
+
+  if (normalizedTarget !== null) {
+    const target = folders.find((f) => f.id === normalizedTarget && !f.virtual);
+    if (!target) {
+      return { ok: false, error: 'Destination folder not found' };
+    }
+    const descendants = getDescendantFolderIds(folderId, folders);
+    if (descendants.has(normalizedTarget)) {
+      return { ok: false, error: 'Cannot move a folder into itself or a subfolder' };
+    }
+  }
+
+  const nameError = validateFolderName(source.name, normalizedTarget, folders, folderId);
+  if (nameError) {
+    return { ok: false, error: nameError };
+  }
+
+  return { ok: true };
+}
+
+export function canMoveMethod(
+  method: Pick<MethodRecord, 'folderId'>,
+  targetFolderId: string,
+  folders: MethodFolder[]
+): { ok: boolean; error?: string } {
+  const target = folders.find((f) => f.id === targetFolderId && !f.virtual);
+  if (!target) {
+    return { ok: false, error: 'Destination folder not found' };
+  }
+  if (method.folderId === targetFolderId) {
+    return { ok: false, error: 'Method is already in this folder' };
+  }
+  return { ok: true };
+}
+
 export function isMethodReadOnly(m: MethodRecord | null | undefined): boolean {
   return !m || ['Locked', 'Reviewed', 'Approved'].includes(m.status);
 }

@@ -1,9 +1,17 @@
 import { create } from 'zustand';
 import {
+  canMoveFolder,
+  canMoveMethod,
+  getDescendantFolderIds,
+  getFolderPath,
   getInstrumentIntervalConstraint,
+  getRealFolders,
   INSTRUMENT_CAPABILITIES,
   isMethodReadOnly,
+  METHOD_FOLDERS,
+  validateFolderName,
   type InstrumentSubType,
+  type MethodFolder,
   type MethodRecord,
   type MethodType,
   type WorkbenchSection,
@@ -452,11 +460,18 @@ interface HistoryStack {
   redo: MethodRecord[];
 }
 
+export interface FolderMutationResult {
+  ok: boolean;
+  folder?: MethodFolder;
+  error?: string;
+}
+
 interface WorkbenchStoreState {
   themeMode: ThemeMode;
   density: Extract<DensityMode, 'standard' | 'compact'>;
   activeModule: SystemModuleId;
   sidebarCollapsed: boolean;
+  folders: MethodFolder[];
   methods: MethodRecord[];
   openTabs: Array<'explorer' | number>;
   activeTab: 'explorer' | number;
@@ -513,6 +528,12 @@ interface WorkbenchStoreState {
   toggleExplorerInspector: () => void;
   toggleFavorite: (id: number) => void;
 
+  createFolder: (params: { name: string; parentId: string | null }) => FolderMutationResult;
+  renameFolder: (folderId: string, name: string) => FolderMutationResult;
+  deleteFolder: (folderId: string, reassignFolderId?: string | null) => FolderMutationResult;
+  moveFolder: (folderId: string, targetParentId: string | null) => FolderMutationResult;
+  moveMethodToFolder: (methodId: number, targetFolderId: string) => FolderMutationResult;
+
   setActiveSection: (sec: WorkbenchSection) => void;
   setRightDockOpen: (v: boolean) => void;
   setRightDockTab: (tab: RightDockTab) => void;
@@ -550,6 +571,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   density: readPref('density') === 'compact' ? 'compact' : 'standard',
   activeModule: 'methods',
   sidebarCollapsed: false,
+  folders: METHOD_FOLDERS.map((f) => ({ ...f })),
   methods: INITIAL_METHODS,
   openTabs: ['explorer', 101, 102],
   activeTab: 101,
@@ -654,6 +676,195 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     set((state) => ({
       methods: state.methods.map((m) => (m.id === id ? { ...m, isFavorited: !m.isFavorited } : m)),
     })),
+
+  createFolder: ({ name, parentId }) => {
+    const state = get();
+    const normalizedParentId = parentId ?? null;
+    if (normalizedParentId !== null) {
+      const parent = state.folders.find((f) => f.id === normalizedParentId && !f.virtual);
+      if (!parent) {
+        return { ok: false, error: 'Selected parent folder no longer exists' };
+      }
+    }
+
+    const error = validateFolderName(name, normalizedParentId, state.folders);
+    if (error) {
+      return { ok: false, error };
+    }
+
+    const trimmed = name.trim();
+    const newFolder: MethodFolder = {
+      id: `f_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
+      parentId: normalizedParentId,
+    };
+
+    const nextFolders = [...state.folders, newFolder];
+    const fullPath = getFolderPath(newFolder.id, nextFolders);
+    const parentLabel = normalizedParentId ? getFolderPath(normalizedParentId, state.folders) : 'Library Root';
+
+    set({ folders: nextFolders });
+    get().addAuditLog('CREATE_FOLDER', fullPath, `Created folder under ${parentLabel}`);
+    get().notify(`Created folder "${trimmed}"`, 'success');
+    return { ok: true, folder: newFolder };
+  },
+
+  renameFolder: (folderId, name) => {
+    const state = get();
+    const target = state.folders.find((f) => f.id === folderId && !f.virtual);
+    if (!target) {
+      return { ok: false, error: 'Folder not found' };
+    }
+
+    const trimmed = name.trim();
+    if (trimmed === target.name) {
+      return { ok: true, folder: target };
+    }
+
+    const error = validateFolderName(trimmed, target.parentId ?? null, state.folders, folderId);
+    if (error) {
+      return { ok: false, error };
+    }
+
+    const updatedFolder: MethodFolder = { ...target, name: trimmed };
+    const nextFolders = state.folders.map((f) => (f.id === folderId ? updatedFolder : f));
+    const newPath = getFolderPath(folderId, nextFolders);
+
+    set({ folders: nextFolders });
+    get().addAuditLog('RENAME_FOLDER', newPath, `Renamed from "${target.name}" to "${trimmed}"`);
+    get().notify(`Renamed folder to "${trimmed}"`, 'success');
+    return { ok: true, folder: updatedFolder };
+  },
+
+  deleteFolder: (folderId, reassignFolderId) => {
+    const state = get();
+    const target = state.folders.find((f) => f.id === folderId && !f.virtual);
+    if (!target) {
+      return { ok: false, error: 'Folder not found' };
+    }
+
+    const oldPath = getFolderPath(folderId, state.folders);
+    const descendantIds = getDescendantFolderIds(folderId, state.folders);
+    const subfolderCount = Math.max(0, descendantIds.size - 1);
+    const affectedCount = state.methods.filter((m) => descendantIds.has(m.folderId)).length;
+    const remainingFolders = state.folders.filter((f) => !descendantIds.has(f.id));
+    const remainingRealFolders = getRealFolders(remainingFolders);
+
+    let destinationFolderId = '';
+    if (affectedCount > 0) {
+      if (reassignFolderId && remainingRealFolders.some((f) => f.id === reassignFolderId)) {
+        destinationFolderId = reassignFolderId;
+      } else if (reassignFolderId === null) {
+        destinationFolderId = '';
+      } else if (target.parentId && remainingRealFolders.some((f) => f.id === target.parentId)) {
+        destinationFolderId = target.parentId;
+      } else if (remainingRealFolders[0]) {
+        destinationFolderId = remainingRealFolders[0].id;
+      }
+    }
+
+    const nextMethods =
+      affectedCount > 0
+        ? state.methods.map((m) =>
+            descendantIds.has(m.folderId) ? { ...m, folderId: destinationFolderId } : m
+          )
+        : state.methods;
+
+    const nextExplorerFolderId = descendantIds.has(state.explorerFolderId)
+      ? (target.parentId ?? 'all')
+      : state.explorerFolderId;
+
+    set({
+      folders: remainingFolders,
+      methods: nextMethods,
+      explorerFolderId: nextExplorerFolderId,
+    });
+
+    const destinationLabel = destinationFolderId
+      ? getFolderPath(destinationFolderId, remainingFolders)
+      : 'Unassigned';
+
+    const detailParts: string[] = [];
+    if (subfolderCount > 0) {
+      detailParts.push(`removed ${subfolderCount} ${subfolderCount === 1 ? 'subfolder' : 'subfolders'}`);
+    }
+    if (affectedCount > 0) {
+      detailParts.push(
+        `moved ${affectedCount} ${affectedCount === 1 ? 'method' : 'methods'} to ${destinationLabel}`
+      );
+    }
+
+    get().addAuditLog(
+      'DELETE_FOLDER',
+      oldPath,
+      detailParts.length > 0 ? `Deleted folder (${detailParts.join('; ')})` : 'Deleted empty folder'
+    );
+    get().notify(
+      affectedCount > 0
+        ? `Deleted "${target.name}" and moved ${affectedCount} ${affectedCount === 1 ? 'method' : 'methods'} to ${destinationLabel}`
+        : `Deleted folder "${target.name}"`,
+      'info'
+    );
+    return { ok: true };
+  },
+
+  moveFolder: (folderId, targetParentId) => {
+    const state = get();
+    const check = canMoveFolder(folderId, targetParentId, state.folders);
+    if (!check.ok) {
+      if (check.error) {
+        get().notify(check.error, 'warning');
+      }
+      return { ok: false, error: check.error };
+    }
+
+    const source = state.folders.find((f) => f.id === folderId && !f.virtual);
+    if (!source) {
+      return { ok: false, error: 'Folder not found' };
+    }
+
+    const normalizedTarget = targetParentId ?? null;
+    const oldPath = getFolderPath(folderId, state.folders);
+    const updatedFolder: MethodFolder = { ...source, parentId: normalizedTarget };
+    const nextFolders = state.folders.map((f) => (f.id === folderId ? updatedFolder : f));
+    const newPath = getFolderPath(folderId, nextFolders);
+    const destLabel = normalizedTarget ? getFolderPath(normalizedTarget, state.folders) : 'Library Root';
+
+    set({ folders: nextFolders });
+    get().addAuditLog('MOVE_FOLDER', newPath, `Moved from "${oldPath}" to "${destLabel}"`);
+    get().notify(`Moved folder "${source.name}" to ${destLabel}`, 'success');
+    return { ok: true, folder: updatedFolder };
+  },
+
+  moveMethodToFolder: (methodId, targetFolderId) => {
+    const state = get();
+    const method = state.methods.find((m) => m.id === methodId);
+    if (!method) {
+      return { ok: false, error: 'Method not found' };
+    }
+    const check = canMoveMethod(method, targetFolderId, state.folders);
+    if (!check.ok) {
+      if (check.error) {
+        get().notify(check.error, 'warning');
+      }
+      return { ok: false, error: check.error };
+    }
+    const targetFolder = state.folders.find((f) => f.id === targetFolderId && !f.virtual);
+    if (!targetFolder) {
+      return { ok: false, error: 'Destination folder not found' };
+    }
+
+    const oldPath = getFolderPath(method.folderId, state.folders);
+    const newPath = getFolderPath(targetFolderId, state.folders);
+    const nextMethods = state.methods.map((m) =>
+      m.id === methodId ? { ...m, folderId: targetFolderId } : m
+    );
+
+    set({ methods: nextMethods });
+    get().addAuditLog('MOVE_METHOD', method.name, `Moved from "${oldPath}" to "${newPath}"`);
+    get().notify(`Moved "${method.name}" to "${targetFolder.name}"`, 'success');
+    return { ok: true, folder: targetFolder };
+  },
 
   setActiveSection: (sec) => set({ activeSection: sec }),
   setRightDockOpen: (v) => set({ rightDockOpen: v }),

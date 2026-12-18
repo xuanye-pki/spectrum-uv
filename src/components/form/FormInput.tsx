@@ -32,6 +32,7 @@ export interface FormInputProps {
   meta?: ReactNode;
   min?: number;
   max?: number;
+  maxLength?: number;
   step?: number | 'any';
   autoComplete?: string;
   spellCheck?: boolean;
@@ -73,6 +74,7 @@ export function FormInput({
   meta,
   min,
   max,
+  maxLength,
   step,
   autoComplete,
   spellCheck,
@@ -145,6 +147,7 @@ export function FormInput({
         input: {
           min,
           max,
+          maxLength,
           step,
           autoComplete,
           spellCheck: spellCheck ?? (mono || isNumeric ? false : undefined),

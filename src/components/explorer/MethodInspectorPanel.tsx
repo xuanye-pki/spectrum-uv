@@ -7,13 +7,16 @@ import {
   Clock,
   Copy,
   Folder,
+  FolderInput,
   PanelRightClose,
   Star,
 } from 'lucide-react';
 import {
   getFolderPath,
+  METHOD_FOLDERS,
   METHOD_TYPES,
   validateMethodRecord,
+  type MethodFolder,
   type MethodRecord,
 } from '@/schemas/methodSchema';
 import { formatDateTimeTooltip, formatDateTimeWithTz } from '@/utils/dateTime';
@@ -21,10 +24,12 @@ import { MethodStatusBadge } from '@/components/common/StatusBadge';
 
 interface MethodInspectorPanelProps {
   method: MethodRecord | null;
+  folders?: MethodFolder[];
   onCollapse: () => void;
   onOpenMethod: (id: number) => void;
   onCloneMethod: (id: number) => void;
   onToggleFavorite: (id: number) => void;
+  onMoveMethod?: (method: MethodRecord) => void;
 }
 
 const CALIBRATION_LABELS: Record<MethodRecord['quant']['calibrationType'], string> = {
@@ -121,15 +126,17 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 
 export function MethodInspectorPanel({
   method,
+  folders = METHOD_FOLDERS,
   onCollapse,
   onOpenMethod,
   onCloneMethod,
   onToggleFavorite,
+  onMoveMethod,
 }: MethodInspectorPanelProps) {
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
   const issues = useMemo(() => validateMethodRecord(method), [method]);
-  const folderPath = useMemo(() => (method ? getFolderPath(method.folderId) : ''), [method]);
+  const folderPath = useMemo(() => (method ? getFolderPath(method.folderId, folders) : ''), [method, folders]);
   const methodTypeLabel = useMemo(
     () => (method ? METHOD_TYPES.find((t) => t.key === method.methodType)?.label ?? method.methodType : ''),
     [method]
@@ -284,11 +291,25 @@ export function MethodInspectorPanel({
                   gap: 0.75,
                 }}
               >
-                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>
-                  <Folder size={13} style={{ color: 'var(--wb-muted)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
-                  <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere', lineHeight: 1.4 }}>
-                    {folderPath}
-                  </Typography>
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', minWidth: 0, flex: 1 }}>
+                    <Folder size={13} style={{ color: 'var(--wb-muted)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
+                    <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere', lineHeight: 1.4 }}>
+                      {folderPath}
+                    </Typography>
+                  </Stack>
+                  {onMoveMethod && (
+                    <Tooltip title="Move to folder">
+                      <IconButton
+                        size="small"
+                        aria-label="Move method to folder"
+                        onClick={() => onMoveMethod(method)}
+                        sx={{ width: 22, height: 22, color: 'var(--wb-muted)', flexShrink: 0 }}
+                      >
+                        <FolderInput size={13} />
+                      </IconButton>
+                    </Tooltip>
+                  )}
                 </Stack>
                 <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>
                   <Clock size={13} style={{ color: 'var(--wb-muted)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />

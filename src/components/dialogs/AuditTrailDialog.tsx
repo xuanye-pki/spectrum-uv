@@ -1,0 +1,76 @@
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Stack,
+  Typography,
+} from '@mui/material';
+import { ScrollText, X } from 'lucide-react';
+import { useWorkbenchStore } from '@/store/useWorkbenchStore';
+
+export function AuditTrailDialog() {
+  const open = useWorkbenchStore((s) => s.auditDialogOpen);
+  const auditLogs = useWorkbenchStore((s) => s.auditLogs);
+  const setAuditDialogOpen = useWorkbenchStore((s) => s.setAuditDialogOpen);
+
+  return (
+    <Dialog open={open} onClose={() => setAuditDialogOpen(false)} maxWidth="sm" fullWidth>
+      <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <ScrollText size={16} color="#4600B9" />
+          <Typography variant="h6">Method Audit Trail (ES)</Typography>
+        </Stack>
+        <IconButton onClick={() => setAuditDialogOpen(false)} aria-label="Close">
+          <X size={16} />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent sx={{ p: 2.5 }}>
+        <Stack spacing={1.25} sx={{ maxHeight: 360, overflowY: 'auto' }}>
+          {auditLogs.map((log) => (
+            <Box
+              key={log.id}
+              sx={{
+                p: 1.5,
+                borderRadius: 1.5,
+                bgcolor: '#F8F9FC',
+                border: '1px solid',
+                borderColor: 'divider',
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 2,
+              }}
+            >
+              <Box>
+                <Typography variant="subtitle2">
+                  {log.action} · {log.target}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                  {log.detail}
+                </Typography>
+              </Box>
+              <Box sx={{ textAlign: 'right', flexShrink: 0 }} className="tabular-nums">
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                  {log.user}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {log.time}
+                </Typography>
+              </Box>
+            </Box>
+          ))}
+        </Stack>
+      </DialogContent>
+
+      <DialogActions sx={{ px: 2.5, py: 1.25, borderTop: '1px solid', borderColor: 'divider', bgcolor: '#F8F9FC' }}>
+        <Button variant="outlined" color="inherit" onClick={() => setAuditDialogOpen(false)}>
+          Close
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

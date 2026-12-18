@@ -1,0 +1,692 @@
+import { create } from 'zustand';
+import {
+  isMethodReadOnly,
+  type InstrumentSubType,
+  type MethodRecord,
+  type MethodType,
+  type WorkbenchSection,
+} from '@/schemas/methodSchema';
+
+export interface AuditLogItem {
+  id: string;
+  time: string;
+  user: string;
+  action: string;
+  target: string;
+  detail: string;
+}
+
+export interface ToastNotice {
+  id: number;
+  message: string;
+  severity: 'success' | 'info' | 'warning' | 'error';
+}
+
+export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
+
+export interface ESignRequest {
+  actionLabel: string;
+  description: string;
+  onConfirm: (reason: string) => void;
+}
+
+function deepClone<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+function nowTimeStr(): string {
+  return new Date().toLocaleTimeString('en-US', { hour12: false });
+}
+
+export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodRecord {
+  return {
+    id: overrides.id ?? Math.floor(200 + Math.random() * 700),
+    name: overrides.name ?? 'New Method',
+    description: overrides.description ?? '',
+    folderId: overrides.folderId ?? 'f_bio',
+    methodType: overrides.methodType ?? 'ScanningQuant',
+    instrumentSubType: overrides.instrumentSubType ?? 'Lambda 365+',
+    status: overrides.status ?? 'Draft',
+    version: overrides.version ?? 1,
+    isFavorited: overrides.isFavorited ?? false,
+    updatedBy: overrides.updatedBy ?? 'Dr. Lin',
+    updatedAt: overrides.updatedAt ?? '2026-12-18 09:42',
+    isNew: overrides.isNew ?? false,
+    dirty: overrides.dirty ?? false,
+    dataCollection: overrides.dataCollection ?? {
+      start: 200,
+      end: 400,
+      ordinateType: 'Absorbance',
+      slitWidth: 1.0,
+      scanSpeed: 480,
+      interval: 1.0,
+      isUVLamp: true,
+      isVisibleLamp: true,
+      lampChangeOverWavelength: 319.2,
+      cycleCount: 1,
+      cycleASAP: true,
+      cycleInterval: 10,
+      cycleTimeUnit: 's',
+      wavelengths: [260, 280, 320],
+    },
+    quant: overrides.quant ?? {
+      componentName: 'dsDNA',
+      unit: 'ng/µL',
+      ordinateMode: 'PeakHeight',
+      signalStart: 255,
+      signalEnd: 265,
+      baselineMode: 'TwoPoint',
+      basePoint1: 230,
+      basePoint2: 320,
+      calibrationType: 'MultiStandard',
+      curveType: 'Linear',
+      forceZero: false,
+      factor: 50.0,
+      forceRecalibration: true,
+      recalDays: 7,
+      checkR2: true,
+      r2Limit: 0.995,
+      checkStdTol: true,
+      stdTolLimit: 5.0,
+      checkCtlTol: true,
+      ctlTolLimit: 10.0,
+      allowExtrapolation: false,
+    },
+    correction: overrides.correction ?? {
+      collectionType: 'AlwaysTaskStart',
+      use100Baseline: true,
+      use0Baseline: false,
+      neverExpire: false,
+      expireTime: 8,
+      expireUnit: 'hours',
+    },
+    accessories: overrides.accessories ?? {
+      autoSampler: false,
+      cellChanger: true,
+      peltier: false,
+      sipper: false,
+      stirrer: false,
+      cellCount: 8,
+      tempTarget: 25.0,
+    },
+    tableFormat: overrides.tableFormat ?? {
+      prefix: 'Sample_',
+      prep: 'Factor',
+      replicates: 1,
+      seq: 'BySample',
+      ctrlStart: false,
+      ctrlEnd: false,
+    },
+    samples: overrides.samples ?? [
+      { id: 's1', sampleId: 'Blank_TE', type: 'Blank', concentration: '', factor: 1.0, cell: '1', status: 'Pending', comments: 'TE buffer blank' },
+      { id: 's2', sampleId: 'STD_10', type: 'Standard', concentration: '10.0', factor: 1.0, cell: '2', status: 'Pending', comments: 'Calibration level 1' },
+      { id: 's3', sampleId: 'STD_50', type: 'Standard', concentration: '50.0', factor: 1.0, cell: '3', status: 'Pending', comments: 'Calibration level 2' },
+      { id: 's4', sampleId: 'STD_100', type: 'Standard', concentration: '100.0', factor: 1.0, cell: '4', status: 'Pending', comments: 'Calibration level 3' },
+      { id: 's5', sampleId: 'Sample_1', type: 'Sample', concentration: '', factor: 2.0, cell: '5', status: 'Pending', comments: 'Batch #2026-12A' },
+      { id: 's6', sampleId: 'Sample_2', type: 'Sample', concentration: '', factor: 2.0, cell: '6', status: 'Pending', comments: 'Batch #2026-12B' },
+      { id: 's7', sampleId: 'Control_QC', type: 'Control', concentration: '50.0', factor: 1.0, cell: '7', status: 'Pending', comments: 'Mid-level QC check' },
+    ],
+    processSteps: overrides.processSteps ?? [
+      { id: 'p1', type: 'Smooth', name: 'Savitzky-Golay Smooth', enabled: true, params: { points: 9, order: 2 } },
+      { id: 'p2', type: 'Derivative', name: '1st Derivative', enabled: false, params: { order: 1, points: 5 } },
+      { id: 'p3', type: 'PeakTable', name: 'Peak Table Detection', enabled: true, params: { threshold: 0.15, maxPeaks: 5 } },
+      { id: 'p4', type: 'Equation', name: 'Purity Ratio (A260/A280)', enabled: true, params: { columnName: 'Purity_260_280', formula: '@A(260) / @A(280)' } },
+    ],
+    options: overrides.options ?? {
+      precisionMode: 'Decimal',
+      decimalPlaces: 4,
+      sigFigs: 4,
+      linearInterpolation: true,
+      reportTemplate: 'Standard_Quant_Report_v2',
+      printFreq: 'WhenTaskCompleted',
+      saveToDb: true,
+    },
+    sopTitle: overrides.sopTitle ?? 'SOP-UV-042 Nucleic Acid Concentration & Purity Assay (Rev 3.1)',
+  };
+}
+
+const INITIAL_METHODS: MethodRecord[] = [
+  createMethodSeed({
+    id: 101,
+    name: 'DNA_Purity_260_280',
+    description: 'Nucleic acid 200-400 nm full scan with 260 nm peak height quantification and A260/A280 ratio',
+    folderId: 'f_bio',
+    methodType: 'ScanningQuant',
+    instrumentSubType: 'Lambda 365+',
+    status: 'Draft',
+    version: 1,
+    isFavorited: true,
+    updatedBy: 'Dr. Lin',
+    updatedAt: '2026-12-18 09:42',
+    dirty: true,
+  }),
+  createMethodSeed({
+    id: 102,
+    name: 'Protein_BCA_562',
+    description: 'BCA assay 562 nm fixed-wavelength protein quantification (approved & locked)',
+    folderId: 'f_bio',
+    methodType: 'WavelengthQuant',
+    instrumentSubType: 'Lambda 365+',
+    status: 'Approved',
+    version: 3,
+    isFavorited: true,
+    updatedBy: 'QA_Chen',
+    updatedAt: '2026-12-15 16:10',
+    dataCollection: {
+      start: 400,
+      end: 700,
+      ordinateType: 'Absorbance',
+      slitWidth: 2.0,
+      scanSpeed: 480,
+      interval: 1.0,
+      isUVLamp: false,
+      isVisibleLamp: true,
+      lampChangeOverWavelength: 319.2,
+      cycleCount: 1,
+      cycleASAP: true,
+      cycleInterval: 10,
+      cycleTimeUnit: 's',
+      wavelengths: [562, 650],
+    },
+    quant: {
+      componentName: 'BSA Protein',
+      unit: 'mg/mL',
+      ordinateMode: 'Wavelength',
+      signalStart: 562,
+      signalEnd: 562,
+      baselineMode: 'OnePoint',
+      basePoint1: 650,
+      basePoint2: 700,
+      calibrationType: 'MultiStandard',
+      curveType: 'Quadratic',
+      forceZero: false,
+      factor: 1.0,
+      forceRecalibration: true,
+      recalDays: 1,
+      checkR2: true,
+      r2Limit: 0.998,
+      checkStdTol: true,
+      stdTolLimit: 3.0,
+      checkCtlTol: true,
+      ctlTolLimit: 5.0,
+      allowExtrapolation: false,
+    },
+  }),
+  createMethodSeed({
+    id: 103,
+    name: 'Pharma_API_UVScan',
+    description: 'Active pharmaceutical ingredient 190-600 nm pharmacopoeia identification scan',
+    folderId: 'f_qc',
+    methodType: 'Scan',
+    instrumentSubType: 'Lambda 365',
+    status: 'Locked',
+    version: 2,
+    isFavorited: false,
+    updatedBy: 'Wang_QC',
+    updatedAt: '2026-12-12 11:25',
+  }),
+  createMethodSeed({
+    id: 104,
+    name: 'Enzyme_Kinetics_340nm',
+    description: 'NADH 340 nm enzyme kinetics 10-minute continuous monitoring with slope calculation',
+    folderId: 'f_stab',
+    methodType: 'TimeDrive',
+    instrumentSubType: 'Lambda P (LP)',
+    status: 'Unlocked',
+    version: 2,
+    isFavorited: false,
+    updatedBy: 'Dr. Lin',
+    updatedAt: '2026-12-10 14:05',
+  }),
+  createMethodSeed({
+    id: 105,
+    name: 'Oligo_Tm_Ramp_260',
+    description: '25°C to 95°C thermal ramp nucleic acid denaturation profile (Tm analysis)',
+    folderId: 'f_stab',
+    methodType: 'ThermalDenaturation',
+    instrumentSubType: 'Lambda 365+',
+    status: 'Reviewed',
+    version: 1,
+    isFavorited: false,
+    updatedBy: 'Liu_RD',
+    updatedAt: '2026-12-08 18:30',
+  }),
+];
+
+interface HistoryStack {
+  undo: MethodRecord[];
+  redo: MethodRecord[];
+}
+
+interface WorkbenchStoreState {
+  methods: MethodRecord[];
+  openTabs: Array<'explorer' | number>;
+  activeTab: 'explorer' | number;
+  alignEnabled: boolean;
+
+  // Explorer state
+  explorerFolderId: string;
+  explorerSearch: string;
+  explorerTypeFilter: 'ALL' | MethodType;
+  explorerSelectedId: number | null;
+
+  // Workbench UI state
+  activeSection: WorkbenchSection;
+  advancedMode: boolean;
+  rightDockOpen: boolean;
+  rightDockTab: RightDockTab;
+  selectedSampleId: string | null;
+  selectedProcessId: string | null;
+
+  // Undo/Redo stacks keyed by method id
+  history: Record<number, HistoryStack>;
+
+  // Dialogs
+  newDialogOpen: boolean;
+  newDialogMode: 'blank' | 'clone' | 'import';
+  newDialogCloneId: number;
+  saveDialogOpen: boolean;
+  saveDialogIsSaveAs: boolean;
+  formatDialogOpen: boolean;
+  auditDialogOpen: boolean;
+  eSignRequest: ESignRequest | null;
+
+  // Audit & Toast
+  auditLogs: AuditLogItem[];
+  toast: ToastNotice | null;
+
+  // Actions
+  setAlignEnabled: (v: boolean) => void;
+  setActiveTab: (tab: 'explorer' | number) => void;
+  openMethodTab: (id: number) => void;
+  closeMethodTab: (id: number) => void;
+
+  setExplorerFolder: (id: string) => void;
+  setExplorerSearch: (q: string) => void;
+  setExplorerTypeFilter: (t: 'ALL' | MethodType) => void;
+  setExplorerSelectedId: (id: number | null) => void;
+  toggleFavorite: (id: number) => void;
+
+  setActiveSection: (sec: WorkbenchSection) => void;
+  setAdvancedMode: (v: boolean) => void;
+  setRightDockOpen: (v: boolean) => void;
+  setRightDockTab: (tab: RightDockTab) => void;
+  setSelectedSampleId: (id: string | null) => void;
+  setSelectedProcessId: (id: string | null) => void;
+
+  mutateActiveMethod: (mutator: (m: MethodRecord) => void, options?: { recordUndo?: boolean }) => void;
+  undo: () => void;
+  redo: () => void;
+
+  openNewDialog: (mode?: 'blank' | 'clone' | 'import', cloneId?: number) => void;
+  closeNewDialog: () => void;
+  createBlankMethod: (params: { instrumentSubType: InstrumentSubType; methodType: MethodType; name: string; folderId: string }) => void;
+  createClonedMethod: (sourceId: number, name: string) => void;
+  createImportedMethod: (fileName: string) => void;
+
+  openSaveDialog: (isSaveAs: boolean) => void;
+  closeSaveDialog: () => void;
+  saveCurrentMethodDirect: () => void;
+  confirmSaveDialog: (params: { name: string; description: string; folderId: string; isSaveAs: boolean }) => void;
+
+  setFormatDialogOpen: (open: boolean) => void;
+  setAuditDialogOpen: (open: boolean) => void;
+  requestESign: (req: ESignRequest) => void;
+  closeESign: () => void;
+  addAuditLog: (action: string, target: string, detail: string) => void;
+  updateActiveMethodStatus: (status: MethodRecord['status'], incrementVersion?: boolean) => void;
+
+  notify: (message: string, severity?: ToastNotice['severity']) => void;
+  clearToast: () => void;
+}
+
+export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
+  methods: INITIAL_METHODS,
+  openTabs: ['explorer', 101, 102],
+  activeTab: 101,
+  alignEnabled: false,
+
+  explorerFolderId: 'all',
+  explorerSearch: '',
+  explorerTypeFilter: 'ALL',
+  explorerSelectedId: 101,
+
+  activeSection: 'dataCollection',
+  advancedMode: true,
+  rightDockOpen: true,
+  rightDockTab: 'visual',
+  selectedSampleId: 's5',
+  selectedProcessId: 'p1',
+
+  history: {
+    101: { undo: [], redo: [] },
+    102: { undo: [], redo: [] },
+  },
+
+  newDialogOpen: false,
+  newDialogMode: 'blank',
+  newDialogCloneId: 101,
+  saveDialogOpen: false,
+  saveDialogIsSaveAs: false,
+  formatDialogOpen: false,
+  auditDialogOpen: false,
+  eSignRequest: null,
+
+  auditLogs: [
+    { id: 'a1', time: '09:42:10', user: 'Dr. Lin', action: 'EDIT_METHOD', target: 'DNA_Purity_260_280', detail: 'Updated scan range to 200–400 nm' },
+    { id: 'a2', time: '16:10:02', user: 'QA_Chen', action: 'APPROVE_METHOD', target: 'Protein_BCA_562 v3', detail: 'Approved via ES signature and released as read-only' },
+    { id: 'a3', time: '11:25:44', user: 'Wang_QC', action: 'LOCK_METHOD', target: 'Pharma_API_UVScan v2', detail: 'Locked after method validation' },
+  ],
+  toast: null,
+
+  setAlignEnabled: (v) => {
+    set({ alignEnabled: v });
+    get().notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
+  },
+
+  setActiveTab: (tab) => set({ activeTab: tab }),
+
+  openMethodTab: (id) =>
+    set((state) => {
+      const m = state.methods.find((x) => x.id === id);
+      const openTabs = state.openTabs.includes(id) ? state.openTabs : [...state.openTabs, id];
+      return {
+        openTabs,
+        activeTab: id,
+        selectedSampleId: m?.samples[0]?.id ?? null,
+        selectedProcessId: m?.processSteps[0]?.id ?? null,
+      };
+    }),
+
+  closeMethodTab: (id) =>
+    set((state) => {
+      const openTabs = state.openTabs.filter((t) => t !== id);
+      const activeTab = state.activeTab === id ? (openTabs[openTabs.length - 1] ?? 'explorer') : state.activeTab;
+      return { openTabs, activeTab };
+    }),
+
+  setExplorerFolder: (id) => set({ explorerFolderId: id }),
+  setExplorerSearch: (q) => set({ explorerSearch: q }),
+  setExplorerTypeFilter: (t) => set({ explorerTypeFilter: t }),
+  setExplorerSelectedId: (id) => set({ explorerSelectedId: id }),
+
+  toggleFavorite: (id) =>
+    set((state) => ({
+      methods: state.methods.map((m) => (m.id === id ? { ...m, isFavorited: !m.isFavorited } : m)),
+    })),
+
+  setActiveSection: (sec) => set({ activeSection: sec }),
+  setAdvancedMode: (v) =>
+    set((state) => {
+      const basicOnly: WorkbenchSection[] = ['sampleInfo', 'dataCollection', 'output'];
+      const nextSection = !v && !basicOnly.includes(state.activeSection) ? 'dataCollection' : state.activeSection;
+      return { advancedMode: v, activeSection: nextSection };
+    }),
+  setRightDockOpen: (v) => set({ rightDockOpen: v }),
+  setRightDockTab: (tab) => set({ rightDockTab: tab }),
+  setSelectedSampleId: (id) => set({ selectedSampleId: id }),
+  setSelectedProcessId: (id) => set({ selectedProcessId: id }),
+
+  mutateActiveMethod: (mutator, options = {}) => {
+    const { recordUndo = true } = options;
+    const state = get();
+    if (state.activeTab === 'explorer') return;
+    const idx = state.methods.findIndex((m) => m.id === state.activeTab);
+    if (idx === -1) return;
+    const current = state.methods[idx];
+    if (isMethodReadOnly(current)) return;
+
+    const prevSnapshot = deepClone(current);
+    const nextDraft = deepClone(current);
+    mutator(nextDraft);
+    nextDraft.dirty = true;
+    nextDraft.updatedAt = 'Just now';
+
+    const nextMethods = [...state.methods];
+    nextMethods[idx] = nextDraft;
+
+    const nextHistory = { ...state.history };
+    if (recordUndo) {
+      const existing = nextHistory[current.id] ?? { undo: [], redo: [] };
+      const undo = [...existing.undo, prevSnapshot].slice(-30);
+      nextHistory[current.id] = { undo, redo: [] };
+    }
+
+    set({ methods: nextMethods, history: nextHistory });
+  },
+
+  undo: () => {
+    const state = get();
+    if (state.activeTab === 'explorer') return;
+    const id = state.activeTab;
+    const idx = state.methods.findIndex((m) => m.id === id);
+    if (idx === -1 || isMethodReadOnly(state.methods[idx])) return;
+    const stack = state.history[id];
+    if (!stack || stack.undo.length === 0) return;
+
+    const currentSnapshot = deepClone(state.methods[idx]);
+    const prev = stack.undo[stack.undo.length - 1];
+    const nextMethods = [...state.methods];
+    nextMethods[idx] = prev;
+
+    set({
+      methods: nextMethods,
+      history: {
+        ...state.history,
+        [id]: {
+          undo: stack.undo.slice(0, -1),
+          redo: [...stack.redo, currentSnapshot],
+        },
+      },
+    });
+    get().notify('Undid last change', 'info');
+  },
+
+  redo: () => {
+    const state = get();
+    if (state.activeTab === 'explorer') return;
+    const id = state.activeTab;
+    const idx = state.methods.findIndex((m) => m.id === id);
+    if (idx === -1 || isMethodReadOnly(state.methods[idx])) return;
+    const stack = state.history[id];
+    if (!stack || stack.redo.length === 0) return;
+
+    const currentSnapshot = deepClone(state.methods[idx]);
+    const next = stack.redo[stack.redo.length - 1];
+    const nextMethods = [...state.methods];
+    nextMethods[idx] = next;
+
+    set({
+      methods: nextMethods,
+      history: {
+        ...state.history,
+        [id]: {
+          undo: [...stack.undo, currentSnapshot],
+          redo: stack.redo.slice(0, -1),
+        },
+      },
+    });
+    get().notify('Redid change', 'info');
+  },
+
+  openNewDialog: (mode = 'blank', cloneId) =>
+    set((state) => ({
+      newDialogOpen: true,
+      newDialogMode: mode,
+      newDialogCloneId: cloneId ?? state.newDialogCloneId,
+    })),
+
+  closeNewDialog: () => set({ newDialogOpen: false }),
+
+  createBlankMethod: ({ instrumentSubType, methodType, name, folderId }) => {
+    const state = get();
+    const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
+    const created = createMethodSeed({
+      id: newId,
+      name: name.trim() || `New_${methodType}_${newId}`,
+      folderId,
+      methodType,
+      instrumentSubType,
+      status: 'Draft',
+      isNew: true,
+      dirty: true,
+      updatedAt: 'Just now',
+    });
+    set({
+      methods: [created, ...state.methods],
+      openTabs: [...state.openTabs, newId],
+      activeTab: newId,
+      activeSection: 'dataCollection',
+      selectedSampleId: created.samples[0]?.id ?? null,
+      selectedProcessId: created.processSteps[0]?.id ?? null,
+      newDialogOpen: false,
+    });
+    get().notify(`Created and opened "${created.name}"`, 'success');
+  },
+
+  createClonedMethod: (sourceId, name) => {
+    const state = get();
+    const src = state.methods.find((m) => m.id === sourceId) ?? state.methods[0];
+    const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
+    const cloned = deepClone(src);
+    cloned.id = newId;
+    cloned.name = name.trim() || `${src.name}_Copy`;
+    cloned.status = 'Draft';
+    cloned.version = 1;
+    cloned.dirty = true;
+    cloned.isNew = true;
+    cloned.updatedAt = 'Just now';
+    set({
+      methods: [cloned, ...state.methods],
+      openTabs: [...state.openTabs, newId],
+      activeTab: newId,
+      activeSection: 'dataCollection',
+      selectedSampleId: cloned.samples[0]?.id ?? null,
+      selectedProcessId: cloned.processSteps[0]?.id ?? null,
+      newDialogOpen: false,
+    });
+    get().notify(`Cloned "${cloned.name}" from "${src.name}"`, 'success');
+  },
+
+  createImportedMethod: (fileName) => {
+    const state = get();
+    const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
+    const created = createMethodSeed({
+      id: newId,
+      name: (fileName || 'Imported_UV_SOP').replace(/\.wlmx$/i, ''),
+      methodType: 'Scan',
+      description: 'Imported from .wlmx method package',
+      status: 'Draft',
+      dirty: true,
+      isNew: true,
+      updatedAt: 'Just now',
+    });
+    set({
+      methods: [created, ...state.methods],
+      openTabs: [...state.openTabs, newId],
+      activeTab: newId,
+      activeSection: 'dataCollection',
+      newDialogOpen: false,
+    });
+    get().notify(`Imported method "${created.name}"`, 'success');
+  },
+
+  openSaveDialog: (isSaveAs) => set({ saveDialogOpen: true, saveDialogIsSaveAs: isSaveAs }),
+  closeSaveDialog: () => set({ saveDialogOpen: false }),
+
+  saveCurrentMethodDirect: () => {
+    const state = get();
+    if (state.activeTab === 'explorer') return;
+    const idx = state.methods.findIndex((m) => m.id === state.activeTab);
+    if (idx === -1) return;
+    const cur = state.methods[idx];
+    if (cur.isNew) {
+      set({ saveDialogOpen: true, saveDialogIsSaveAs: false });
+      return;
+    }
+    const nextMethods = [...state.methods];
+    nextMethods[idx] = { ...cur, dirty: false, updatedAt: 'Just now' };
+    set({ methods: nextMethods });
+    get().addAuditLog('SAVE_METHOD', cur.name, `Saved method changes (v${cur.version})`);
+    get().notify(`Method "${cur.name}" saved`, 'success');
+  },
+
+  confirmSaveDialog: ({ name, description, folderId, isSaveAs }) => {
+    const state = get();
+    if (state.activeTab === 'explorer') return;
+    const idx = state.methods.findIndex((m) => m.id === state.activeTab);
+    if (idx === -1) return;
+    const cur = state.methods[idx];
+
+    if (isSaveAs) {
+      const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
+      const copy = deepClone(cur);
+      copy.id = newId;
+      copy.name = name.trim();
+      copy.description = description.trim();
+      copy.folderId = folderId;
+      copy.status = 'Draft';
+      copy.version = 1;
+      copy.dirty = false;
+      copy.isNew = false;
+      copy.updatedAt = 'Just now';
+      set({
+        methods: [copy, ...state.methods],
+        openTabs: [...state.openTabs, newId],
+        activeTab: newId,
+        saveDialogOpen: false,
+      });
+      get().addAuditLog('SAVE_AS_METHOD', copy.name, `Saved as copy of ${cur.name}`);
+      get().notify(`Saved as "${copy.name}"`, 'success');
+    } else {
+      const nextMethods = [...state.methods];
+      nextMethods[idx] = {
+        ...cur,
+        name: name.trim(),
+        description: description.trim(),
+        folderId,
+        dirty: false,
+        isNew: false,
+        updatedAt: 'Just now',
+      };
+      set({ methods: nextMethods, saveDialogOpen: false });
+      get().addAuditLog('CREATE_METHOD', name.trim(), 'Initial method save');
+      get().notify(`New method "${name.trim()}" saved`, 'success');
+    }
+  },
+
+  setFormatDialogOpen: (open) => set({ formatDialogOpen: open }),
+  setAuditDialogOpen: (open) => set({ auditDialogOpen: open }),
+  requestESign: (req) => set({ eSignRequest: req }),
+  closeESign: () => set({ eSignRequest: null }),
+
+  addAuditLog: (action, target, detail) =>
+    set((state) => ({
+      auditLogs: [
+        {
+          id: `aud_${Date.now()}`,
+          time: nowTimeStr(),
+          user: 'Supervisor',
+          action,
+          target,
+          detail,
+        },
+        ...state.auditLogs,
+      ],
+    })),
+
+  updateActiveMethodStatus: (status, incrementVersion = false) =>
+    set((state) => {
+      if (state.activeTab === 'explorer') return state;
+      return {
+        methods: state.methods.map((m) =>
+          m.id === state.activeTab
+            ? { ...m, status, version: incrementVersion ? m.version + 1 : m.version, updatedAt: 'Just now' }
+            : m
+        ),
+      };
+    }),
+
+  notify: (message, severity = 'success') => set({ toast: { id: Date.now(), message, severity } }),
+  clearToast: () => set({ toast: null }),
+}));

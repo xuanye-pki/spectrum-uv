@@ -55,6 +55,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
     setTimeout(() => {
       const target = document.getElementById(issue.fieldId);
       if (target) {
+        if (issue.section === 'accessories') target.click();
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
         target.focus?.();
         target.classList.add('pulse-error');
@@ -233,7 +234,8 @@ function SampleField({ method, row, column, disabled }: {
       options={choices.map(option => ({ value: option, label: option || '—' }))} onChange={commit} />;
   }
   const multiline = column.key === 'comments';
-  return <FormInput label={label} unit={column.unit} numeric={column.numeric}
+  return <FormInput label={label} unit={column.unit}
+    tooltip={column.override ? 'Default = ' + column.override.value + ' ' + column.unit : undefined} numeric={column.numeric}
     multiline={multiline} rows={multiline ? 4 : undefined} disabled={disabled} required={required}
     error={required && !(draft ?? value).trim() ? 'Required' : false}
     value={draft ?? value} onChange={event => setDraft(event.target.value)}

@@ -469,7 +469,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
               {activeSection === 'ramp' && <RampSection method={method} readOnly={readOnly} />}
               {activeSection === 'calibration' && <CalibrationSection method={method} readOnly={readOnly} />}
               {activeSection === 'processing' && <ProcessingStudioSection method={method} readOnly={readOnly} />}
-              {activeSection === 'accessories' && <AccessoriesSection method={method} readOnly={readOnly} />}
+              {activeSection === 'accessories' && <AccessoriesSection key={method.id} method={method} readOnly={readOnly} />}
               {activeSection === 'corrections' && <CorrectionsSection method={method} readOnly={readOnly} />}
               {activeSection === 'output' && <OutputOptionsSection method={method} readOnly={readOnly} />}
             </Box>

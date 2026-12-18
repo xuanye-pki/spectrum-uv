@@ -1,5 +1,6 @@
 import { defaultFormat } from '@/utils/sampleTable';
 import { METHODS_PATH, type ModulePath } from '@/workbench/navigation/systemMenu';
+import { accessoryIssues, defaultSettings, syncAccessories } from '@/utils/accessories';
 import { create } from 'zustand';
 import {
   canMoveFolder,
@@ -98,7 +99,7 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
       ? (1.0 >= ivConstraint.min && 1.0 <= ivConstraint.max ? 1.0 : ivConstraint.min)
       : (ivConstraint.options.includes(1.0) ? 1.0 : ivConstraint.options[0]);
 
-  return {
+  const method: MethodRecord = {
     id: overrides.id ?? Math.floor(200 + Math.random() * 700),
     name: overrides.name ?? 'New Method',
     description: overrides.description ?? '',
@@ -174,6 +175,7 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
       expireUnit: 'hours',
     },
     accessories: overrides.accessories ?? {
+      settings: defaultSettings(),
       autoSampler: false,
       cellChanger: true,
       peltier: overrides.methodType === 'ThermalDenaturation',
@@ -209,6 +211,8 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
     },
     sopTitle: overrides.sopTitle ?? 'SOP-UV-042 Nucleic Acid Concentration & Purity Assay (Rev 3.1)',
   };
+  syncAccessories(method);
+  return method;
 }
 
 const INITIAL_METHODS: MethodRecord[] = [
@@ -336,12 +340,13 @@ const INITIAL_METHODS: MethodRecord[] = [
       wavelengths: [340],
     },
     accessories: {
+      settings: defaultSettings(),
       autoSampler: false,
       cellChanger: true,
-      peltier: true,
+      peltier: false,
       sipper: false,
-      stirrer: true,
-      cellCount: 6,
+      stirrer: false,
+      cellCount: 8,
       tempTarget: 37.0,
     },
   }),
@@ -374,6 +379,7 @@ const INITIAL_METHODS: MethodRecord[] = [
       wavelengths: [260],
     },
     accessories: {
+      settings: defaultSettings(),
       autoSampler: false,
       cellChanger: true,
       peltier: true,
@@ -1004,7 +1010,15 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
 
     const prevSnapshot = deepClone(current);
     const nextDraft = deepClone(current);
+    const { samples, tableFormat } = nextDraft;
+    const rowCount = samples.length;
     mutator(nextDraft);
+    const a = nextDraft.accessories;
+    const rowsChanged = samples !== nextDraft.samples || rowCount !== samples.length || tableFormat !== nextDraft.tableFormat;
+    if (rowsChanged || current.instrumentSubType !== nextDraft.instrumentSubType ||
+      JSON.stringify(a) !== JSON.stringify(current.accessories)) {
+      syncAccessories(nextDraft, current, rowsChanged);
+    }
     nextDraft.dirty = true;
     nextDraft.updatedAt = nowIsoTimestamp();
 
@@ -1157,7 +1171,15 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     get().notify(`Imported method "${created.name}"`, 'success');
   },
 
-  openSaveDialog: (isSaveAs) => set({ saveDialogOpen: true, saveDialogIsSaveAs: isSaveAs }),
+  openSaveDialog: (isSaveAs) => {
+    const state = get();
+    const method = state.methods.find(m => m.id === state.activeTab);
+    if (method && accessoryIssues(method).length) {
+      set({ rightDockOpen: true, rightDockTab: 'validation' });
+      return state.notify('Resolve accessory errors before saving', 'error');
+    }
+    set({ saveDialogOpen: true, saveDialogIsSaveAs: isSaveAs });
+  },
   closeSaveDialog: () => set({ saveDialogOpen: false }),
 
   saveCurrentMethodDirect: () => {
@@ -1166,6 +1188,10 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     const idx = state.methods.findIndex((m) => m.id === state.activeTab);
     if (idx === -1) return;
     const cur = state.methods[idx];
+    if (accessoryIssues(cur).length) {
+      set({ rightDockOpen: true, rightDockTab: 'validation' });
+      return state.notify('Resolve accessory errors before saving', 'error');
+    }
     if (cur.isNew) {
       set({ saveDialogOpen: true, saveDialogIsSaveAs: false });
       return;
@@ -1184,6 +1210,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     if (idx === -1) return;
     const cur = state.methods[idx];
 
+    if (accessoryIssues(cur).length) return state.notify('Resolve accessory errors before saving', 'error');
     if (isSaveAs) {
       const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
       const copy = deepClone(cur);

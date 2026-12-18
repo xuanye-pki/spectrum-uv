@@ -133,7 +133,7 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
             onChange={(_, value) => update({ protected: value })} />} />
         </Stack>
       </>}
-      {c.choices && <FormInput label="Choices (one per line)" multiline rows={4} disabled={readOnly}
+      {custom && c.choices && <FormInput label="Choices (one per line)" multiline rows={4} disabled={readOnly}
         value={c.choices.join('\n')} onChange={e => update({ choices: e.target.value.split('\n') })} />}
       {c.numeric && <>
         <FormSelect label="Number format" value={c.precision ?? 'Automatic'} disabled={readOnly}

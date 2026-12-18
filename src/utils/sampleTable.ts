@@ -1,3 +1,4 @@
+import { validOverride } from './accessories';
 import type { MethodRecord, MethodType, SampleColumn, SampleRow, TableFormat, ValidationIssue } from '../schemas/methodSchema';
 
 type Prep = TableFormat['prep'];
@@ -246,6 +247,7 @@ export function sampleIssues(method: SampleTable & { accessories: Pick<MethodRec
     seen.set(id, groupKey(row));
     for (const column of columns) {
       const value = cellValue(row, column.key, format).trim();
+      if (finished(row) && column.override) continue;
       const required = requiredCell(column, row);
       const preRun = format.mustComplete && row.type !== 'Blank' && (inputs[format.prep].includes(column.key) ||
         (column.key === 'concentration' && format.prep === 'Concentration') || (column.key === 'factor' && computed(column.key, format)));
@@ -258,6 +260,8 @@ export function sampleIssues(method: SampleTable & { accessories: Pick<MethodRec
         }
       }
       if (value && column.numeric && !Number.isFinite(Number(value))) issue(column.key, column.name + ' must be numeric');
+      if (finished(row) && column.kind === 'System') continue;
+      if (!validOverride(column, value)) issue(column.key, column.name + ' is out of range');
       if (value && column.choices && !column.choices.includes(value)) issue(column.key, 'Invalid ' + column.name);
     }
   });

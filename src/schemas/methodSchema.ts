@@ -1,4 +1,5 @@
 import { sampleIssues } from '../utils/sampleTable';
+import { accessoryIssues, settingsSchema, type Accessory } from '../utils/accessories';
 import { z } from 'zod';
 
 export const MethodTypeSchema = z.enum([
@@ -122,6 +123,7 @@ export const ColumnSchema = z.object({
   numeric: z.boolean().optional(),
   protected: z.boolean().optional(),
   unit: z.string().optional(),
+  override: z.object({ min: z.number(), max: z.number(), value: z.number() }).optional(),
   choices: z.array(z.string()).optional(),
   precision: z.enum(['Decimal places', 'Significant figures']).optional(),
   digits: z.number().int().min(0).max(9).optional(),
@@ -223,7 +225,8 @@ export const MethodRecordSchema = z.object({
     sipper: z.boolean(),
     stirrer: z.boolean(),
     cellCount: z.number().int().min(1).max(16),
-    tempTarget: z.number(),
+    tempTarget: z.number().min(-5).max(100),
+    settings: settingsSchema,
   }),
   tableFormat: TableFormatSchema,
   samples: z.array(SampleRowSchema),
@@ -239,7 +242,10 @@ export const MethodRecordSchema = z.object({
   }),
   sopTitle: z.string(),
 });
-export type MethodRecord = z.infer<typeof MethodRecordSchema>;
+export type MethodRecord = z.infer<typeof MethodRecordSchema> & {
+  // Editor-only input errors. Never serialize them as instrument settings.
+  accessoryDrafts?: Record<string, { key: Accessory; raw: string; message: string }>;
+};
 
 export type WorkbenchSection =
   | 'sampleInfo'
@@ -671,5 +677,5 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
   }
 
   // 3. Sample table rules (aligned with TouchUI validateDuplicateName & validateMandatoryColumn)
-  return issues.concat(sampleIssues(m));
+  return issues.concat(accessoryIssues(m), sampleIssues(m));
 }

@@ -84,7 +84,7 @@ function formatSampleBreakdown(method: MethodRecord): string {
 function formatAccessoriesSummary(method: MethodRecord): string {
   const acc = method.accessories;
   const enabled: string[] = [];
-  if (acc.cellChanger) enabled.push(`${acc.cellCount}-Cell Changer`);
+  if (acc.cellChanger) enabled.push(`${acc.cellCount}+1 Cell Changer`);
   if (acc.peltier) enabled.push(`Peltier (${acc.tempTarget.toFixed(1)} °C)`);
   if (acc.autoSampler) enabled.push('AutoSampler');
   if (acc.sipper) enabled.push('Sipper');

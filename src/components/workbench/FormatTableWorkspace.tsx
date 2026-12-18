@@ -3,6 +3,7 @@ import { Box, Button, ButtonBase, Checkbox, Dialog, DialogActions, DialogContent
 import { isMethodReadOnly, TableFormatSchema, type TableFormat, type MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { FormInput, FormSelect } from '@/components/form';
+import { syncSampleValues } from '@/utils/accessories';
 import { arrange, finished, formatError, prepOptions, preparations, nextName, volumeKeys, volumeLabels } from '@/utils/sampleTable';
 import { ColumnEditor } from './ColumnEditor';
 import { ChevronDown, ChevronRight, Check, Lock, TableProperties } from 'lucide-react';
@@ -50,9 +51,12 @@ export function FormatTableWorkspace({ method, draft: f }: FormatProps) {
   // An incomplete column name should not undo an unrelated sequence preview.
   const validCount = Number.isInteger(f.replicates) && f.replicates >= 1 && f.replicates <= 9;
   const { replicates, seq, ctrlStart, ctrlEnd, ctrlEvery, prep, volumes } = f;
-  const preview = useMemo(() => measured || !validCount ? method.samples : arrange(method.samples,
-    { replicates, seq, ctrlStart, ctrlEnd, ctrlEvery, prep, volumes }, original),
-    [measured, validCount, method.samples, original, replicates, seq, ctrlStart, ctrlEnd, ctrlEvery, prep, volumes]);
+  const preview = useMemo(() => {
+    if (measured || !validCount) return method.samples;
+    const samples = arrange(method.samples, { replicates, seq, ctrlStart, ctrlEnd, ctrlEvery, prep, volumes }, original);
+    syncSampleValues({ ...method, samples }, method);
+    return samples;
+  }, [measured, validCount, method, original, replicates, seq, ctrlStart, ctrlEnd, ctrlEvery, prep, volumes]);
   const removed = original.columns.filter(column => !f.columns.some(next => next.key === column.key));
   const losesData = () => {
     const volumeColumns = volumeKeys(prep);

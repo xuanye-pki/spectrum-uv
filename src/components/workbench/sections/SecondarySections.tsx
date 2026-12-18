@@ -16,47 +16,7 @@ interface SectionProps {
   readOnly: boolean;
 }
 
-export function AccessoriesSection({ method, readOnly }: SectionProps) {
-  const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
-  const notify = useWorkbenchStore((s) => s.notify);
-
-  const items: Array<{ key: keyof Pick<MethodRecord['accessories'], 'cellChanger' | 'peltier' | 'autoSampler' | 'sipper' | 'stirrer'>; name: string; impact: string }> = [
-    { key: 'cellChanger', name: 'Cell Changer', impact: 'Automatically adds the Cell position column to the Sample Info table' },
-    { key: 'peltier', name: 'Peltier Temperature Controller', impact: 'Automatically enables Cell Changer (1/8-cell temperature control mode)' },
-    { key: 'autoSampler', name: 'AutoSampler', impact: 'Adds tray position, probe depth, and rinse time columns to the sample table' },
-    { key: 'sipper', name: 'Sipper', impact: 'Adds sample draw, delay, and flush time columns to the sample table' },
-    { key: 'stirrer', name: 'Magnetic Stirrer', impact: 'Maintains sample homogeneity during measurement at the configured speed' },
-  ];
-
-  return (
-    <Stack spacing={2} sx={{ maxWidth: 880 }}>
-      <Typography variant="h2">Accessories</Typography>
-
-      <Stack spacing={1.25}>
-        {items.map((item) => (
-          <FormSwitchRow
-            key={item.key}
-            label={item.name}
-            tooltip={item.impact}
-            disabled={readOnly}
-            checked={method.accessories[item.key]}
-            onChange={(checked) => {
-              mutateActiveMethod((m) => {
-                m.accessories[item.key] = checked;
-                if (item.key === 'peltier' && checked && !m.accessories.cellChanger) {
-                  m.accessories.cellChanger = true;
-                }
-              });
-              if (item.key === 'peltier' && checked && !method.accessories.cellChanger) {
-                notify('Hardware linkage: Enabling Peltier automatically enabled Cell Changer', 'info');
-              }
-            }}
-          />
-        ))}
-      </Stack>
-    </Stack>
-  );
-}
+export { AccessoriesSection } from './AccessoriesSection';
 
 export function CorrectionsSection({ method, readOnly }: SectionProps) {
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);

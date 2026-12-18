@@ -87,7 +87,8 @@ spectrum-uv/
                 ├── DataCollectionSection.tsx       # Inline 4-card Data Collection (Scan & Wavelength)
                 ├── BeerLawQuantSection.tsx         # Inline 4-card Beer's Law Quant
                 ├── ProcessingStudioSection.tsx     # Container-query Processing Pipeline Studio + ECharts
-                └── SecondarySections.tsx           # Accessories, Corrections, Output & Options
+                ├── AccessoriesSection.tsx          # Model-specific accessories and sample defaults
+                └── SecondarySections.tsx           # Corrections, Output & Options
 ```
 
 ---
@@ -110,8 +111,9 @@ pnpm dev          # Local dev server (http://localhost:5173)
    - Real clipboard TSV/CSV paste (`onPaste` parsing multi-row/multi-column Excel data directly into AG Grid rows).
    - ES Data Protection (`isDataProtection`) interception triggering `ESignDialog` when editing protected cells.
    - Full `FormatTable` dynamic column visibility/custom fields and live replicate/control row generation.
-3. **Accessories Detail Forms & Additional Processors**:
-   - Inline sub-forms for `AutoSampler` (interactive tray grid), `CellChanger` (active cell toggle matrix), `Peltier` / `RoutinePeltier`, `Sipper`, and `Stirrer`.
+3. **Accessories and additional processors**:
+   - Method editing supports model-specific controls and dynamic sample columns. Current S23/S25 tray presets and the 152 mm depth ceiling are local placeholders. Integrate the instrument tray service before enabling S10 (exclude Lambda 35 Peak), per-model maxZ and custom tray import.
+   - Add measured temperatures to the results workspace during acquisition integration. PTCK supplies ActualTemp, CalcTemp and Monitor (thermal methods use Monitor only). Routine Peltier supplies actual block temperature when control is enabled and external temperature when the probe is enabled. Only target temperature belongs in routine sample entry.
    - Remaining TouchUI processing steps (`Arithmetic`, `ConvertX`, `ConvertY`, `Difference`, `Interpolate`, plus full `PeakTable` & `Equation` column formatting).
 4. **Minimal Interface Copy Pass**:
    - Trim remaining prototype explainer subtitles in workbench section headers (`SampleTableSection`, `DataCollectionSection`, `BeerLawQuantSection`, `ProcessingStudioSection`, `SecondarySections`, `RightContextDock`) to match the minimal-copy principle in `AGENTS.md` and `DESIGN.md`.

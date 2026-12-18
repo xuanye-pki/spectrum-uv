@@ -76,6 +76,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
       const choices = sampleChoices(c, method.accessories.cellCount);
       columns.push({
         colId: c.key,
+        headerTooltip: c.override ? 'Default = ' + c.override.value + ' ' + c.unit : undefined,
         pinned: preview && c.key === 'sampleId' ? 'left' : undefined,
         headerClass: preview?.selected === c.key ? 'wb-selected-column' : undefined,
         headerName: (c.name || c.kind) + (c.unit ? ' (' + c.unit + ')' : '') + (c.required ? ' *' : ''),

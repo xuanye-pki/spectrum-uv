@@ -9,6 +9,7 @@ import {
   type WorkbenchSection,
 } from '@/schemas/methodSchema';
 import type { DensityMode, ThemeMode } from '@/theme/designTokens';
+import { nowIsoTimestamp } from '@/utils/dateTime';
 
 function readPref(key: string): string | null {
   try {
@@ -85,14 +86,14 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
     id: overrides.id ?? Math.floor(200 + Math.random() * 700),
     name: overrides.name ?? 'New Method',
     description: overrides.description ?? '',
-    folderId: overrides.folderId ?? 'f_bio',
+    folderId: overrides.folderId ?? 'f_bio_na_dna',
     methodType: overrides.methodType ?? 'ScanningQuant',
     instrumentSubType,
     status: overrides.status ?? 'Draft',
     version: overrides.version ?? 1,
     isFavorited: overrides.isFavorited ?? false,
     updatedBy: overrides.updatedBy ?? 'Dr. Lin',
-    updatedAt: overrides.updatedAt ?? '2026-12-18 09:42',
+    updatedAt: overrides.updatedAt ?? nowIsoTimestamp(),
     isNew: overrides.isNew ?? false,
     dirty: overrides.dirty ?? false,
     dataCollection: overrides.dataCollection ?? {
@@ -192,28 +193,28 @@ const INITIAL_METHODS: MethodRecord[] = [
     id: 101,
     name: 'DNA_Purity_260_280',
     description: 'Nucleic acid 200-400 nm full scan with 260 nm peak height quantification and A260/A280 ratio',
-    folderId: 'f_bio',
+    folderId: 'f_bio_na_dna',
     methodType: 'ScanningQuant',
     instrumentSubType: 'Lambda 365+',
     status: 'Draft',
     version: 1,
     isFavorited: true,
     updatedBy: 'Dr. Lin',
-    updatedAt: '2026-12-18 09:42',
+    updatedAt: '2026-12-18T01:42:15.000Z',
     dirty: true,
   }),
   createMethodSeed({
     id: 102,
     name: 'Protein_BCA_562',
     description: 'BCA assay 562 nm fixed-wavelength protein quantification (approved & locked)',
-    folderId: 'f_bio',
+    folderId: 'f_bio_prot',
     methodType: 'WavelengthQuant',
     instrumentSubType: 'Lambda 365+',
     status: 'Approved',
     version: 3,
     isFavorited: true,
     updatedBy: 'QA_Chen',
-    updatedAt: '2026-12-15 16:10',
+    updatedAt: '2026-12-15T08:10:42.000Z',
     dataCollection: {
       start: 400,
       end: 700,
@@ -258,40 +259,191 @@ const INITIAL_METHODS: MethodRecord[] = [
     id: 103,
     name: 'Pharma_API_UVScan',
     description: 'Active pharmaceutical ingredient 190-600 nm pharmacopoeia identification scan',
-    folderId: 'f_qc',
+    folderId: 'f_qc_pharm_id',
     methodType: 'Scan',
     instrumentSubType: 'Lambda 365',
     status: 'Locked',
     version: 2,
     isFavorited: false,
     updatedBy: 'Wang_QC',
-    updatedAt: '2026-12-12 11:25',
+    updatedAt: '2026-12-12T03:25:09.000Z',
+    dataCollection: {
+      start: 190,
+      end: 600,
+      ordinateType: 'Absorbance',
+      slitWidth: 1.0,
+      scanSpeed: 240,
+      interval: 0.5,
+      isUVLamp: true,
+      isVisibleLamp: true,
+      lampChangeOverWavelength: 319.2,
+      cycleCount: 1,
+      cycleASAP: true,
+      cycleInterval: 10,
+      cycleTimeUnit: 's',
+      wavelengths: [240, 280],
+    },
   }),
   createMethodSeed({
     id: 104,
     name: 'Enzyme_Kinetics_340nm',
     description: 'NADH 340 nm enzyme kinetics 10-minute continuous monitoring with slope calculation',
-    folderId: 'f_stab',
+    folderId: 'f_stab_kin',
     methodType: 'TimeDrive',
     instrumentSubType: 'Lambda P (LP)',
     status: 'Unlocked',
     version: 2,
     isFavorited: false,
     updatedBy: 'Dr. Lin',
-    updatedAt: '2026-12-10 14:05',
+    updatedAt: '2026-12-10T06:05:33.000Z',
+    dataCollection: {
+      start: 340,
+      end: 341,
+      ordinateType: 'Absorbance',
+      slitWidth: 1.0,
+      scanSpeed: 480,
+      interval: 1.0,
+      isUVLamp: true,
+      isVisibleLamp: true,
+      lampChangeOverWavelength: 319.2,
+      cycleCount: 60,
+      cycleASAP: false,
+      cycleInterval: 10,
+      cycleTimeUnit: 's',
+      wavelengths: [340],
+    },
+    accessories: {
+      autoSampler: false,
+      cellChanger: true,
+      peltier: true,
+      sipper: false,
+      stirrer: true,
+      cellCount: 6,
+      tempTarget: 37.0,
+    },
   }),
   createMethodSeed({
     id: 105,
     name: 'Oligo_Tm_Ramp_260',
     description: '25°C to 95°C thermal ramp nucleic acid denaturation profile (Tm analysis)',
-    folderId: 'f_stab',
+    folderId: 'f_bio_na_oligo',
     methodType: 'ThermalDenaturation',
     instrumentSubType: 'Lambda 365+',
     status: 'Reviewed',
     version: 1,
     isFavorited: false,
     updatedBy: 'Liu_RD',
-    updatedAt: '2026-12-08 18:30',
+    updatedAt: '2026-12-08T10:30:18.000Z',
+    dataCollection: {
+      start: 260,
+      end: 261,
+      ordinateType: 'Absorbance',
+      slitWidth: 1.0,
+      scanSpeed: 240,
+      interval: 0.5,
+      isUVLamp: true,
+      isVisibleLamp: false,
+      lampChangeOverWavelength: 319.2,
+      cycleCount: 1,
+      cycleASAP: true,
+      cycleInterval: 10,
+      cycleTimeUnit: 's',
+      wavelengths: [260],
+    },
+    accessories: {
+      autoSampler: false,
+      cellChanger: true,
+      peltier: true,
+      sipper: false,
+      stirrer: false,
+      cellCount: 8,
+      tempTarget: 95.0,
+    },
+  }),
+  createMethodSeed({
+    id: 106,
+    name: 'USP_857_Photometric_Accuracy_Potassium_Dichromate_Validation_235_257_313_350nm_SiteB',
+    description: 'Compendial USP <857> multi-wavelength photometric accuracy and linearity qualification using certified potassium dichromate reference standards',
+    folderId: 'f_qc_pharm_val',
+    methodType: 'WavelengthProgram',
+    instrumentSubType: 'Lambda 365+',
+    status: 'Approved',
+    version: 4,
+    isFavorited: true,
+    updatedBy: 'QA_Chen',
+    updatedAt: '2026-12-17T14:52:07.000Z',
+    dataCollection: {
+      start: 220,
+      end: 360,
+      ordinateType: 'Absorbance',
+      slitWidth: 1.0,
+      scanSpeed: 240,
+      interval: 1.0,
+      isUVLamp: true,
+      isVisibleLamp: true,
+      lampChangeOverWavelength: 319.2,
+      cycleCount: 3,
+      cycleASAP: true,
+      cycleInterval: 5,
+      cycleTimeUnit: 's',
+      wavelengths: [235, 257, 313, 350],
+    },
+    processSteps: [
+      { id: 'p1', type: 'Smooth', name: 'Savitzky-Golay Smooth', enabled: false, params: { points: 9, order: 2 } },
+      { id: 'p4', type: 'Equation', name: 'Absorbance Drift Check', enabled: true, params: { columnName: 'Drift_350', formula: '@A(350) - 0.858' } },
+    ],
+  }),
+  createMethodSeed({
+    id: 107,
+    name: 'mAb_Monoclonal_Antibody_A280_Concentration_And_Turbidity_320nm_Correction_IPC_Release',
+    description: 'Biologics in-process release assay combining 280 nm absorbance quantification with 320 nm scattering baseline subtraction',
+    folderId: 'f_qc_ipc',
+    methodType: 'ScanningQuant',
+    instrumentSubType: 'Lambda 45',
+    status: 'Locked',
+    version: 2,
+    isFavorited: false,
+    updatedBy: 'Wang_QC',
+    updatedAt: '2026-12-16T04:18:51.000Z',
+    dataCollection: {
+      start: 240,
+      end: 360,
+      ordinateType: 'Absorbance',
+      slitWidth: 2.0,
+      scanSpeed: 480,
+      interval: 1.0,
+      isUVLamp: true,
+      isVisibleLamp: true,
+      lampChangeOverWavelength: 326.0,
+      cycleCount: 1,
+      cycleASAP: true,
+      cycleInterval: 10,
+      cycleTimeUnit: 's',
+      wavelengths: [280, 320],
+    },
+    quant: {
+      componentName: 'IgG1 mAb',
+      unit: 'mg/mL',
+      ordinateMode: 'Wavelength',
+      signalStart: 280,
+      signalEnd: 280,
+      baselineMode: 'OnePoint',
+      basePoint1: 320,
+      basePoint2: 350,
+      calibrationType: 'Factor',
+      curveType: 'Linear',
+      forceZero: true,
+      factor: 1.42,
+      forceRecalibration: false,
+      recalDays: 30,
+      checkR2: true,
+      r2Limit: 0.999,
+      checkStdTol: true,
+      stdTolLimit: 2.5,
+      checkCtlTol: true,
+      ctlTolLimit: 5.0,
+      allowExtrapolation: false,
+    },
   }),
 ];
 
@@ -315,6 +467,7 @@ interface WorkbenchStoreState {
   explorerSearch: string;
   explorerTypeFilter: 'ALL' | MethodType;
   explorerSelectedId: number | null;
+  explorerInspectorOpen: boolean;
 
   // Workbench UI state
   activeSection: WorkbenchSection;
@@ -356,6 +509,8 @@ interface WorkbenchStoreState {
   setExplorerSearch: (q: string) => void;
   setExplorerTypeFilter: (t: 'ALL' | MethodType) => void;
   setExplorerSelectedId: (id: number | null) => void;
+  setExplorerInspectorOpen: (open: boolean) => void;
+  toggleExplorerInspector: () => void;
   toggleFavorite: (id: number) => void;
 
   setActiveSection: (sec: WorkbenchSection) => void;
@@ -404,6 +559,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   explorerSearch: '',
   explorerTypeFilter: 'ALL',
   explorerSelectedId: 101,
+  explorerInspectorOpen: readPref('explorer-inspector') !== 'false',
 
   activeSection: 'dataCollection',
   rightDockOpen: true,
@@ -484,6 +640,15 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   setExplorerSearch: (q) => set({ explorerSearch: q }),
   setExplorerTypeFilter: (t) => set({ explorerTypeFilter: t }),
   setExplorerSelectedId: (id) => set({ explorerSelectedId: id }),
+  setExplorerInspectorOpen: (open) => {
+    writePref('explorer-inspector', String(open));
+    set({ explorerInspectorOpen: open });
+  },
+  toggleExplorerInspector: () => {
+    const next = !get().explorerInspectorOpen;
+    writePref('explorer-inspector', String(next));
+    set({ explorerInspectorOpen: next });
+  },
 
   toggleFavorite: (id) =>
     set((state) => ({
@@ -509,7 +674,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     const nextDraft = deepClone(current);
     mutator(nextDraft);
     nextDraft.dirty = true;
-    nextDraft.updatedAt = 'Just now';
+    nextDraft.updatedAt = nowIsoTimestamp();
 
     const nextMethods = [...state.methods];
     nextMethods[idx] = nextDraft;
@@ -599,7 +764,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       status: 'Draft',
       isNew: true,
       dirty: true,
-      updatedAt: 'Just now',
+      updatedAt: nowIsoTimestamp(),
     });
     set({
       methods: [created, ...state.methods],
@@ -624,7 +789,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     cloned.version = 1;
     cloned.dirty = true;
     cloned.isNew = true;
-    cloned.updatedAt = 'Just now';
+    cloned.updatedAt = nowIsoTimestamp();
     set({
       methods: [cloned, ...state.methods],
       openTabs: [...state.openTabs, newId],
@@ -648,7 +813,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       status: 'Draft',
       dirty: true,
       isNew: true,
-      updatedAt: 'Just now',
+      updatedAt: nowIsoTimestamp(),
     });
     set({
       methods: [created, ...state.methods],
@@ -674,7 +839,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       return;
     }
     const nextMethods = [...state.methods];
-    nextMethods[idx] = { ...cur, dirty: false, updatedAt: 'Just now' };
+    nextMethods[idx] = { ...cur, dirty: false, updatedAt: nowIsoTimestamp() };
     set({ methods: nextMethods });
     get().addAuditLog('SAVE_METHOD', cur.name, `Saved method changes (v${cur.version})`);
     get().notify(`Method "${cur.name}" saved`, 'success');
@@ -698,7 +863,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       copy.version = 1;
       copy.dirty = false;
       copy.isNew = false;
-      copy.updatedAt = 'Just now';
+      copy.updatedAt = nowIsoTimestamp();
       set({
         methods: [copy, ...state.methods],
         openTabs: [...state.openTabs, newId],
@@ -716,7 +881,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
         folderId,
         dirty: false,
         isNew: false,
-        updatedAt: 'Just now',
+        updatedAt: nowIsoTimestamp(),
       };
       set({ methods: nextMethods, saveDialogOpen: false });
       get().addAuditLog('CREATE_METHOD', name.trim(), 'Initial method save');
@@ -750,7 +915,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       return {
         methods: state.methods.map((m) =>
           m.id === state.activeTab
-            ? { ...m, status, version: incrementVersion ? m.version + 1 : m.version, updatedAt: 'Just now' }
+            ? { ...m, status, version: incrementVersion ? m.version + 1 : m.version, updatedAt: nowIsoTimestamp() }
             : m
         ),
       };

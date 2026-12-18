@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Alert,
   Box,
@@ -17,6 +17,8 @@ import {
 } from '@mui/material';
 import { ChevronDown, ChevronRight, FileUp, HelpCircle, X } from 'lucide-react';
 import {
+  buildFolderTree,
+  flattenFolderTree,
   INSTRUMENT_SUBTYPES,
   METHOD_FOLDERS,
   METHOD_TYPES,
@@ -32,6 +34,7 @@ export function NewMethodDialog() {
   const initialMode = useWorkbenchStore((s) => s.newDialogMode);
   const initialCloneId = useWorkbenchStore((s) => s.newDialogCloneId);
   const methods = useWorkbenchStore((s) => s.methods);
+  const explorerFolderId = useWorkbenchStore((s) => s.explorerFolderId);
   const closeNewDialog = useWorkbenchStore((s) => s.closeNewDialog);
   const createBlankMethod = useWorkbenchStore((s) => s.createBlankMethod);
   const createClonedMethod = useWorkbenchStore((s) => s.createClonedMethod);
@@ -41,7 +44,7 @@ export function NewMethodDialog() {
   const [subType, setSubType] = useState<InstrumentSubType>('Lambda 365+');
   const [methodType, setMethodType] = useState<MethodType>('ScanningQuant');
   const [name, setName] = useState('');
-  const [folderId, setFolderId] = useState('f_bio');
+  const [folderId, setFolderId] = useState('f_bio_na_dna');
   const [showPresetMeta, setShowPresetMeta] = useState(false);
   const [cloneSourceId, setCloneSourceId] = useState<number>(101);
   const [importFile, setImportFile] = useState('');
@@ -52,8 +55,11 @@ export function NewMethodDialog() {
       setCloneSourceId(initialCloneId);
       setName('');
       setImportFile('');
+      if (explorerFolderId !== 'all' && explorerFolderId !== 'fav') {
+        setFolderId(explorerFolderId);
+      }
     }
-  }, [open, initialMode, initialCloneId]);
+  }, [open, initialMode, initialCloneId, explorerFolderId]);
 
   // Real TouchUI constraint: LP instrument does not support ThermalDenaturation
   useEffect(() => {
@@ -73,7 +79,14 @@ export function NewMethodDialog() {
     }
   };
 
-  const realFolders = METHOD_FOLDERS.filter((f) => !f.virtual);
+  const folderOptions = useMemo(
+    () =>
+      flattenFolderTree(buildFolderTree(METHOD_FOLDERS)).map((node) => ({
+        value: node.folder.id,
+        label: node.path,
+      })),
+    []
+  );
   const selectedCloneSrc = methods.find((m) => m.id === cloneSourceId);
 
   return (
@@ -215,7 +228,7 @@ export function NewMethodDialog() {
                   <FormSelect
                     label="Destination Folder"
                     value={folderId}
-                    options={realFolders.map((f) => ({ value: f.id, label: f.name }))}
+                    options={folderOptions}
                     onChange={setFolderId}
                   />
                 </Box>
@@ -243,21 +256,26 @@ export function NewMethodDialog() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      gap: 1.5,
                       cursor: 'pointer',
                     }}
                   >
-                    <Box>
-                      <Typography variant="subtitle2">
-                        {m.name}{' '}
-                        <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
-                          v{m.version} · {m.instrumentSubType} · {m.methodType}
-                        </Box>
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Tooltip title={m.name} enterDelay={350} placement="top-start">
+                        <Typography variant="subtitle2" noWrap>
+                          {m.name}
+                        </Typography>
+                      </Tooltip>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} className="tabular-nums">
+                        v{m.version} · {m.instrumentSubType} · {m.methodType}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="text.secondary" noWrap>
                         {m.description || '—'}
                       </Typography>
                     </Box>
-                    <MethodStatusBadge status={m.status} />
+                    <Box sx={{ flexShrink: 0 }}>
+                      <MethodStatusBadge status={m.status} />
+                    </Box>
                   </Box>
                 );
               })}

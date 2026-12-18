@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Box,
   Button,
@@ -9,17 +9,20 @@ import {
   DialogTitle,
   FormControlLabel,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
   Stack,
   Typography,
 } from '@mui/material';
-import { Folder, X } from 'lucide-react';
-import { METHOD_FOLDERS } from '@/schemas/methodSchema';
+import { X } from 'lucide-react';
+import {
+  buildFolderTree,
+  getExpandableFolderIds,
+  getFolderPath,
+  getFolderPathSegments,
+  METHOD_FOLDERS,
+} from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { FormField, FormInput } from '@/components/form';
+import { FolderTree } from '@/components/explorer/FolderTree';
 
 export function SaveMethodDialog() {
   const open = useWorkbenchStore((s) => s.saveDialogOpen);
@@ -32,10 +35,14 @@ export function SaveMethodDialog() {
 
   const activeMethod = activeTab === 'explorer' ? null : methods.find((m) => m.id === activeTab);
 
+  const folderTree = useMemo(() => buildFolderTree(METHOD_FOLDERS), []);
+  const allExpandableIds = useMemo(() => getExpandableFolderIds(METHOD_FOLDERS), []);
+
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [description, setDescription] = useState('');
-  const [folderId, setFolderId] = useState('f_bio');
+  const [folderId, setFolderId] = useState('f_bio_na_dna');
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(allExpandableIds));
   const [saveCorrection, setSaveCorrection] = useState(true);
   const [saveCalibration, setSaveCalibration] = useState(true);
 
@@ -45,10 +52,25 @@ export function SaveMethodDialog() {
       setNameTouched(false);
       setDescription(activeMethod.description);
       setFolderId(activeMethod.folderId);
+      const nextExpanded = new Set(allExpandableIds);
+      for (const seg of getFolderPathSegments(activeMethod.folderId, METHOD_FOLDERS)) {
+        nextExpanded.add(seg.id);
+      }
+      setExpandedIds(nextExpanded);
     }
-  }, [open, isSaveAs, activeMethod]);
+  }, [open, isSaveAs, activeMethod, allExpandableIds]);
 
-  const realFolders = METHOD_FOLDERS.filter((f) => !f.virtual);
+  const handleToggleExpand = useCallback((id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
@@ -61,7 +83,7 @@ export function SaveMethodDialog() {
   };
 
   return (
-    <Dialog open={open} onClose={closeSaveDialog} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={closeSaveDialog} maxWidth="md" fullWidth>
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Typography variant="h6" component="span">{isSaveAs ? 'Save Method As' : 'Save Method'}</Typography>
         <IconButton onClick={closeSaveDialog} aria-label="Close">
@@ -71,25 +93,30 @@ export function SaveMethodDialog() {
 
       <Box component="form" onSubmit={handleSave} noValidate>
         <DialogContent sx={{ p: 2.5 }}>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '200px 1fr' }, gap: 2 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '250px 1fr' }, gap: 2 }}>
             <FormField label="Save In">
-              <Box sx={{ border: '1px solid var(--wb-rule-strong)', borderRadius: 'var(--wb-radius)', overflow: 'hidden', bgcolor: 'var(--wb-surface)' }}>
-                <List dense disablePadding>
-                  {realFolders.map((f) => (
-                    <ListItemButton
-                      key={f.id}
-                      selected={folderId === f.id}
-                      onClick={() => setFolderId(f.id)}
-                      sx={{ py: 0.75 }}
-                    >
-                      <ListItemIcon sx={{ minWidth: 26 }}>
-                        <Folder size={14} />
-                      </ListItemIcon>
-                      <ListItemText primary={f.name} slotProps={{ primary: { sx: { fontSize: 12.5 } } }} />
-                    </ListItemButton>
-                  ))}
-                </List>
+              <Box
+                sx={{
+                  border: '1px solid var(--wb-rule-strong)',
+                  borderRadius: 'var(--wb-radius)',
+                  bgcolor: 'var(--wb-surface)',
+                  p: 0.75,
+                  maxHeight: 230,
+                  overflowY: 'auto',
+                }}
+              >
+                <FolderTree
+                  nodes={folderTree}
+                  selectedId={folderId}
+                  expandedIds={expandedIds}
+                  onSelect={setFolderId}
+                  onToggleExpand={handleToggleExpand}
+                  compact
+                />
               </Box>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>
+                {getFolderPath(folderId, METHOD_FOLDERS)}
+              </Typography>
             </FormField>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>

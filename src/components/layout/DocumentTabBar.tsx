@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react';
-import { Box, Button, IconButton } from '@mui/material';
-import { FlaskConical, FolderKanban, Lock, Plus, X } from 'lucide-react';
+import { Box, IconButton } from '@mui/material';
+import { FlaskConical, FolderKanban, Lock, X } from 'lucide-react';
 import { isMethodReadOnly } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
@@ -10,7 +10,6 @@ export function DocumentTabBar() {
   const methods = useWorkbenchStore((s) => s.methods);
   const setActiveTab = useWorkbenchStore((s) => s.setActiveTab);
   const closeMethodTab = useWorkbenchStore((s) => s.closeMethodTab);
-  const openNewDialog = useWorkbenchStore((s) => s.openNewDialog);
 
   const visibleTabs = openTabs.filter(
     (tabKey) => tabKey === 'explorer' || methods.some((item) => item.id === tabKey)
@@ -204,26 +203,6 @@ export function DocumentTabBar() {
             </Box>
           );
         })}
-      </Box>
-
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          flexShrink: 0,
-          px: 1,
-          borderLeft: '1px solid var(--wb-rule)',
-        }}
-      >
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<Plus size={14} />}
-          onClick={() => openNewDialog('blank')}
-          sx={{ minHeight: 24, height: 24, px: 1.25, fontSize: 12 }}
-        >
-          New Method
-        </Button>
       </Box>
     </Box>
   );

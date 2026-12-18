@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box,
   Button,
@@ -9,52 +9,149 @@ import {
   ListItemIcon,
   ListItemText,
   Stack,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { AgGridReact } from 'ag-grid-react';
 import { type CellStyle, type ColDef, type ICellRendererParams } from 'ag-grid-community';
 import { Group, Panel } from 'react-resizable-panels';
-import { Copy, Folder, FolderOpen, Plus, Search, Star } from 'lucide-react';
-import { METHOD_FOLDERS, METHOD_TYPES, type MethodRecord, type MethodType } from '@/schemas/methodSchema';
+import {
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Copy,
+  FolderOpen,
+  PanelRight,
+  Plus,
+  Search,
+  Star,
+} from 'lucide-react';
+import {
+  buildFolderTree,
+  getDescendantFolderIds,
+  getExpandableFolderIds,
+  getFolderPath,
+  getFolderPathSegments,
+  METHOD_FOLDERS,
+  METHOD_TYPES,
+  type MethodRecord,
+  type MethodType,
+} from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { useWorkbenchGridTheme } from '@/theme/gridTheme';
+import { formatDateTimeTooltip, formatDateTimeWithTz, parseTimestampMs } from '@/utils/dateTime';
 import { MethodStatusBadge, MethodTypeBadge } from '@/components/common/StatusBadge';
 import { ResizeHandle } from '@/components/common/ResizeHandle';
 import { FormInput, FormSelect } from '@/components/form';
+import { FolderTree } from './FolderTree';
+import { MethodInspectorPanel } from './MethodInspectorPanel';
 
 export function MethodsExplorer() {
   const density = useWorkbenchStore((s) => s.density);
-  const explorerGridTheme = useWorkbenchGridTheme({ rowHeight: density === 'compact' ? 34 : 40 });
+  const explorerGridTheme = useWorkbenchGridTheme({ rowHeight: density === 'compact' ? 44 : 50 });
   const methods = useWorkbenchStore((s) => s.methods);
   const folderId = useWorkbenchStore((s) => s.explorerFolderId);
   const search = useWorkbenchStore((s) => s.explorerSearch);
   const typeFilter = useWorkbenchStore((s) => s.explorerTypeFilter);
   const selectedId = useWorkbenchStore((s) => s.explorerSelectedId);
+  const inspectorOpen = useWorkbenchStore((s) => s.explorerInspectorOpen);
 
   const setExplorerFolder = useWorkbenchStore((s) => s.setExplorerFolder);
   const setExplorerSearch = useWorkbenchStore((s) => s.setExplorerSearch);
   const setExplorerTypeFilter = useWorkbenchStore((s) => s.setExplorerTypeFilter);
   const setExplorerSelectedId = useWorkbenchStore((s) => s.setExplorerSelectedId);
+  const setExplorerInspectorOpen = useWorkbenchStore((s) => s.setExplorerInspectorOpen);
+  const toggleExplorerInspector = useWorkbenchStore((s) => s.toggleExplorerInspector);
   const toggleFavorite = useWorkbenchStore((s) => s.toggleFavorite);
   const openMethodTab = useWorkbenchStore((s) => s.openMethodTab);
   const openNewDialog = useWorkbenchStore((s) => s.openNewDialog);
+
+  const folderTree = useMemo(() => buildFolderTree(METHOD_FOLDERS), []);
+  const expandableFolderIds = useMemo(() => getExpandableFolderIds(METHOD_FOLDERS), []);
+  const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(
+    () => new Set(expandableFolderIds)
+  );
+
+  // Ensure ancestor folders remain expanded when a nested folder is selected
+  useEffect(() => {
+    if (folderId === 'all' || folderId === 'fav') return;
+    const segments = getFolderPathSegments(folderId, METHOD_FOLDERS);
+    if (segments.length <= 1) return;
+    setExpandedFolderIds((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (let i = 0; i < segments.length - 1; i += 1) {
+        if (!next.has(segments[i].id)) {
+          next.add(segments[i].id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [folderId]);
+
+  const allExpanded = expandableFolderIds.every((id) => expandedFolderIds.has(id));
+
+  const handleToggleFolderExpand = useCallback((id: string) => {
+    setExpandedFolderIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleExpandAll = useCallback(() => {
+    setExpandedFolderIds(allExpanded ? new Set() : new Set(expandableFolderIds));
+  }, [allExpanded, expandableFolderIds]);
+
+  // Recursive method count per real folder
+  const folderCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const folder of METHOD_FOLDERS) {
+      if (folder.virtual) continue;
+      const descendantIds = getDescendantFolderIds(folder.id, METHOD_FOLDERS);
+      let count = 0;
+      for (const m of methods) {
+        if (descendantIds.has(m.folderId)) count += 1;
+      }
+      map.set(folder.id, count);
+    }
+    return map;
+  }, [methods]);
+
+  const activeFolderScopeIds = useMemo(() => {
+    if (folderId === 'all' || folderId === 'fav') return null;
+    return getDescendantFolderIds(folderId, METHOD_FOLDERS);
+  }, [folderId]);
+
+  const breadcrumbSegments = useMemo(() => {
+    if (folderId === 'all' || folderId === 'fav') return [];
+    return getFolderPathSegments(folderId, METHOD_FOLDERS);
+  }, [folderId]);
 
   const filteredMethods = useMemo(() => {
     const q = search.trim().toLowerCase();
     return methods.filter((m) => {
       if (folderId === 'fav' && !m.isFavorited) return false;
-      if (folderId !== 'all' && folderId !== 'fav' && m.folderId !== folderId) return false;
+      if (activeFolderScopeIds && !activeFolderScopeIds.has(m.folderId)) return false;
       if (typeFilter !== 'ALL' && m.methodType !== typeFilter) return false;
       if (q) {
+        const folderPath = getFolderPath(m.folderId, METHOD_FOLDERS).toLowerCase();
         return (
           m.name.toLowerCase().includes(q) ||
           m.description.toLowerCase().includes(q) ||
-          m.instrumentSubType.toLowerCase().includes(q)
+          m.instrumentSubType.toLowerCase().includes(q) ||
+          m.updatedBy.toLowerCase().includes(q) ||
+          folderPath.includes(q)
         );
       }
       return true;
     });
-  }, [methods, folderId, search, typeFilter]);
+  }, [methods, folderId, activeFolderScopeIds, search, typeFilter]);
 
   const previewMethod = useMemo(() => {
     return methods.find((m) => m.id === selectedId) ?? filteredMethods[0] ?? null;
@@ -65,8 +162,8 @@ export function MethodsExplorer() {
       {
         headerName: '★',
         field: 'isFavorited',
-        width: 54,
-        minWidth: 54,
+        width: 48,
+        minWidth: 48,
         sortable: false,
         resizable: false,
         cellStyle: {
@@ -97,14 +194,49 @@ export function MethodsExplorer() {
       {
         headerName: 'Method Name',
         field: 'name',
-        flex: 1.5,
-        minWidth: 190,
+        flex: 2.2,
+        minWidth: 250,
+        cellStyle: {
+          display: 'flex',
+          alignItems: 'center',
+          overflow: 'hidden',
+        } as CellStyle,
         cellRenderer: (params: ICellRendererParams<MethodRecord>) => {
           const row = params.data;
           if (!row) return null;
+          const folderPath = getFolderPath(row.folderId, METHOD_FOLDERS);
+          const tooltipContent = (
+            <Box sx={{ maxWidth: 360 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere', color: 'inherit' }}>
+                {row.name}
+                {row.dirty ? ' *' : ''}
+              </Typography>
+              {row.description && (
+                <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.9, color: 'inherit' }}>
+                  {row.description}
+                </Typography>
+              )}
+              <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.75, color: 'inherit' }}>
+                {folderPath}
+              </Typography>
+            </Box>
+          );
           return (
-            <Stack sx={{ justifyContent: 'center', height: '100%', lineHeight: 1.25 }}>
-              <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+            <Tooltip title={tooltipContent} enterDelay={350} placement="top-start">
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 600,
+                  lineHeight: 1.32,
+                  whiteSpace: 'normal',
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                  overflowWrap: 'anywhere',
+                  width: '100%',
+                }}
+              >
                 {row.name}
                 {row.dirty && (
                   <Box component="span" sx={{ color: 'warning.main', ml: 0.5 }}>
@@ -112,52 +244,88 @@ export function MethodsExplorer() {
                   </Box>
                 )}
               </Typography>
-              <Typography variant="caption" color="text.secondary" noWrap>
-                {row.description || '—'}
-              </Typography>
-            </Stack>
+            </Tooltip>
           );
         },
       },
       {
         headerName: 'Method Type',
         field: 'methodType',
-        width: 155,
+        width: 168,
+        minWidth: 162,
+        cellStyle: { display: 'flex', alignItems: 'center', textOverflow: 'clip' } as CellStyle,
         cellRenderer: (params: ICellRendererParams<MethodRecord>) =>
           params.data ? <MethodTypeBadge type={params.data.methodType} /> : null,
       },
       {
         headerName: 'Status',
         field: 'status',
-        width: 120,
+        width: 122,
+        minWidth: 118,
+        cellStyle: { display: 'flex', alignItems: 'center', textOverflow: 'clip' } as CellStyle,
         cellRenderer: (params: ICellRendererParams<MethodRecord>) =>
           params.data ? <MethodStatusBadge status={params.data.status} /> : null,
       },
       {
         headerName: 'Rev',
         field: 'version',
-        width: 76,
-        minWidth: 72,
+        width: 64,
+        minWidth: 60,
         valueFormatter: (p) => `v${p.value}`,
       },
       {
         headerName: 'Instrument',
         field: 'instrumentSubType',
-        width: 120,
+        width: 118,
+        minWidth: 105,
       },
       {
         headerName: 'Modified',
         field: 'updatedAt',
-        width: 175,
-        valueGetter: (p) => (p.data ? `${p.data.updatedAt} · ${p.data.updatedBy}` : ''),
+        width: 215,
+        minWidth: 195,
+        comparator: (a: string, b: string) => parseTimestampMs(a) - parseTimestampMs(b),
+        cellStyle: {
+          display: 'flex',
+          alignItems: 'center',
+          overflow: 'hidden',
+        } as CellStyle,
+        cellRenderer: (params: ICellRendererParams<MethodRecord>) => {
+          const row = params.data;
+          if (!row) return null;
+          const formatted = formatDateTimeWithTz(row.updatedAt);
+          const detailed = formatDateTimeTooltip(row.updatedAt);
+          return (
+            <Tooltip
+              title={`${detailed} · Modified by ${row.updatedBy}`}
+              enterDelay={350}
+              placement="top-start"
+            >
+              <Stack sx={{ justifyContent: 'center', minWidth: 0, width: '100%', lineHeight: 1.25 }}>
+                <Typography
+                  variant="body2"
+                  noWrap
+                  className="tabular-nums"
+                  sx={{ fontSize: 12, color: 'var(--wb-text)', lineHeight: 1.3 }}
+                >
+                  {formatted}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: 11.5, lineHeight: 1.25 }}>
+                  by {row.updatedBy}
+                </Typography>
+              </Stack>
+            </Tooltip>
+          );
+        },
       },
       {
         headerName: 'Action',
-        width: 92,
-        minWidth: 92,
+        width: 84,
+        minWidth: 84,
+        pinned: 'right',
         sortable: false,
         resizable: false,
-        cellStyle: { display: 'flex', alignItems: 'center', textOverflow: 'clip' } as CellStyle,
+        cellStyle: { display: 'flex', alignItems: 'center', justifyContent: 'center', textOverflow: 'clip' } as CellStyle,
         cellRenderer: (params: ICellRendererParams<MethodRecord>) => {
           const row = params.data;
           if (!row) return null;
@@ -180,11 +348,13 @@ export function MethodsExplorer() {
     [openMethodTab, toggleFavorite]
   );
 
+  const isFiltered = search.trim().length > 0 || typeFilter !== 'ALL' || folderId !== 'all';
+
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
       <Group orientation="horizontal" style={{ width: '100%', height: '100%' }}>
-        {/* Left Folder Tree */}
-        <Panel defaultSize={220} minSize={170} maxSize={320}>
+        {/* Left Nested Folder Tree */}
+        <Panel defaultSize={230} minSize={180} maxSize={340}>
           <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <Box
               sx={{
@@ -192,10 +362,25 @@ export function MethodsExplorer() {
                 px: 'var(--wb-inset)',
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 0.5,
                 borderBottom: '1px solid var(--wb-rule)',
+                flexShrink: 0,
               }}
             >
-              <Typography variant="h3">Library Folders</Typography>
+              <Typography variant="h3" noWrap>
+                Library Folders
+              </Typography>
+              <Tooltip title={allExpanded ? 'Collapse all folders' : 'Expand all folders'}>
+                <IconButton
+                  size="small"
+                  aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'}
+                  onClick={handleToggleExpandAll}
+                  sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
+                >
+                  {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                </IconButton>
+              </Tooltip>
             </Box>
             <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
@@ -211,17 +396,34 @@ export function MethodsExplorer() {
                       selected={selected}
                       onClick={() => setExplorerFolder(f.id)}
                       sx={{
+                        position: 'relative',
                         borderRadius: 'var(--wb-radius)',
-                        mb: 0.25,
+                        mb: '2px',
                         py: 0.5,
+                        px: 1,
                         color: selected ? 'var(--wb-accent)' : 'text.primary',
                         '&.Mui-selected': { bgcolor: 'var(--wb-selection)' },
+                        '&::before': selected
+                          ? {
+                              content: '""',
+                              position: 'absolute',
+                              left: 0,
+                              top: 4,
+                              bottom: 4,
+                              width: 2,
+                              borderRadius: 1,
+                              bgcolor: 'var(--wb-accent)',
+                            }
+                          : undefined,
                       }}
                     >
-                      <ListItemIcon sx={{ minWidth: 26, color: selected ? 'var(--wb-accent)' : 'var(--wb-muted)' }}>
+                      <ListItemIcon sx={{ minWidth: 24, color: selected ? 'var(--wb-accent)' : 'var(--wb-muted)' }}>
                         {f.id === 'fav' ? <Star size={14} /> : <FolderOpen size={14} />}
                       </ListItemIcon>
-                      <ListItemText primary={f.name} slotProps={{ primary: { sx: { fontSize: 13, fontWeight: selected ? 600 : 400 } } }} />
+                      <ListItemText
+                        primary={f.name}
+                        slotProps={{ primary: { noWrap: true, sx: { fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
+                      />
                       <Typography variant="caption" color="text.secondary" className="tabular-nums">
                         {count}
                       </Typography>
@@ -233,34 +435,14 @@ export function MethodsExplorer() {
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
                 Method Folders
               </Typography>
-              <List dense disablePadding>
-                {METHOD_FOLDERS.filter((f) => !f.virtual).map((f) => {
-                  const count = methods.filter((m) => m.folderId === f.id).length;
-                  const selected = folderId === f.id;
-                  return (
-                    <ListItemButton
-                      key={f.id}
-                      selected={selected}
-                      onClick={() => setExplorerFolder(f.id)}
-                      sx={{
-                        borderRadius: 'var(--wb-radius)',
-                        mb: 0.25,
-                        py: 0.5,
-                        color: selected ? 'var(--wb-accent)' : 'text.primary',
-                        '&.Mui-selected': { bgcolor: 'var(--wb-selection)' },
-                      }}
-                    >
-                      <ListItemIcon sx={{ minWidth: 26, color: selected ? 'var(--wb-accent)' : 'var(--wb-muted)' }}>
-                        <Folder size={14} />
-                      </ListItemIcon>
-                      <ListItemText primary={f.name} slotProps={{ primary: { sx: { fontSize: 13, fontWeight: selected ? 600 : 400 } } }} />
-                      <Typography variant="caption" color="text.secondary" className="tabular-nums">
-                        {count}
-                      </Typography>
-                    </ListItemButton>
-                  );
-                })}
-              </List>
+              <FolderTree
+                nodes={folderTree}
+                selectedId={folderId}
+                expandedIds={expandedFolderIds}
+                onSelect={setExplorerFolder}
+                onToggleExpand={handleToggleFolderExpand}
+                counts={folderCounts}
+              />
             </Box>
           </Box>
         </Panel>
@@ -269,7 +451,8 @@ export function MethodsExplorer() {
 
         {/* Center High-Density AG Grid List */}
         <Panel minSize={360}>
-          <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'var(--wb-surface)' }}>
+          <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'var(--wb-surface)', minWidth: 0 }}>
+            {/* Search & Action Toolbar */}
             <Box
               sx={{
                 minHeight: 'var(--wb-toolbar)',
@@ -285,17 +468,17 @@ export function MethodsExplorer() {
             >
               <Box
                 component="search"
-                sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: '1 1 340px', minWidth: 0 }}
+                sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: '1 1 320px', minWidth: 0 }}
               >
                 <FormInput
                   type="search"
                   ariaLabel="Search methods"
-                  placeholder="e.g., DNA, Lambda 365+"
+                  placeholder="e.g., DNA, USP, Lambda 365+"
                   spellCheck={false}
                   startIcon={<Search size={14} />}
                   value={search}
                   onChange={(e) => setExplorerSearch(e.target.value)}
-                  sx={{ flex: '1 1 180px', minWidth: 160, maxWidth: 270 }}
+                  sx={{ flex: '1 1 180px', minWidth: 150, maxWidth: 270 }}
                 />
                 <FormSelect<'ALL' | MethodType>
                   ariaLabel="Filter by method type"
@@ -309,14 +492,117 @@ export function MethodsExplorer() {
                 />
               </Box>
 
-              <Stack direction="row" spacing={1}>
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                 <Button variant="outlined" startIcon={<Copy size={14} />} onClick={() => openNewDialog('clone', previewMethod?.id)}>
                   Clone Method
                 </Button>
                 <Button variant="contained" startIcon={<Plus size={14} />} onClick={() => openNewDialog('blank')}>
                   New Method
                 </Button>
+
+                <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
+
+                <Tooltip title={inspectorOpen ? 'Hide method inspector' : 'Show method inspector'}>
+                  <IconButton
+                    aria-label={inspectorOpen ? 'Hide method inspector' : 'Show method inspector'}
+                    aria-pressed={inspectorOpen}
+                    onClick={toggleExplorerInspector}
+                    sx={{
+                      border: '1px solid',
+                      borderColor: inspectorOpen ? 'var(--wb-selection-border)' : 'var(--wb-rule-strong)',
+                      bgcolor: inspectorOpen ? 'var(--wb-selection)' : 'var(--wb-surface)',
+                      color: inspectorOpen ? 'var(--wb-accent)' : 'var(--wb-muted)',
+                    }}
+                  >
+                    <PanelRight size={16} />
+                  </IconButton>
+                </Tooltip>
               </Stack>
+            </Box>
+
+            {/* Folder Scope Breadcrumb Strip */}
+            <Box
+              component="nav"
+              aria-label="Current folder path"
+              sx={{
+                minHeight: 28,
+                px: 'var(--wb-inset)',
+                py: 0.25,
+                bgcolor: 'var(--wb-subtle)',
+                borderBottom: '1px solid var(--wb-rule)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1,
+                overflow: 'hidden',
+              }}
+            >
+              <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
+                {folderId === 'fav' ? (
+                  <Typography variant="caption" sx={{ fontWeight: 600, color: 'var(--wb-text)' }}>
+                    Favorites
+                  </Typography>
+                ) : (
+                  <>
+                    <Box
+                      component="button"
+                      type="button"
+                      onClick={() => setExplorerFolder('all')}
+                      sx={{
+                        border: 0,
+                        p: 0,
+                        bgcolor: 'transparent',
+                        font: 'inherit',
+                        fontSize: 12,
+                        fontWeight: folderId === 'all' ? 600 : 400,
+                        color: folderId === 'all' ? 'var(--wb-text)' : 'var(--wb-muted)',
+                        cursor: folderId === 'all' ? 'default' : 'pointer',
+                        whiteSpace: 'nowrap',
+                        '&:hover': folderId === 'all' ? {} : { color: 'var(--wb-accent)' },
+                      }}
+                    >
+                      All Methods
+                    </Box>
+                    {breadcrumbSegments.map((seg, idx) => {
+                      const isLast = idx === breadcrumbSegments.length - 1;
+                      return (
+                        <Stack key={seg.id} direction="row" spacing={0.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                          <ChevronRight size={12} style={{ color: 'var(--wb-muted)', flexShrink: 0 }} aria-hidden="true" />
+                          <Box
+                            component="button"
+                            type="button"
+                            onClick={() => setExplorerFolder(seg.id)}
+                            sx={{
+                              border: 0,
+                              p: 0,
+                              bgcolor: 'transparent',
+                              font: 'inherit',
+                              fontSize: 12,
+                              fontWeight: isLast ? 600 : 400,
+                              color: isLast ? 'var(--wb-text)' : 'var(--wb-muted)',
+                              cursor: isLast ? 'default' : 'pointer',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              maxWidth: 200,
+                              '&:hover': isLast ? {} : { color: 'var(--wb-accent)' },
+                            }}
+                            title={seg.name}
+                          >
+                            {seg.name}
+                          </Box>
+                        </Stack>
+                      );
+                    })}
+                  </>
+                )}
+              </Stack>
+
+              <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ flexShrink: 0 }}>
+                {isFiltered
+                  ? `${filteredMethods.length} of ${methods.length} methods`
+                  : `${methods.length} ${methods.length === 1 ? 'method' : 'methods'}`}
+              </Typography>
             </Box>
 
             <Box className="wb-grid" sx={{ flex: 1, minHeight: 0, width: '100%' }}>
@@ -334,106 +620,21 @@ export function MethodsExplorer() {
           </Box>
         </Panel>
 
-        <ResizeHandle />
-
-        {/* Right Quick Preview Panel */}
-        <Panel defaultSize={290} minSize={230} maxSize={420}>
-          <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <Box
-              sx={{
-                minHeight: 'var(--wb-panel-header)',
-                px: 'var(--wb-inset)',
-                display: 'flex',
-                alignItems: 'center',
-                borderBottom: '1px solid var(--wb-rule)',
-              }}
-            >
-              <Typography variant="h3">Method Inspector</Typography>
-            </Box>
-            <Box sx={{ flex: 1, p: 'var(--wb-inset)', display: 'flex', flexDirection: 'column', gap: 1.5, overflowY: 'auto' }}>
-              {previewMethod ? (
-                <>
-                  <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="h3" noWrap>
-                        {previewMethod.name}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary" className="tabular-nums">
-                        ID #{previewMethod.id} · v{previewMethod.version}
-                      </Typography>
-                    </Box>
-                    <MethodStatusBadge status={previewMethod.status} />
-                  </Stack>
-
-                  <Divider />
-
-                  <Typography variant="body2" color="text.secondary">
-                    {previewMethod.description || 'No description provided.'}
-                  </Typography>
-
-                  <Box
-                    className="tabular-nums"
-                    sx={{
-                      p: 'var(--wb-inset)',
-                      borderRadius: 'var(--wb-radius-panel)',
-                      bgcolor: 'var(--wb-subtle)',
-                      border: '1px solid var(--wb-rule)',
-                      display: 'grid',
-                      gridTemplateColumns: '1fr 1fr',
-                      gap: 1.25,
-                    }}
-                  >
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Method Type</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {METHOD_TYPES.find((t) => t.key === previewMethod.methodType)?.label ?? previewMethod.methodType}
-                      </Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Instrument</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{previewMethod.instrumentSubType}</Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Scan Range</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {previewMethod.dataCollection.start}–{previewMethod.dataCollection.end} nm
-                      </Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Slit / Speed</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {previewMethod.dataCollection.slitWidth} nm / {previewMethod.dataCollection.scanSpeed}
-                      </Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Samples</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{previewMethod.samples.length} rows</Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Processing</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {previewMethod.processSteps.filter((p) => p.enabled).length} active
-                      </Typography>
-                    </Box>
-                  </Box>
-
-                  <Stack spacing={1} sx={{ mt: 'auto', pt: 1.5 }}>
-                    <Button variant="contained" fullWidth onClick={() => openMethodTab(previewMethod.id)}>
-                      Open Method
-                    </Button>
-                    <Button variant="outlined" fullWidth onClick={() => openNewDialog('clone', previewMethod.id)}>
-                      Clone Method
-                    </Button>
-                  </Stack>
-                </>
-              ) : (
-                <Typography variant="body2" color="text.secondary">
-                  No method selected
-                </Typography>
-              )}
-            </Box>
-          </Box>
-        </Panel>
+        {/* Collapsible Right Method Inspector */}
+        {inspectorOpen && (
+          <>
+            <ResizeHandle />
+            <Panel defaultSize={315} minSize={255} maxSize={440}>
+              <MethodInspectorPanel
+                method={previewMethod}
+                onCollapse={() => setExplorerInspectorOpen(false)}
+                onOpenMethod={openMethodTab}
+                onCloneMethod={(id) => openNewDialog('clone', id)}
+                onToggleFavorite={toggleFavorite}
+              />
+            </Panel>
+          </>
+        )}
       </Group>
     </Box>
   );

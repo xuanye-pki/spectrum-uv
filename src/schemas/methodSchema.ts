@@ -180,7 +180,16 @@ export interface ValidationIssue {
 export interface MethodFolder {
   id: string;
   name: string;
+  parentId?: string | null;
   virtual?: boolean;
+}
+
+export interface FolderTreeNode {
+  folder: MethodFolder;
+  depth: number;
+  children: FolderTreeNode[];
+  path: string;
+  pathSegments: MethodFolder[];
 }
 
 export const METHOD_TYPES: Array<{ key: MethodType; label: string; subtitle: string; desc: string }> = [
@@ -266,10 +275,105 @@ export function getInstrumentIntervalConstraint(subType: InstrumentSubType, scan
 export const METHOD_FOLDERS: MethodFolder[] = [
   { id: 'all', name: 'All Methods', virtual: true },
   { id: 'fav', name: 'Favorites', virtual: true },
-  { id: 'f_qc', name: 'QC Routine' },
-  { id: 'f_bio', name: 'Nucleic Acid & Protein' },
-  { id: 'f_stab', name: 'Stability & R&D' },
+  { id: 'f_qc', name: 'QC Routine', parentId: null },
+  { id: 'f_qc_pharm', name: 'Pharmacopoeia (USP / EP)', parentId: 'f_qc' },
+  { id: 'f_qc_pharm_id', name: 'API Identification', parentId: 'f_qc_pharm' },
+  { id: 'f_qc_pharm_val', name: 'Photometric Validation', parentId: 'f_qc_pharm' },
+  { id: 'f_qc_ipc', name: 'In-Process Control', parentId: 'f_qc' },
+  { id: 'f_bio', name: 'Nucleic Acid & Protein', parentId: null },
+  { id: 'f_bio_na', name: 'Nucleic Acids', parentId: 'f_bio' },
+  { id: 'f_bio_na_dna', name: 'dsDNA & Purity', parentId: 'f_bio_na' },
+  { id: 'f_bio_na_oligo', name: 'Oligo & Melting (Tm)', parentId: 'f_bio_na' },
+  { id: 'f_bio_prot', name: 'Protein Assays', parentId: 'f_bio' },
+  { id: 'f_stab', name: 'Stability & R&D', parentId: null },
+  { id: 'f_stab_kin', name: 'Enzyme Kinetics', parentId: 'f_stab' },
+  { id: 'f_stab_stress', name: 'Forced Degradation', parentId: 'f_stab' },
 ];
+
+export function getRealFolders(folders: MethodFolder[] = METHOD_FOLDERS): MethodFolder[] {
+  return folders.filter((f) => !f.virtual);
+}
+
+export function buildFolderTree(folders: MethodFolder[] = METHOD_FOLDERS): FolderTreeNode[] {
+  const real = getRealFolders(folders);
+  const byParent = new Map<string | null, MethodFolder[]>();
+  for (const folder of real) {
+    const key = folder.parentId ?? null;
+    const list = byParent.get(key) ?? [];
+    list.push(folder);
+    byParent.set(key, list);
+  }
+
+  const buildNodes = (parentId: string | null, depth: number, ancestors: MethodFolder[]): FolderTreeNode[] => {
+    const list = byParent.get(parentId) ?? [];
+    return list.map((folder) => {
+      const pathSegments = [...ancestors, folder];
+      return {
+        folder,
+        depth,
+        pathSegments,
+        path: pathSegments.map((s) => s.name).join(' / '),
+        children: buildNodes(folder.id, depth + 1, pathSegments),
+      };
+    });
+  };
+
+  return buildNodes(null, 0, []);
+}
+
+export function flattenFolderTree(nodes: FolderTreeNode[] = buildFolderTree()): FolderTreeNode[] {
+  const out: FolderTreeNode[] = [];
+  const visit = (items: FolderTreeNode[]) => {
+    for (const node of items) {
+      out.push(node);
+      if (node.children.length > 0) visit(node.children);
+    }
+  };
+  visit(nodes);
+  return out;
+}
+
+export function getFolderPathSegments(folderId: string, folders: MethodFolder[] = METHOD_FOLDERS): MethodFolder[] {
+  const map = new Map(folders.map((f) => [f.id, f]));
+  const segments: MethodFolder[] = [];
+  const seen = new Set<string>();
+  let cursor = map.get(folderId);
+  while (cursor && !cursor.virtual && !seen.has(cursor.id)) {
+    seen.add(cursor.id);
+    segments.unshift(cursor);
+    cursor = cursor.parentId ? map.get(cursor.parentId) : undefined;
+  }
+  return segments;
+}
+
+export function getFolderPath(folderId: string, folders: MethodFolder[] = METHOD_FOLDERS): string {
+  const segments = getFolderPathSegments(folderId, folders);
+  return segments.length > 0 ? segments.map((s) => s.name).join(' / ') : 'Unassigned';
+}
+
+export function getDescendantFolderIds(folderId: string, folders: MethodFolder[] = METHOD_FOLDERS): Set<string> {
+  const result = new Set<string>([folderId]);
+  const real = getRealFolders(folders);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const folder of real) {
+      if (folder.parentId && result.has(folder.parentId) && !result.has(folder.id)) {
+        result.add(folder.id);
+        expanded = true;
+      }
+    }
+  }
+  return result;
+}
+
+export function getExpandableFolderIds(folders: MethodFolder[] = METHOD_FOLDERS): string[] {
+  const parentIds = new Set<string>();
+  for (const folder of getRealFolders(folders)) {
+    if (folder.parentId) parentIds.add(folder.parentId);
+  }
+  return Array.from(parentIds);
+}
 
 export function isMethodReadOnly(m: MethodRecord | null | undefined): boolean {
   return !m || ['Locked', 'Reviewed', 'Approved'].includes(m.status);

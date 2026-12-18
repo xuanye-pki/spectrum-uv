@@ -1,0 +1,524 @@
+import { useMemo, useState } from 'react';
+import { Box, Button, Divider, IconButton, Stack, Tooltip, Typography } from '@mui/material';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Folder,
+  PanelRightClose,
+  Star,
+} from 'lucide-react';
+import {
+  getFolderPath,
+  METHOD_TYPES,
+  validateMethodRecord,
+  type MethodRecord,
+} from '@/schemas/methodSchema';
+import { formatDateTimeTooltip, formatDateTimeWithTz } from '@/utils/dateTime';
+import { MethodStatusBadge } from '@/components/common/StatusBadge';
+
+interface MethodInspectorPanelProps {
+  method: MethodRecord | null;
+  onCollapse: () => void;
+  onOpenMethod: (id: number) => void;
+  onCloneMethod: (id: number) => void;
+  onToggleFavorite: (id: number) => void;
+}
+
+const CALIBRATION_LABELS: Record<MethodRecord['quant']['calibrationType'], string> = {
+  MultiStandard: 'Multi-Standard',
+  SingleStandard: 'Single Standard',
+  Factor: 'Factor',
+  SlopeIntercept: 'Slope / Intercept',
+};
+
+const CORRECTION_TRIGGER_LABELS: Record<MethodRecord['correction']['collectionType'], string> = {
+  AlwaysTaskStart: 'Always at start',
+  AsRequiredTaskStart: 'As required',
+  Import: 'Imported',
+};
+
+function formatLampSummary(method: MethodRecord): string {
+  const { isUVLamp, isVisibleLamp, lampChangeOverWavelength } = method.dataCollection;
+  if (isUVLamp && isVisibleLamp) return `UV + Vis (switch ${lampChangeOverWavelength} nm)`;
+  if (isUVLamp) return 'UV (D2) only';
+  if (isVisibleLamp) return 'Visible (W) only';
+  return 'Disabled';
+}
+
+function formatBaselineSummary(method: MethodRecord): string {
+  const { use100Baseline, use0Baseline, collectionType } = method.correction;
+  const parts: string[] = [];
+  if (use100Baseline) parts.push('100%T/0A');
+  if (use0Baseline) parts.push('0%T');
+  if (parts.length === 0) return 'None';
+  return `${parts.join(' + ')} · ${CORRECTION_TRIGGER_LABELS[collectionType]}`;
+}
+
+function formatSampleBreakdown(method: MethodRecord): string {
+  const total = method.samples.length;
+  if (total === 0) return '0 rows';
+  const counts = { Blank: 0, Standard: 0, Sample: 0, Control: 0 };
+  for (const row of method.samples) {
+    counts[row.type] += 1;
+  }
+  const segments: string[] = [];
+  if (counts.Blank > 0) segments.push(`${counts.Blank} Blank`);
+  if (counts.Standard > 0) segments.push(`${counts.Standard} Std`);
+  if (counts.Sample > 0) segments.push(`${counts.Sample} Sample`);
+  if (counts.Control > 0) segments.push(`${counts.Control} Ctrl`);
+  return `${total} total (${segments.join(' · ')})`;
+}
+
+function formatAccessoriesSummary(method: MethodRecord): string {
+  const acc = method.accessories;
+  const enabled: string[] = [];
+  if (acc.cellChanger) enabled.push(`${acc.cellCount}-Cell Changer`);
+  if (acc.peltier) enabled.push(`Peltier (${acc.tempTarget.toFixed(1)} °C)`);
+  if (acc.autoSampler) enabled.push('AutoSampler');
+  if (acc.sipper) enabled.push('Sipper');
+  if (acc.stirrer) enabled.push('Stirrer');
+  return enabled.length > 0 ? enabled.join(', ') : 'None';
+}
+
+function SummaryMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.3 }}>
+        {label}
+      </Typography>
+      <Typography
+        variant="body2"
+        sx={{ fontWeight: 600, overflowWrap: 'anywhere', lineHeight: 1.35, mt: 0.25 }}
+      >
+        {value}
+      </Typography>
+    </Box>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <Stack
+      direction="row"
+      spacing={1}
+      sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}
+    >
+      <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, pt: '1px' }}>
+        {label}
+      </Typography>
+      <Typography
+        variant="body2"
+        sx={{ fontWeight: 500, textAlign: 'right', overflowWrap: 'anywhere', fontSize: 12.5 }}
+      >
+        {value}
+      </Typography>
+    </Stack>
+  );
+}
+
+export function MethodInspectorPanel({
+  method,
+  onCollapse,
+  onOpenMethod,
+  onCloneMethod,
+  onToggleFavorite,
+}: MethodInspectorPanelProps) {
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const issues = useMemo(() => validateMethodRecord(method), [method]);
+  const folderPath = useMemo(() => (method ? getFolderPath(method.folderId) : ''), [method]);
+  const methodTypeLabel = useMemo(
+    () => (method ? METHOD_TYPES.find((t) => t.key === method.methodType)?.label ?? method.methodType : ''),
+    [method]
+  );
+
+  const handleCopyName = () => {
+    if (!method) return;
+    void navigator.clipboard?.writeText(method.name).catch(() => undefined);
+    setCopiedId(method.id);
+    window.setTimeout(() => {
+      setCopiedId((cur) => (cur === method.id ? null : cur));
+    }, 1500);
+  };
+
+  const isQuant = method?.methodType === 'ScanningQuant' || method?.methodType === 'WavelengthQuant';
+  const isDiscreteWavelength =
+    method?.methodType === 'WavelengthProgram' || method?.methodType === 'WavelengthQuant';
+  const isTimeDrive = method?.methodType === 'TimeDrive';
+  const isThermal = method?.methodType === 'ThermalDenaturation';
+
+  const activeProcessSteps = method ? method.processSteps.filter((s) => s.enabled) : [];
+
+  return (
+    <Box
+      sx={{
+        height: '100%',
+        bgcolor: 'var(--wb-surface)',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Panel Header */}
+      <Box
+        sx={{
+          minHeight: 'var(--wb-panel-header)',
+          px: 'var(--wb-inset)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1,
+          borderBottom: '1px solid var(--wb-rule)',
+          flexShrink: 0,
+        }}
+      >
+        <Typography variant="h3" noWrap>
+          Method Inspector
+        </Typography>
+        <Tooltip title="Hide method inspector">
+          <IconButton
+            size="small"
+            aria-label="Hide method inspector"
+            onClick={onCollapse}
+            sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
+          >
+            <PanelRightClose size={15} />
+          </IconButton>
+        </Tooltip>
+      </Box>
+
+      {/* Scrollable Summary Content */}
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          p: 'var(--wb-inset)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+          overflowY: 'auto',
+        }}
+      >
+        {method ? (
+          <>
+            {/* 1. Identity & Provenance */}
+            <Stack spacing={1}>
+              <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <Typography
+                  variant="h3"
+                  sx={{
+                    flex: 1,
+                    minWidth: 0,
+                    overflowWrap: 'anywhere',
+                    wordBreak: 'break-word',
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {method.name}
+                </Typography>
+                <Stack direction="row" spacing={0.25} sx={{ flexShrink: 0 }}>
+                  <Tooltip title={copiedId === method.id ? 'Copied' : 'Copy method name'}>
+                    <IconButton
+                      size="small"
+                      aria-label="Copy method name"
+                      onClick={handleCopyName}
+                      sx={{ width: 24, height: 24, color: copiedId === method.id ? 'var(--wb-good)' : 'var(--wb-muted)' }}
+                    >
+                      {copiedId === method.id ? <Check size={13} /> : <Copy size={13} />}
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={method.isFavorited ? 'Remove from favorites' : 'Add to favorites'}>
+                    <IconButton
+                      size="small"
+                      aria-label={method.isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+                      onClick={() => onToggleFavorite(method.id)}
+                      sx={{ width: 24, height: 24, color: method.isFavorited ? 'var(--wb-warning)' : 'var(--wb-muted)' }}
+                    >
+                      <Star size={14} fill={method.isFavorited ? 'currentColor' : 'none'} />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+              </Stack>
+
+              <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <MethodStatusBadge status={method.status} />
+                <Typography variant="caption" color="text.secondary" className="tabular-nums wb-mono">
+                  v{method.version} · #{method.id}
+                </Typography>
+                {method.dirty && (
+                  <Box
+                    component="span"
+                    sx={{
+                      px: 0.75,
+                      py: '1px',
+                      borderRadius: 'var(--wb-radius)',
+                      fontSize: 11,
+                      fontWeight: 500,
+                      color: 'var(--wb-warning)',
+                      bgcolor: 'var(--wb-warning-bg)',
+                    }}
+                  >
+                    Unsaved
+                  </Box>
+                )}
+              </Stack>
+
+              {method.description && (
+                <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere', lineHeight: 1.45 }}>
+                  {method.description}
+                </Typography>
+              )}
+
+              {/* Provenance Box: Folder Path + Full Timestamp with TZ */}
+              <Box
+                sx={{
+                  p: 1,
+                  borderRadius: 'var(--wb-radius-panel)',
+                  bgcolor: 'var(--wb-subtle)',
+                  border: '1px solid var(--wb-rule)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 0.75,
+                }}
+              >
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>
+                  <Folder size={13} style={{ color: 'var(--wb-muted)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
+                  <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere', lineHeight: 1.4 }}>
+                    {folderPath}
+                  </Typography>
+                </Stack>
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>
+                  <Clock size={13} style={{ color: 'var(--wb-muted)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
+                  <Box sx={{ minWidth: 0 }}>
+                    <Tooltip title={formatDateTimeTooltip(method.updatedAt)} placement="left">
+                      <Typography
+                        variant="caption"
+                        className="tabular-nums"
+                        sx={{ display: 'block', color: 'var(--wb-text)', fontWeight: 500, lineHeight: 1.4 }}
+                      >
+                        {formatDateTimeWithTz(method.updatedAt)}
+                      </Typography>
+                    </Tooltip>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.35 }}>
+                      Modified by {method.updatedBy}
+                    </Typography>
+                  </Box>
+                </Stack>
+              </Box>
+            </Stack>
+
+            {/* 2. Acquisition Overview (Adaptive by Method Type) */}
+            <Box>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontWeight: 600, display: 'block', mb: 0.5, letterSpacing: '0.02em' }}
+              >
+                Acquisition Overview
+              </Typography>
+              <Box
+                className="tabular-nums"
+                sx={{
+                  p: 'var(--wb-inset)',
+                  borderRadius: 'var(--wb-radius-panel)',
+                  bgcolor: 'var(--wb-subtle)',
+                  border: '1px solid var(--wb-rule)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 1,
+                }}
+              >
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
+                  <SummaryMetric label="Method Type" value={methodTypeLabel} />
+                  <SummaryMetric label="Instrument" value={method.instrumentSubType} />
+
+                  {isDiscreteWavelength ? (
+                    <>
+                      <SummaryMetric
+                        label="Wavelengths"
+                        value={
+                          method.dataCollection.wavelengths.length > 0
+                            ? `${method.dataCollection.wavelengths.join(', ')} nm`
+                            : '—'
+                        }
+                      />
+                      <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
+                      <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
+                      <SummaryMetric
+                        label="Cycles"
+                        value={`${method.dataCollection.cycleCount} ${method.dataCollection.cycleCount === 1 ? 'cycle' : 'cycles'}`}
+                      />
+                    </>
+                  ) : isTimeDrive ? (
+                    <>
+                      <SummaryMetric
+                        label="Wavelength"
+                        value={`${method.dataCollection.wavelengths[0] ?? method.dataCollection.start} nm`}
+                      />
+                      <SummaryMetric
+                        label="Schedule"
+                        value={
+                          method.dataCollection.cycleASAP
+                            ? `${method.dataCollection.cycleCount} × ASAP`
+                            : `${method.dataCollection.cycleCount} × ${method.dataCollection.cycleInterval} ${method.dataCollection.cycleTimeUnit}`
+                        }
+                      />
+                      <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
+                      <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
+                    </>
+                  ) : isThermal ? (
+                    <>
+                      <SummaryMetric
+                        label="Wavelength"
+                        value={`${method.dataCollection.wavelengths[0] ?? method.dataCollection.start} nm`}
+                      />
+                      <SummaryMetric label="Target Temp" value={`${method.accessories.tempTarget.toFixed(1)} °C`} />
+                      <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
+                      <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
+                    </>
+                  ) : (
+                    <>
+                      <SummaryMetric
+                        label="Scan Range"
+                        value={`${method.dataCollection.start}–${method.dataCollection.end} nm`}
+                      />
+                      <SummaryMetric
+                        label="Slit / Interval"
+                        value={`${method.dataCollection.slitWidth} nm / ${method.dataCollection.interval} nm`}
+                      />
+                      <SummaryMetric label="Scan Speed" value={`${method.dataCollection.scanSpeed} nm/min`} />
+                      <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
+                    </>
+                  )}
+                </Box>
+
+                <Divider />
+
+                <Stack spacing={0.5}>
+                  <SummaryRow label="Lamps" value={formatLampSummary(method)} />
+                  <SummaryRow label="Baseline" value={formatBaselineSummary(method)} />
+                </Stack>
+              </Box>
+            </Box>
+
+            {/* 3. Analysis & Workflow Summary */}
+            <Box>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontWeight: 600, display: 'block', mb: 0.5, letterSpacing: '0.02em' }}
+              >
+                Analysis & Workflow
+              </Typography>
+              <Box
+                className="tabular-nums"
+                sx={{
+                  p: 'var(--wb-inset)',
+                  borderRadius: 'var(--wb-radius-panel)',
+                  bgcolor: 'var(--wb-subtle)',
+                  border: '1px solid var(--wb-rule)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 1,
+                }}
+              >
+                {isQuant && (
+                  <>
+                    <SummaryRow
+                      label="Analyte"
+                      value={`${method.quant.componentName} (${method.quant.unit})`}
+                    />
+                    <SummaryRow
+                      label="Calibration"
+                      value={`${CALIBRATION_LABELS[method.quant.calibrationType]} · ${method.quant.curveType}`}
+                    />
+                    {method.quant.checkR2 && (
+                      <SummaryRow label="QC Gate" value={`R² ≥ ${method.quant.r2Limit}`} />
+                    )}
+                    <Divider />
+                  </>
+                )}
+
+                <SummaryRow label="Samples" value={formatSampleBreakdown(method)} />
+                <SummaryRow label="Accessories" value={formatAccessoriesSummary(method)} />
+
+                {/* Processing Steps */}
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                    Processing ({activeProcessSteps.length} active)
+                  </Typography>
+                  {activeProcessSteps.length > 0 ? (
+                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                      {activeProcessSteps.map((step) => (
+                        <span key={step.id} className="wb-pill">
+                          {step.name}
+                        </span>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12.5 }}>
+                      None
+                    </Typography>
+                  )}
+                </Box>
+
+                <Divider />
+
+                {/* Validation Readiness */}
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Validation
+                  </Typography>
+                  {issues.length === 0 ? (
+                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'var(--wb-good)' }}>
+                      <CheckCircle2 size={13} aria-hidden="true" />
+                      <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>
+                        Ready (0 issues)
+                      </Typography>
+                    </Stack>
+                  ) : (
+                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'var(--wb-danger)' }}>
+                      <AlertCircle size={13} aria-hidden="true" />
+                      <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>
+                        {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
+                      </Typography>
+                    </Stack>
+                  )}
+                </Stack>
+              </Box>
+            </Box>
+          </>
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            No method selected
+          </Typography>
+        )}
+      </Box>
+
+      {/* Sticky Footer Actions */}
+      {method && (
+        <Box
+          sx={{
+            p: 'var(--wb-inset)',
+            borderTop: '1px solid var(--wb-rule)',
+            bgcolor: 'var(--wb-subtle)',
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 1,
+            flexShrink: 0,
+          }}
+        >
+          <Button variant="contained" onClick={() => onOpenMethod(method.id)}>
+            Open Method
+          </Button>
+          <Button variant="outlined" onClick={() => onCloneMethod(method.id)}>
+            Clone Method
+          </Button>
+        </Box>
+      )}
+    </Box>
+  );
+}

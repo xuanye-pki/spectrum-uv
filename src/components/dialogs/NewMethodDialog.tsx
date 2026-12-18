@@ -71,9 +71,9 @@ export function NewMethodDialog() {
     }
   }, [open, initialMode, initialCloneId, explorerFolderId]);
 
-  // Real TouchUI constraint: LP instrument does not support ThermalDenaturation
+  // Real TouchUI constraint: Lambda 35 Peak does not support ThermalDenaturation
   useEffect(() => {
-    if (subType === 'Lambda P (LP)' && methodType === 'ThermalDenaturation') {
+    if (subType === 'Lambda 35 Peak' && methodType === 'ThermalDenaturation') {
       setMethodType('Scan');
     }
   }, [subType, methodType]);
@@ -150,20 +150,21 @@ export function NewMethodDialog() {
             <Box>
               <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                 <Typography variant="subtitle2">2. Method Type</Typography>
-                {subType === 'Lambda P (LP)' && (
+                {subType === 'Lambda 35 Peak' && (
                   <Typography variant="body2" color="warning.main">
-                    Note: Lambda P (LP) does not support Thermal Denaturation
+                    Lambda 35 Peak does not support Thermal Denaturation
                   </Typography>
                 )}
               </Stack>
 
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1.25 }}>
                 {METHOD_TYPES.map((t) => {
-                  const blocked = subType === 'Lambda P (LP)' && t.key === 'ThermalDenaturation';
+                  const blocked = subType === 'Lambda 35 Peak' && t.key === 'ThermalDenaturation';
                   const selected = methodType === t.key;
                   return (
                     <Box
                       key={t.key}
+                      aria-label={t.label}
                       role="button"
                       tabIndex={blocked ? -1 : 0}
                       aria-pressed={selected}

@@ -40,6 +40,8 @@ import { RightContextDock } from './RightContextDock';
 import { SampleTableSection } from './sections/SampleTableSection';
 import { DataCollectionSection } from './sections/DataCollectionSection';
 import { BeerLawQuantSection } from './sections/BeerLawQuantSection';
+import { RateSection } from './sections/TimeDriveSection';
+import { RampSection, CalibrationSection } from './sections/CurveSections';
 import { ProcessingStudioSection } from './sections/ProcessingStudioSection';
 import { AccessoriesSection, CorrectionsSection, OutputOptionsSection } from './sections/SecondarySections';
 
@@ -48,7 +50,7 @@ interface MethodWorkbenchProps {
 }
 
 export function MethodWorkbench({ method }: MethodWorkbenchProps) {
-  const activeSection = useWorkbenchStore((s) => s.activeSection);
+  const requestedSection = useWorkbenchStore((s) => s.activeSection);
   const rightDockOpen = useWorkbenchStore((s) => s.rightDockOpen);
   const history = useWorkbenchStore((s) => s.history[method.id]);
 
@@ -88,6 +90,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
       title: 'Instrument & Acquisition',
       items: [
         { id: 'dataCollection', label: 'Data Collection' },
+        ...(method.methodType === 'ThermalDenaturation' ? [{ id: 'ramp' as const, label: 'Ramp' }] : []),
         { id: 'accessories', label: 'Accessories', badge: enabledAccessories },
         { id: 'corrections', label: 'Corrections' },
       ],
@@ -95,7 +98,9 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
     {
       title: 'Analysis & Processing',
       items: [
-        ...(isQuant ? [{ id: 'beerLawQuant' as const, label: "Beer's Law Quant" }] : []),
+        ...(method.methodType === 'TimeDrive' ? [{ id: 'rate' as const, label: 'Rate' }] : []),
+        ...(isQuant ? [{ id: 'beerLawQuant' as const, label: "Beer's Law Quant" },
+          { id: 'calibration' as const, label: 'Calibration' }] : []),
         { id: 'processing', label: 'Processing Pipeline', badge: enabledSteps },
       ],
     },
@@ -104,6 +109,9 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
       items: [{ id: 'output', label: 'Output & Options' }],
     },
   ];
+
+  const activeSection = navGroups.some(group => group.items.some(item => item.id === requestedSection))
+    ? requestedSection : 'dataCollection';
 
   const handleSave = () => {
     const blocking = issues.filter(issue => !issue.runOnly);
@@ -457,6 +465,9 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
               {activeSection === 'sampleInfo' && <SampleTableSection method={method} readOnly={readOnly} />}
               {activeSection === 'dataCollection' && <DataCollectionSection method={method} readOnly={readOnly} />}
               {activeSection === 'beerLawQuant' && <BeerLawQuantSection method={method} readOnly={readOnly} />}
+              {activeSection === 'rate' && <RateSection method={method} readOnly={readOnly} />}
+              {activeSection === 'ramp' && <RampSection method={method} readOnly={readOnly} />}
+              {activeSection === 'calibration' && <CalibrationSection method={method} readOnly={readOnly} />}
               {activeSection === 'processing' && <ProcessingStudioSection method={method} readOnly={readOnly} />}
               {activeSection === 'accessories' && <AccessoriesSection method={method} readOnly={readOnly} />}
               {activeSection === 'corrections' && <CorrectionsSection method={method} readOnly={readOnly} />}

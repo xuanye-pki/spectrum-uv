@@ -155,8 +155,8 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
             <FormControlLabel
               control={
                 <Checkbox
-                  disabled={readOnly}
-                  checked={q.forceZero}
+                  disabled={readOnly || q.calibrationType !== 'MultiStandard'}
+                  checked={q.calibrationType === 'MultiStandard' ? q.forceZero : q.calibrationType !== 'SlopeIntercept'}
                   onChange={(e) => updateQ('forceZero', e.target.checked)}
                 />
               }

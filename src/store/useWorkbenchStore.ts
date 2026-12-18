@@ -112,6 +112,19 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
     updatedAt: overrides.updatedAt ?? nowIsoTimestamp(),
     isNew: overrides.isNew ?? false,
     dirty: overrides.dirty ?? false,
+    timeDrive: overrides.timeDrive ?? {
+      durationSeconds: 600, unit: 's', interval: 10, response: 0.5,
+      analysis: 'Slope', endpoint: 'Automatic', start: 0, end: 60, manual: 60,
+      baseline: false, baselineStart: 0, baselineEnd: 10,
+      enzyme: false, factor: 1, enzymeName: 'Enzyme', enzymeUnit: 'U/L',
+      substrate: false, substrateName: 'Substrate', substrateUnit: 'mg/L',
+      weight: 1, path: 1, extinction: 1,
+    },
+    ramps: overrides.ramps ?? [{ start: 25, end: 95, interval: 1, tolerance: 0.2, rate: 1, hold: 0, wait: 0, cycles: 1 }],
+    standardLevel: overrides.standardLevel,
+    responses: overrides.responses ?? {},
+    slope: overrides.slope ?? 1,
+    intercept: overrides.intercept ?? 0,
     dataCollection: overrides.dataCollection ?? {
       start: 200,
       end: 400,
@@ -126,7 +139,8 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
       cycleASAP: true,
       cycleInterval: 10,
       cycleTimeUnit: 's',
-      wavelengths: [260, 280, 320],
+      wavelengths: overrides.methodType === 'TimeDrive' ? [340]
+        : overrides.methodType === 'ThermalDenaturation' ? [260] : [260, 280, 320],
     },
     quant: overrides.quant ?? {
       componentName: 'dsDNA',
@@ -162,7 +176,7 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
     accessories: overrides.accessories ?? {
       autoSampler: false,
       cellChanger: true,
-      peltier: false,
+      peltier: overrides.methodType === 'ThermalDenaturation',
       sipper: false,
       stirrer: false,
       cellCount: 8,
@@ -299,7 +313,7 @@ const INITIAL_METHODS: MethodRecord[] = [
     description: 'NADH 340 nm enzyme kinetics 10-minute continuous monitoring with slope calculation',
     folderId: 'f_stab_kin',
     methodType: 'TimeDrive',
-    instrumentSubType: 'Lambda P (LP)',
+    instrumentSubType: 'Lambda 35 Peak',
     status: 'Unlocked',
     version: 2,
     isFavorited: false,
@@ -562,7 +576,7 @@ interface WorkbenchStoreState {
   openSaveDialog: (isSaveAs: boolean) => void;
   closeSaveDialog: () => void;
   saveCurrentMethodDirect: () => void;
-  confirmSaveDialog: (params: { name: string; description: string; folderId: string; isSaveAs: boolean }) => void;
+  confirmSaveDialog: (params: { name: string; description: string; folderId: string; isSaveAs: boolean; saveCalibration?: boolean }) => void;
 
   setFormatDraft: (id: number, format?: MethodRecord['tableFormat']) => void;
   setAuditDialogOpen: (open: boolean) => void;
@@ -1163,7 +1177,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     get().notify(`Method "${cur.name}" saved`, 'success');
   },
 
-  confirmSaveDialog: ({ name, description, folderId, isSaveAs }) => {
+  confirmSaveDialog: ({ name, description, folderId, isSaveAs, saveCalibration = true }) => {
     const state = get();
     if (state.activeTab === 'explorer') return;
     const idx = state.methods.findIndex((m) => m.id === state.activeTab);
@@ -1173,6 +1187,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     if (isSaveAs) {
       const newId = Math.max(...state.methods.map((m) => m.id), 100) + 1;
       const copy = deepClone(cur);
+      copy.responses = saveCalibration ? copy.responses : {};
       copy.id = newId;
       copy.name = name.trim();
       copy.description = description.trim();
@@ -1194,6 +1209,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       const nextMethods = [...state.methods];
       nextMethods[idx] = {
         ...cur,
+        responses: saveCalibration ? cur.responses : {},
         name: name.trim(),
         description: description.trim(),
         folderId,

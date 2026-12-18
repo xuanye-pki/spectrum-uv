@@ -13,6 +13,8 @@ import {
   Star,
 } from 'lucide-react';
 import {
+  displayDuration,
+  formatWavelengths,
   getFolderPath,
   METHOD_FOLDERS,
   METHOD_TYPES,
@@ -414,11 +416,7 @@ export function MethodInspectorPanel({
                     <>
                       <SummaryMetric
                         label="Wavelengths"
-                        value={
-                          method.dataCollection.wavelengths.length > 0
-                            ? `${method.dataCollection.wavelengths.join(', ')} nm`
-                            : '—'
-                        }
+                        value={formatWavelengths(method.dataCollection.wavelengths)}
                       />
                       <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
                       <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
@@ -431,15 +429,11 @@ export function MethodInspectorPanel({
                     <>
                       <SummaryMetric
                         label="Wavelength"
-                        value={`${method.dataCollection.wavelengths[0] ?? method.dataCollection.start} nm`}
+                        value={formatWavelengths(method.dataCollection.wavelengths)}
                       />
                       <SummaryMetric
                         label="Schedule"
-                        value={
-                          method.dataCollection.cycleASAP
-                            ? `${method.dataCollection.cycleCount} × ASAP`
-                            : `${method.dataCollection.cycleCount} × ${method.dataCollection.cycleInterval} ${method.dataCollection.cycleTimeUnit}`
-                        }
+                        value={`${displayDuration(method.timeDrive)} ${method.timeDrive.unit} / ${method.timeDrive.interval} s`}
                       />
                       <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
                       <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
@@ -447,10 +441,10 @@ export function MethodInspectorPanel({
                   ) : isThermal ? (
                     <>
                       <SummaryMetric
-                        label="Wavelength"
-                        value={`${method.dataCollection.wavelengths[0] ?? method.dataCollection.start} nm`}
+                        label="Wavelengths"
+                        value={formatWavelengths(method.dataCollection.wavelengths)}
                       />
-                      <SummaryMetric label="Target Temp" value={`${method.accessories.tempTarget.toFixed(1)} °C`} />
+                      <SummaryMetric label="Final Temp" value={`${method.ramps.at(-1)?.end} °C`} />
                       <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
                       <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
                     </>

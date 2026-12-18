@@ -64,6 +64,7 @@ export function SaveMethodDialog() {
     const latestFolders = useWorkbenchStore.getState().folders;
     setName(isSaveAs ? `${activeMethod.name}_Copy` : activeMethod.name);
     setNameTouched(false);
+    setSaveCalibration(true);
     setDescription(activeMethod.description);
     const realFolders = getRealFolders(latestFolders);
     const validFolderId = realFolders.some((f) => f.id === activeMethod.folderId)
@@ -130,7 +131,7 @@ export function SaveMethodDialog() {
       notify('Method name is required', 'error');
       return;
     }
-    confirmSaveDialog({ name, description, folderId, isSaveAs });
+    confirmSaveDialog({ name, description, folderId, isSaveAs, saveCalibration });
   };
 
   return (
@@ -219,10 +220,10 @@ export function SaveMethodDialog() {
                   control={<Checkbox checked={saveCorrection} onChange={(e) => setSaveCorrection(e.target.checked)} />}
                   label="Save Correction"
                 />
-                <FormControlLabel
+                {activeMethod?.methodType.includes('Quant') && <FormControlLabel
                   control={<Checkbox checked={saveCalibration} onChange={(e) => setSaveCalibration(e.target.checked)} />}
                   label="Save Calibration"
-                />
+                />}
               </Stack>
             </Box>
           </Box>

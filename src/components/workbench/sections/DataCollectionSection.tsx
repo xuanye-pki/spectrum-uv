@@ -1,3 +1,5 @@
+import { TimingFields } from './TimeDriveSection';
+import { estimatedPoints } from '@/schemas/methodSchema';
 import { useState } from 'react';
 import {
   Alert,
@@ -49,7 +51,9 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
 
   const dc = method.dataCollection;
   const isEnergy = dc.ordinateType === 'E1' || dc.ordinateType === 'E2';
-  const isWavelength = method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
+  const time = method.methodType === 'TimeDrive';
+  const thermal = method.methodType === 'ThermalDenaturation';
+  const isWavelength = thermal || method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
   const capability = INSTRUMENT_CAPABILITIES[method.instrumentSubType];
   const slitWidths = capability.slitWidths;
   const isFixedSlit = slitWidths.length <= 1;
@@ -60,7 +64,7 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
     intervalSpec.mode === 'input' && (!Number.isFinite(dc.interval) || dc.interval < intervalSpec.min || dc.interval > intervalSpec.max)
       ? `Range ${intervalSpec.min} – ${intervalSpec.max} nm`
       : false;
-  const estPoints = isWavelength ? dc.wavelengths.length : Math.max(1, Math.floor((dc.end - dc.start) / (dc.interval || 1)) + 1);
+  const estPoints = time ? estimatedPoints(method.timeDrive) : isWavelength ? dc.wavelengths.length : Math.max(1, Math.floor((dc.end - dc.start) / (dc.interval || 1)) + 1);
   const estSeconds = isWavelength ? dc.wavelengths.length * 1.5 : Math.max(1, ((dc.end - dc.start) / (dc.scanSpeed || 480)) * 60);
 
   const startError = dc.start < 190 || dc.start > 1100 ? 'Range 190 – 1100 nm' : false;
@@ -96,12 +100,14 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
         >
           <Clock size={14} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="body2">
-            Est. Points: <strong>{estPoints}</strong>
+            {isWavelength ? 'Wavelengths' : 'Est. Points'}: <strong>{Number.isFinite(estPoints) && estPoints > 0 ? estPoints : '—'}</strong>
           </Typography>
+          {!time && !thermal && <>
           <Divider orientation="vertical" flexItem />
           <Typography variant="body2">
             Est. Scan Time: <strong>{estSeconds.toFixed(1)} s</strong>
           </Typography>
+          </>}
         </Paper>
       </Stack>
 
@@ -114,10 +120,15 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
       <FormCardGrid>
         {/* Card 1: Range / Wavelengths + Ordinate */}
         <FormSectionCard
-          title={isWavelength ? '1. Wavelength List & Ordinate' : '1. Scan Range & Ordinate'}
+          title={time ? '1. Time Drive' : isWavelength ? '1. Wavelength List & Ordinate' : '1. Scan Range & Ordinate'}
           meta="190 – 1100 nm"
         >
-          {isWavelength ? (
+          {time ? (
+            <FormInput id="dc-wavelength" label="Wavelength" unit="nm" type="number" disabled={readOnly}
+              value={dc.wavelengths[0]} onChange={e => mutateActiveMethod(m => {
+                m.dataCollection.wavelengths = [Number(e.target.value)];
+              })} />
+          ) : isWavelength ? (
             <FormField label="Discrete Wavelengths (nm)" disabled={readOnly}>
               <Stack spacing={1}>
                 {dc.wavelengths.length > 0 && (
@@ -141,7 +152,7 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
                 )}
                 <Stack direction="row" spacing={1}>
                   <FormInput
-                    ariaLabel="Add wavelengths (nm)"
+                    id="dc-wavelength" ariaLabel="Add wavelengths (nm)"
                     disabled={readOnly}
                     placeholder="e.g., 230, 340"
                     value={wlInput}
@@ -214,7 +225,7 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
         </FormSectionCard>
 
         {/* Card 2: Optics & Acquisition */}
-        <FormSectionCard title="2. Optics & Acquisition" meta="Speed constrains interval">
+        <FormSectionCard title="2. Optics & Acquisition">
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(148px, 1fr))', gap: 1.5 }}>
             {isFixedSlit ? (
               <FormInput
@@ -245,6 +256,8 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
               />
             )}
 
+            {time && <TimingFields method={method} readOnly={readOnly} />}
+            {!time && !thermal && <>
             <FormSelect
               label="Scan Speed"
               numeric
@@ -303,6 +316,7 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
                 }}
               />
             )}
+            </>}
           </Box>
         </FormSectionCard>
 
@@ -372,7 +386,7 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
         </FormSectionCard>
 
         {/* Card 4: Cycles */}
-        <FormSectionCard title="4. Cycles">
+        {!time && !thermal && <FormSectionCard title="4. Cycles">
           <Box sx={{ display: 'grid', gridTemplateColumns: '112px minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
             <FormInput
               label="Cycle Count"
@@ -428,7 +442,7 @@ export function DataCollectionSection({ method, readOnly }: DataCollectionSectio
               sx={{ maxWidth: 240 }}
             />
           )}
-        </FormSectionCard>
+        </FormSectionCard>}
       </FormCardGrid>
     </Stack>
   );

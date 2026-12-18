@@ -23,7 +23,7 @@ Build a **desktop-first** frontend for the UV-Touch spectroscopy application in 
 - **Direct Desktop Navigation**: No Simple/Advanced mode toggle; all sections for the active method type are directly reachable from the workbench section tree.
 - **MDI Document Tabs (`DocumentTabBar.tsx`)**: Square chrome tabs (`36px`) with top accent indicator, unsaved caution dot, read-only lock icon, independent close button hit target, and keyboard arrow/Home/End navigation.
 - **3-Pane Methods Library (`MethodsExplorer.tsx`)**: Resizable Library Folders tree + AG Grid method table (double-click to open, search/type filter, favorites) + docked Method Inspector.
-- **3-Mode New Method Wizard (`NewMethodDialog.tsx`)**: Blank (enforces `Lambda P (LP)` disabling `ThermalDenaturation`), Clone Existing, and Import `.wlmx`.
+- **3-Mode New Method Wizard (`NewMethodDialog.tsx`)**: Blank (enforces `Lambda 35 Peak` disabling `ThermalDenaturation`), Clone Existing, and Import `.wlmx`.
 - **Inline Parameter Editors**: Multi-card single-view forms (`DataCollectionSection`, `BeerLawQuantSection`, `SecondarySections`) replacing TouchUI modal chains, with cross-field rules (`E1`/`E2` disables 100%T/0%T baseline; Scan Speed constrains Data Interval; live point and scan-time estimates).
 - **Excel-Like Sample Table (`SampleTableSection.tsx`)**: AG Grid `singleClickEdit`, Tab/Enter flow, row drag-reorder, Excel batch paste demo, dynamic accessory `Cell` column, and synced right-hand Inspector.
 - **Container-Query Processing Pipeline Studio (`ProcessingStudioSection.tsx`)**: Ordered pipeline list + inline parameter controls (slider / monospace formula chips) + live ECharts Raw vs. Processed spectrum and detected peak table, adapting via `@container` queries when side docks are open.
@@ -105,10 +105,7 @@ pnpm dev          # Local dev server (http://localhost:5173)
 
 ## 5. Prioritized Next Steps (Backlog)
 
-1. **Complete Remaining Method-Type-Specific Tabs** (referencing `/home/xuanye/workspaces/pe/UV-Touch/TouchUI/src/ClientApp/src/views/MethodEditor/`):
-   - **Time Drive**: `TimeDriveDataCollection` (wavelength, duration, time unit, sampling interval, response time, estimated points) + `Rate` (Slope Analysis / Endpoint Analysis, enzyme activity & substrate parameters inline).
-   - **Thermal Denaturation**: Editable `Ramp` table + live **ECharts temperature-vs-time ramp curve** preview.
-   - **Calibration Tab** (`StandardTable.jsx`): Standard summary grid + calibration curve ECharts preview (`a0..a3`, `R²`, residuals).
+1. **Method-specific editors implemented**: Time Drive acquisition and Rate, Thermal Denaturation Ramp, and Calibration for both Quant types. Ramp previews use programmed rates in °C/min. Calibration uses manually entered standard responses until instrument integration.
 2. **Sample Table Power Features**:
    - Real clipboard TSV/CSV paste (`onPaste` parsing multi-row/multi-column Excel data directly into AG Grid rows).
    - ES Data Protection (`isDataProtection`) interception triggering `ESignDialog` when editing protected cells.

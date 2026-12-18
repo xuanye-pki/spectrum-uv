@@ -191,6 +191,8 @@ export function MethodsExplorer() {
   const deleteFolder = useWorkbenchStore((s) => s.deleteFolder);
   const moveFolder = useWorkbenchStore((s) => s.moveFolder);
   const moveMethodToFolder = useWorkbenchStore((s) => s.moveMethodToFolder);
+  const lastMoveFeedback = useWorkbenchStore((s) => s.lastMoveFeedback);
+  const clearMoveFeedback = useWorkbenchStore((s) => s.clearMoveFeedback);
 
   const folderTree = useMemo(() => buildFolderTree(folders), [folders]);
   const expandableFolderIds = useMemo(() => getExpandableFolderIds(folders), [folders]);
@@ -222,6 +224,29 @@ export function MethodsExplorer() {
       return changed ? next : prev;
     });
   }, [folderId, folders]);
+
+  // Expand ancestors and auto-clear in-place drop confirmation after a brief window
+  useEffect(() => {
+    if (!lastMoveFeedback) return;
+    const segments = getFolderPathSegments(lastMoveFeedback.folderId, folders);
+    if (segments.length > 1) {
+      setExpandedFolderIds((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        for (let i = 0; i < segments.length - 1; i += 1) {
+          if (!next.has(segments[i].id)) {
+            next.add(segments[i].id);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }
+    const timer = window.setTimeout(() => {
+      clearMoveFeedback(lastMoveFeedback.id);
+    }, 2600);
+    return () => window.clearTimeout(timer);
+  }, [lastMoveFeedback, folders, clearMoveFeedback]);
 
   const allExpanded = expandableFolderIds.length > 0 && expandableFolderIds.every((id) => expandedFolderIds.has(id));
 
@@ -592,6 +617,7 @@ export function MethodsExplorer() {
                   onRequestDeleteFolder={setDeleteTarget}
                   onMoveFolder={handleMoveFolder}
                   onMoveMethod={moveMethodToFolder}
+                  recentDrop={lastMoveFeedback}
                 />
               ) : (
                 <Box
@@ -800,6 +826,13 @@ export function MethodsExplorer() {
               <MethodInspectorPanel
                 method={previewMethod}
                 folders={folders}
+                recentlyMovedLabel={
+                  previewMethod && lastMoveFeedback?.methodId === previewMethod.id
+                    ? lastMoveFeedback.badge === 'Restored'
+                      ? 'Restored'
+                      : 'Moved'
+                    : null
+                }
                 onCollapse={() => setExplorerInspectorOpen(false)}
                 onOpenMethod={openMethodTab}
                 onCloneMethod={(id) => openNewDialog('clone', id)}

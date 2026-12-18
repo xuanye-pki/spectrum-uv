@@ -44,11 +44,29 @@ export interface AuditLogItem {
   detail: string;
 }
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastNotice {
   id: number;
   message: string;
   severity: 'success' | 'info' | 'warning' | 'error';
+  actions?: ToastAction[];
+  durationMs?: number;
 }
+
+export interface FolderDropFeedback {
+  id: number;
+  folderId: string;
+  kind: 'method' | 'folder';
+  badge: string;
+  count?: number;
+  methodId?: number;
+}
+
+let nextNoticeId = 1;
 
 export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
 
@@ -507,6 +525,7 @@ interface WorkbenchStoreState {
   // Audit & Toast
   auditLogs: AuditLogItem[];
   toast: ToastNotice | null;
+  lastMoveFeedback: FolderDropFeedback | null;
 
   // Actions
   setThemeMode: (mode: ThemeMode) => void;
@@ -531,8 +550,16 @@ interface WorkbenchStoreState {
   createFolder: (params: { name: string; parentId: string | null }) => FolderMutationResult;
   renameFolder: (folderId: string, name: string) => FolderMutationResult;
   deleteFolder: (folderId: string, reassignFolderId?: string | null) => FolderMutationResult;
-  moveFolder: (folderId: string, targetParentId: string | null) => FolderMutationResult;
-  moveMethodToFolder: (methodId: number, targetFolderId: string) => FolderMutationResult;
+  moveFolder: (
+    folderId: string,
+    targetParentId: string | null,
+    options?: { isUndo?: boolean }
+  ) => FolderMutationResult;
+  moveMethodToFolder: (
+    methodId: number,
+    targetFolderId: string,
+    options?: { isUndo?: boolean }
+  ) => FolderMutationResult;
 
   setActiveSection: (sec: WorkbenchSection) => void;
   setRightDockOpen: (v: boolean) => void;
@@ -562,8 +589,13 @@ interface WorkbenchStoreState {
   addAuditLog: (action: string, target: string, detail: string) => void;
   updateActiveMethodStatus: (status: MethodRecord['status'], incrementVersion?: boolean) => void;
 
-  notify: (message: string, severity?: ToastNotice['severity']) => void;
+  notify: (
+    message: string,
+    severity?: ToastNotice['severity'],
+    options?: { actions?: ToastAction[]; durationMs?: number }
+  ) => void;
   clearToast: () => void;
+  clearMoveFeedback: (id?: number) => void;
 }
 
 export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
@@ -609,6 +641,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     { id: 'a3', time: '11:25:44', user: 'Wang_QC', action: 'LOCK_METHOD', target: 'Pharma_API_UVScan v2', detail: 'Locked after method validation' },
   ],
   toast: null,
+  lastMoveFeedback: null,
 
   setThemeMode: (mode) => {
     writePref('theme', mode);
@@ -808,7 +841,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     return { ok: true };
   },
 
-  moveFolder: (folderId, targetParentId) => {
+  moveFolder: (folderId, targetParentId, options) => {
     const state = get();
     const check = canMoveFolder(folderId, targetParentId, state.folders);
     if (!check.ok) {
@@ -823,20 +856,52 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       return { ok: false, error: 'Folder not found' };
     }
 
+    const prevParentId = source.parentId ?? null;
     const normalizedTarget = targetParentId ?? null;
     const oldPath = getFolderPath(folderId, state.folders);
     const updatedFolder: MethodFolder = { ...source, parentId: normalizedTarget };
     const nextFolders = state.folders.map((f) => (f.id === folderId ? updatedFolder : f));
     const newPath = getFolderPath(folderId, nextFolders);
     const destLabel = normalizedTarget ? getFolderPath(normalizedTarget, state.folders) : 'Library Root';
+    const feedbackId = nextNoticeId++;
 
-    set({ folders: nextFolders });
+    set({
+      folders: nextFolders,
+      lastMoveFeedback: {
+        id: feedbackId,
+        folderId,
+        kind: 'folder',
+        badge: options?.isUndo ? 'Restored' : 'Moved',
+      },
+    });
     get().addAuditLog('MOVE_FOLDER', newPath, `Moved from "${oldPath}" to "${destLabel}"`);
-    get().notify(`Moved folder "${source.name}" to ${destLabel}`, 'success');
+
+    const actions: ToastAction[] = [];
+    if (!options?.isUndo && prevParentId !== normalizedTarget) {
+      actions.push({
+        label: 'Undo',
+        onClick: () => {
+          const s = get();
+          if (prevParentId && !s.folders.some((f) => f.id === prevParentId && !f.virtual)) {
+            s.notify('Previous parent folder no longer exists', 'warning');
+            return;
+          }
+          s.moveFolder(folderId, prevParentId, { isUndo: true });
+        },
+      });
+    }
+
+    get().notify(
+      options?.isUndo
+        ? `Restored folder "${source.name}" to ${destLabel}`
+        : `Moved folder "${source.name}" to ${destLabel}`,
+      'success',
+      { actions, durationMs: actions.length > 0 ? 4800 : 3600 }
+    );
     return { ok: true, folder: updatedFolder };
   },
 
-  moveMethodToFolder: (methodId, targetFolderId) => {
+  moveMethodToFolder: (methodId, targetFolderId, options) => {
     const state = get();
     const method = state.methods.find((m) => m.id === methodId);
     if (!method) {
@@ -854,15 +919,69 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       return { ok: false, error: 'Destination folder not found' };
     }
 
-    const oldPath = getFolderPath(method.folderId, state.folders);
+    const prevFolderId = method.folderId;
+    const oldPath = getFolderPath(prevFolderId, state.folders);
     const newPath = getFolderPath(targetFolderId, state.folders);
     const nextMethods = state.methods.map((m) =>
       m.id === methodId ? { ...m, folderId: targetFolderId } : m
     );
 
-    set({ methods: nextMethods });
+    const prevFeedback = state.lastMoveFeedback;
+    const isConsecutiveSameFolder =
+      !options?.isUndo &&
+      prevFeedback?.kind === 'method' &&
+      prevFeedback.folderId === targetFolderId;
+    const nextCount = isConsecutiveSameFolder ? (prevFeedback.count ?? 1) + 1 : 1;
+    const feedbackId = nextNoticeId++;
+
+    set({
+      methods: nextMethods,
+      lastMoveFeedback: {
+        id: feedbackId,
+        folderId: targetFolderId,
+        kind: 'method',
+        badge: options?.isUndo ? 'Restored' : `+${nextCount}`,
+        count: nextCount,
+        methodId,
+      },
+    });
     get().addAuditLog('MOVE_METHOD', method.name, `Moved from "${oldPath}" to "${newPath}"`);
-    get().notify(`Moved "${method.name}" to "${targetFolder.name}"`, 'success');
+
+    const actions: ToastAction[] = [];
+    if (state.explorerFolderId !== targetFolderId) {
+      actions.push({
+        label: 'Open folder',
+        onClick: () => {
+          const s = get();
+          s.setActiveModule('methods');
+          s.setActiveTab('explorer');
+          s.setExplorerFolder(targetFolderId);
+          s.setExplorerSelectedId(methodId);
+          s.clearToast();
+        },
+      });
+    }
+    if (!options?.isUndo && prevFolderId && prevFolderId !== targetFolderId) {
+      actions.push({
+        label: 'Undo',
+        onClick: () => {
+          const s = get();
+          if (!s.folders.some((f) => f.id === prevFolderId && !f.virtual)) {
+            s.notify('Previous folder no longer exists', 'warning');
+            return;
+          }
+          s.moveMethodToFolder(methodId, prevFolderId, { isUndo: true });
+        },
+      });
+    }
+
+    get().notify(
+      options?.isUndo
+        ? `Restored "${method.name}" to "${targetFolder.name}"`
+        : `Moved "${method.name}" to "${targetFolder.name}"`,
+      'success',
+      { actions, durationMs: actions.length > 0 ? 5200 : 3600 }
+    );
     return { ok: true, folder: targetFolder };
   },
 
@@ -1132,6 +1251,21 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       };
     }),
 
-  notify: (message, severity = 'success') => set({ toast: { id: Date.now(), message, severity } }),
+  notify: (message, severity = 'success', options) =>
+    set({
+      toast: {
+        id: nextNoticeId++,
+        message,
+        severity,
+        actions: options?.actions,
+        durationMs: options?.durationMs,
+      },
+    }),
   clearToast: () => set({ toast: null }),
+  clearMoveFeedback: (id) =>
+    set((state) =>
+      id === undefined || state.lastMoveFeedback?.id === id
+        ? { lastMoveFeedback: null }
+        : state
+    ),
 }));

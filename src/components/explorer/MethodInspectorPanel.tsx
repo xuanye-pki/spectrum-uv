@@ -7,6 +7,7 @@ import {
   Clock,
   Copy,
   Folder,
+  FolderCheck,
   FolderInput,
   PanelRightClose,
   Star,
@@ -25,6 +26,7 @@ import { MethodStatusBadge } from '@/components/common/StatusBadge';
 interface MethodInspectorPanelProps {
   method: MethodRecord | null;
   folders?: MethodFolder[];
+  recentlyMovedLabel?: string | null;
   onCollapse: () => void;
   onOpenMethod: (id: number) => void;
   onCloneMethod: (id: number) => void;
@@ -127,6 +129,7 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 export function MethodInspectorPanel({
   method,
   folders = METHOD_FOLDERS,
+  recentlyMovedLabel = null,
   onCollapse,
   onOpenMethod,
   onCloneMethod,
@@ -134,6 +137,7 @@ export function MethodInspectorPanel({
   onMoveMethod,
 }: MethodInspectorPanelProps) {
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const recentlyMoved = Boolean(recentlyMovedLabel);
 
   const issues = useMemo(() => validateMethodRecord(method), [method]);
   const folderPath = useMemo(() => (method ? getFolderPath(method.folderId, folders) : ''), [method, folders]);
@@ -291,24 +295,74 @@ export function MethodInspectorPanel({
                   gap: 0.75,
                 }}
               >
-                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  sx={{
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    px: recentlyMoved ? 0.75 : 0,
+                    py: recentlyMoved ? 0.375 : 0,
+                    mx: recentlyMoved ? -0.75 : 0,
+                    borderRadius: 'var(--wb-radius)',
+                    bgcolor: recentlyMoved ? 'var(--wb-good-bg)' : 'transparent',
+                    outline: recentlyMoved ? '1px solid var(--wb-good)' : 'none',
+                    transition: 'background-color 150ms ease-out',
+                  }}
+                >
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', minWidth: 0, flex: 1 }}>
-                    <Folder size={13} style={{ color: 'var(--wb-muted)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
-                    <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere', lineHeight: 1.4 }}>
+                    {recentlyMoved ? (
+                      <FolderCheck size={13} style={{ color: 'var(--wb-good)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
+                    ) : (
+                      <Folder size={13} style={{ color: 'var(--wb-muted)', marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
+                    )}
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        overflowWrap: 'anywhere',
+                        lineHeight: 1.4,
+                        color: recentlyMoved ? 'var(--wb-good)' : 'text.secondary',
+                        fontWeight: recentlyMoved ? 600 : 400,
+                      }}
+                    >
                       {folderPath}
                     </Typography>
                   </Stack>
-                  {onMoveMethod && (
-                    <Tooltip title="Move to folder">
-                      <IconButton
-                        size="small"
-                        aria-label="Move method to folder"
-                        onClick={() => onMoveMethod(method)}
-                        sx={{ width: 22, height: 22, color: 'var(--wb-muted)', flexShrink: 0 }}
-                      >
-                        <FolderInput size={13} />
-                      </IconButton>
-                    </Tooltip>
+                  {recentlyMoved ? (
+                    <Box
+                      component="span"
+                      className="wb-drop-badge-pop"
+                      sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 0.25,
+                        px: 0.5,
+                        height: 18,
+                        borderRadius: 'var(--wb-radius)',
+                        bgcolor: 'var(--wb-good)',
+                        color: 'var(--wb-surface)',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        lineHeight: 1,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Check size={10} strokeWidth={2.5} aria-hidden="true" />
+                      {recentlyMovedLabel}
+                    </Box>
+                  ) : (
+                    onMoveMethod && (
+                      <Tooltip title="Move to folder">
+                        <IconButton
+                          size="small"
+                          aria-label="Move method to folder"
+                          onClick={() => onMoveMethod(method)}
+                          sx={{ width: 22, height: 22, color: 'var(--wb-muted)', flexShrink: 0 }}
+                        >
+                          <FolderInput size={13} />
+                        </IconButton>
+                      </Tooltip>
+                    )
                   )}
                 </Stack>
                 <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>

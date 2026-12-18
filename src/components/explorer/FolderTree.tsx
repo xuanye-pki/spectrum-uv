@@ -24,11 +24,13 @@ import {
   monitorForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import {
+  ArrowDownToLine,
   Check,
   ChevronDown,
   ChevronRight,
   CornerUpLeft,
   Folder,
+  FolderCheck,
   FolderInput,
   FolderOpen,
   FolderPlus,
@@ -45,7 +47,7 @@ import {
   type FolderTreeNode,
   type MethodFolder,
 } from '@/schemas/methodSchema';
-import type { FolderMutationResult } from '@/store/useWorkbenchStore';
+import type { FolderDropFeedback, FolderMutationResult } from '@/store/useWorkbenchStore';
 import {
   attachCompactDragPreview,
   createFolderDragData,
@@ -69,6 +71,7 @@ interface FolderTreeProps {
   onRequestDeleteFolder?: (folder: MethodFolder) => void;
   onMoveFolder?: (folderId: string, targetParentId: string | null) => FolderMutationResult;
   onMoveMethod?: (methodId: number, targetFolderId: string) => FolderMutationResult;
+  recentDrop?: FolderDropFeedback | null;
 }
 
 interface VisibleNodeMeta {
@@ -95,6 +98,8 @@ interface FolderTreeRowProps {
   isRenaming: boolean;
   isMenuTarget: boolean;
   isDropDisallowed: boolean;
+  recentDropBadge?: string | null;
+  recentDropToken?: number | null;
   count?: number;
   compact: boolean;
   hasActions: boolean;
@@ -125,6 +130,8 @@ function FolderTreeRow({
   isRenaming,
   isMenuTarget,
   isDropDisallowed,
+  recentDropBadge,
+  recentDropToken,
   count,
   compact,
   hasActions,
@@ -247,6 +254,8 @@ function FolderTreeRow({
   }, [folder, canDragFolder, canDropFolder, canDropMethod]);
 
   const errorId = `folder-rename-error-${folder.id}`;
+  const isDropSuccess = Boolean(recentDropBadge) && !isDropOver && !isRenaming;
+  const allowHoverActions = hasActions && !isDropOver && !isDropSuccess;
 
   return (
     <>
@@ -261,6 +270,7 @@ function FolderTreeRow({
         aria-level={depth + 1}
         data-drop-over={isDropOver ? 'true' : undefined}
         data-drop-disabled={isDropDisallowed ? 'true' : undefined}
+        data-drop-success={isDropSuccess ? 'true' : undefined}
         tabIndex={isTabbable ? 0 : -1}
         onClick={() => {
           if (!isRenaming) onSelect(folder.id);
@@ -291,34 +301,57 @@ function FolderTreeRow({
           opacity: isDragging || isDropDisallowed ? 0.45 : 1,
           WebkitUserSelect: isRenaming ? 'auto' : 'none',
           userSelect: isRenaming ? 'auto' : 'none',
-          color: isDropOver || isSelected ? 'var(--wb-accent)' : 'var(--wb-text)',
+          color: isDropOver
+            ? 'var(--wb-accent)'
+            : isDropSuccess
+              ? 'var(--wb-good)'
+              : isSelected
+                ? 'var(--wb-accent)'
+                : 'var(--wb-text)',
           bgcolor: isDropOver
             ? 'var(--wb-selection)'
-            : isSelected
-              ? 'var(--wb-selection)'
-              : isMenuTarget
-                ? 'action.hover'
-                : 'transparent',
-          outline: isDropOver ? '2px solid var(--wb-accent)' : 'none',
-          outlineOffset: isDropOver ? '-2px' : undefined,
-          transition: 'background-color 100ms ease-out, opacity 100ms ease-out',
+            : isDropSuccess
+              ? 'var(--wb-good-bg)'
+              : isSelected
+                ? 'var(--wb-selection)'
+                : isMenuTarget
+                  ? 'action.hover'
+                  : 'transparent',
+          outline: isDropOver
+            ? '2px solid var(--wb-accent)'
+            : isDropSuccess
+              ? '2px solid var(--wb-good)'
+              : 'none',
+          outlineOffset: isDropOver || isDropSuccess ? '-2px' : undefined,
+          transition: 'background-color 150ms ease-out, color 150ms ease-out, opacity 100ms ease-out',
           '&:hover': {
-            bgcolor: isDropOver || isSelected ? 'var(--wb-selection)' : 'action.hover',
+            bgcolor: isDropOver
+              ? 'var(--wb-selection)'
+              : isDropSuccess
+                ? 'var(--wb-good-bg)'
+                : isSelected
+                  ? 'var(--wb-selection)'
+                  : 'action.hover',
           },
           '&:focus-visible': {
             outline: 'var(--wb-focus-ring, 2px) solid var(--wb-focus)',
             outlineOffset: '-2px',
           },
           '& .wb-tree-actions': {
-            opacity: isMenuTarget ? 1 : 0,
-            pointerEvents: isMenuTarget ? 'auto' : 'none',
+            opacity: isMenuTarget && allowHoverActions ? 1 : 0,
+            pointerEvents: isMenuTarget && allowHoverActions ? 'auto' : 'none',
             transition: 'opacity 100ms ease-out',
           },
           '& .wb-tree-count': {
-            opacity: isMenuTarget && hasActions ? 0 : count === 0 && !isSelected ? 0.65 : 1,
+            opacity:
+              isMenuTarget && allowHoverActions
+                ? 0
+                : count === 0 && !isSelected && !isDropSuccess
+                  ? 0.65
+                  : 1,
             transition: 'opacity 100ms ease-out',
           },
-          ...(hasActions
+          ...(allowHoverActions
             ? {
                 '&:hover .wb-tree-actions, &:focus-within .wb-tree-actions': {
                   opacity: 1,
@@ -330,7 +363,7 @@ function FolderTreeRow({
               }
             : {}),
           '&::before':
-            isSelected && !isDropOver
+            isSelected && !isDropOver && !isDropSuccess
               ? {
                   content: '""',
                   position: 'absolute',
@@ -344,6 +377,19 @@ function FolderTreeRow({
               : undefined,
         }}
       >
+        {isDropSuccess && recentDropToken !== null && recentDropToken !== undefined && (
+          <Box
+            key={recentDropToken}
+            aria-hidden="true"
+            className="wb-folder-drop-success"
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              borderRadius: 'inherit',
+              pointerEvents: 'none',
+            }}
+          />
+        )}
         {/* Subtle hierarchy guide lines */}
         {depth > 0 &&
           Array.from({ length: depth }, (_, level) => (
@@ -377,7 +423,13 @@ function FolderTreeRow({
               height: 18,
               p: 0,
               flexShrink: 0,
-              color: isDropOver || isSelected ? 'var(--wb-accent)' : 'var(--wb-muted)',
+              color: isDropOver
+                ? 'var(--wb-accent)'
+                : isDropSuccess
+                  ? 'var(--wb-good)'
+                  : isSelected
+                    ? 'var(--wb-accent)'
+                    : 'var(--wb-muted)',
               '&:hover': { bgcolor: 'action.selected' },
             }}
           >
@@ -393,11 +445,23 @@ function FolderTreeRow({
             display: 'inline-flex',
             alignItems: 'center',
             flexShrink: 0,
-            color: isDropOver || isSelected ? 'var(--wb-accent)' : 'var(--wb-muted)',
+            color: isDropOver
+              ? 'var(--wb-accent)'
+              : isDropSuccess
+                ? 'var(--wb-good)'
+                : isSelected
+                  ? 'var(--wb-accent)'
+                  : 'var(--wb-muted)',
           }}
           aria-hidden="true"
         >
-          {isExpanded || isSelected || isDropOver ? <FolderOpen size={14} /> : <Folder size={14} />}
+          {isDropSuccess ? (
+            <FolderCheck size={14} />
+          ) : isExpanded || isSelected || isDropOver ? (
+            <FolderOpen size={14} />
+          ) : (
+            <Folder size={14} />
+          )}
         </Box>
 
         {/* Inline rename editor OR normal label + count/actions */}
@@ -492,7 +556,7 @@ function FolderTreeRow({
                   flex: 1,
                   minWidth: 0,
                   fontSize: compact ? 12.5 : 13,
-                  fontWeight: isSelected || isDropOver ? 600 : 400,
+                  fontWeight: isSelected || isDropOver || isDropSuccess ? 600 : 400,
                   lineHeight: 1.35,
                 }}
               >
@@ -500,60 +564,128 @@ function FolderTreeRow({
               </Typography>
             </Tooltip>
 
-            {(count !== undefined || hasActions) && (
+            {isDropOver ? (
               <Box
+                component="span"
                 sx={{
-                  position: 'relative',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  justifyContent: 'flex-end',
-                  minWidth: 22,
-                  height: 20,
+                  gap: 0.375,
+                  px: 0.625,
+                  height: 18,
+                  borderRadius: 'var(--wb-radius)',
+                  bgcolor: 'var(--wb-surface)',
+                  border: '1px solid var(--wb-selection-border)',
+                  color: 'var(--wb-accent)',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  lineHeight: 1,
                   flexShrink: 0,
                   ml: 0.25,
                 }}
               >
+                <ArrowDownToLine size={11} aria-hidden="true" />
+                Drop
+              </Box>
+            ) : isDropSuccess ? (
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 0.5,
+                  flexShrink: 0,
+                  ml: 0.25,
+                }}
+              >
+                <Box
+                  key={recentDropToken}
+                  component="span"
+                  data-drop-success-badge="true"
+                  className="wb-drop-badge-pop tabular-nums"
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 0.25,
+                    px: 0.625,
+                    height: 18,
+                    borderRadius: 'var(--wb-radius)',
+                    bgcolor: 'var(--wb-good)',
+                    color: 'var(--wb-surface)',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    lineHeight: 1,
+                    flexShrink: 0,
+                  }}
+                >
+                  <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+                  {recentDropBadge}
+                </Box>
                 {count !== undefined && (
                   <Typography
                     component="span"
                     variant="caption"
-                    className="wb-tree-count tabular-nums"
-                    sx={{
-                      color:
-                        isDropOver || isSelected
-                          ? 'var(--wb-accent)'
-                          : count === 0
-                            ? 'var(--wb-muted)'
-                            : 'text.secondary',
-                      fontWeight: isSelected || isDropOver ? 600 : 400,
-                    }}
+                    className="tabular-nums"
+                    sx={{ color: 'var(--wb-good)', fontWeight: 600, minWidth: 12, textAlign: 'right' }}
                   >
                     {count}
                   </Typography>
                 )}
-
-                {hasActions && (
-                  <IconButton
-                    size="small"
-                    className="wb-tree-actions"
-                    aria-label={`Folder actions for ${folder.name}`}
-                    aria-haspopup="menu"
-                    aria-expanded={isMenuTarget || undefined}
-                    onClick={(e) => onOpenButtonMenu(e, folder)}
-                    sx={{
-                      position: 'absolute',
-                      right: 0,
-                      width: 20,
-                      height: 20,
-                      p: 0,
-                      color: isSelected ? 'var(--wb-accent)' : 'var(--wb-muted)',
-                      '&:hover': { bgcolor: 'action.selected', color: 'var(--wb-text)' },
-                    }}
-                  >
-                    <MoreHorizontal size={14} />
-                  </IconButton>
-                )}
               </Box>
+            ) : (
+              (count !== undefined || hasActions) && (
+                <Box
+                  sx={{
+                    position: 'relative',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                    minWidth: 22,
+                    height: 20,
+                    flexShrink: 0,
+                    ml: 0.25,
+                  }}
+                >
+                  {count !== undefined && (
+                    <Typography
+                      component="span"
+                      variant="caption"
+                      className="wb-tree-count tabular-nums"
+                      sx={{
+                        color: isSelected
+                          ? 'var(--wb-accent)'
+                          : count === 0
+                            ? 'var(--wb-muted)'
+                            : 'text.secondary',
+                        fontWeight: isSelected ? 600 : 400,
+                      }}
+                    >
+                      {count}
+                    </Typography>
+                  )}
+
+                  {hasActions && (
+                    <IconButton
+                      size="small"
+                      className="wb-tree-actions"
+                      aria-label={`Folder actions for ${folder.name}`}
+                      aria-haspopup="menu"
+                      aria-expanded={isMenuTarget || undefined}
+                      onClick={(e) => onOpenButtonMenu(e, folder)}
+                      sx={{
+                        position: 'absolute',
+                        right: 0,
+                        width: 20,
+                        height: 20,
+                        p: 0,
+                        color: isSelected ? 'var(--wb-accent)' : 'var(--wb-muted)',
+                        '&:hover': { bgcolor: 'action.selected', color: 'var(--wb-text)' },
+                      }}
+                    >
+                      <MoreHorizontal size={14} />
+                    </IconButton>
+                  )}
+                </Box>
+              )
             )}
           </>
         )}
@@ -658,6 +790,7 @@ export function FolderTree({
   onRequestDeleteFolder,
   onMoveFolder,
   onMoveMethod,
+  recentDrop = null,
 }: FolderTreeProps) {
   const itemRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
   const renameInputRef = useRef<HTMLInputElement | null>(null);
@@ -733,6 +866,15 @@ export function FolderTree({
     }
     return visibleNodes[0]?.node.folder.id ?? '';
   }, [visibleNodes, selectedId]);
+
+  // Ensure a recently dropped destination folder is visible in the scroll viewport
+  useEffect(() => {
+    if (!recentDrop) return;
+    const frame = window.requestAnimationFrame(() => {
+      itemRefs.current.get(recentDrop.folderId)?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [recentDrop]);
 
   // Focus & select text when entering inline rename mode
   useEffect(() => {
@@ -958,6 +1100,8 @@ export function FolderTree({
           isRenaming={renamingId === folder.id}
           isMenuTarget={menuState?.folder.id === folder.id}
           isDropDisallowed={disallowedDropIds.has(folder.id)}
+          recentDropBadge={recentDrop?.folderId === folder.id ? recentDrop.badge : null}
+          recentDropToken={recentDrop?.folderId === folder.id ? recentDrop.id : null}
           count={counts?.get(folder.id)}
           compact={compact}
           hasActions={hasActions}

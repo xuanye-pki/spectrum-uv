@@ -1,21 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import { Box, CssBaseline, GlobalStyles } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
-import { validateMethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { colors, radii, spacing, typography } from '@/theme/designTokens';
 import { createWorkbenchTheme } from '@/theme/desktopTheme';
 import { TopTelemetryBar } from '@/components/layout/TopTelemetryBar';
-import { SystemSidebar } from '@/components/layout/SystemSidebar';
-import { ModulePlaceholder } from '@/components/layout/ModulePlaceholder';
-import { DocumentTabBar } from '@/components/layout/DocumentTabBar';
+import { WorkbenchRoutes } from '@/app/WorkbenchRoutes';
+import { SystemSidebar } from '@/workbench/navigation/SystemSidebar';
 import { BottomStatusBar } from '@/components/layout/BottomStatusBar';
-import { MethodsExplorer } from '@/components/explorer/MethodsExplorer';
-import { MethodWorkbench } from '@/components/workbench/MethodWorkbench';
-import { NewMethodDialog } from '@/components/dialogs/NewMethodDialog';
-import { SaveMethodDialog } from '@/components/dialogs/SaveMethodDialog';
-import { ESignDialog } from '@/components/dialogs/ESignDialog';
-import { FormatTableDialog } from '@/components/dialogs/FormatTableDialog';
 import { AuditTrailDialog } from '@/components/dialogs/AuditTrailDialog';
 import { WorkbenchToast } from '@/components/common/WorkbenchToast';
 
@@ -24,70 +16,23 @@ const px = (value: number) => `${value}px`;
 export default function App() {
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const density = useWorkbenchStore((s) => s.density);
-  const activeModule = useWorkbenchStore((s) => s.activeModule);
-  const activeTab = useWorkbenchStore((s) => s.activeTab);
-  const methods = useWorkbenchStore((s) => s.methods);
 
   const theme = useMemo(() => createWorkbenchTheme(themeMode, density), [themeMode, density]);
   const color = colors[themeMode];
   const sizes = spacing.density[density];
-
-  const activeMethod = activeTab === 'explorer' ? null : (methods.find((m) => m.id === activeTab) ?? null);
 
   // Sync root document color-scheme so native scrollbars and form controls follow manual theme selection
   useEffect(() => {
     document.documentElement.style.colorScheme = themeMode;
   }, [themeMode]);
 
-  // Desktop keyboard shortcuts (Ctrl+B, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y, F5)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const store = useWorkbenchStore.getState();
-      const targetTag = (document.activeElement as HTMLElement | null)?.tagName;
-      const inInput = targetTag === 'INPUT' || targetTag === 'TEXTAREA';
-
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
-        store.toggleSidebarCollapsed();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        if (store.activeTab === 'explorer') return;
-        if (e.shiftKey) {
-          store.openSaveDialog(true);
-        } else {
-          const cur = store.methods.find((m) => m.id === store.activeTab) ?? null;
-          const issues = validateMethodRecord(cur);
-          if (issues.length > 0) {
-            store.setRightDockOpen(true);
-            store.setRightDockTab('validation');
-            store.notify(`Fix ${issues.length} validation issue(s) before saving`, 'error');
-          } else {
-            store.saveCurrentMethodDirect();
-          }
-        }
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !inInput) {
-        e.preventDefault();
-        if (e.shiftKey) store.redo();
-        else store.undo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !inInput) {
-        e.preventDefault();
-        store.redo();
-      } else if (e.key === 'F5') {
-        e.preventDefault();
-        if (store.activeTab === 'explorer') return;
-        const cur = store.methods.find((m) => m.id === store.activeTab) ?? null;
-        if (!cur) return;
-        const issues = validateMethodRecord(cur);
-        if (issues.length > 0) {
-          store.setRightDockOpen(true);
-          store.setRightDockTab('validation');
-          store.notify(`Cannot start run: ${issues.length} validation error(s) found`, 'error');
-        } else {
-          store.notify(`Running "${cur.name}" on Lambda 365+`, 'success');
-        }
+        useWorkbenchStore.getState().toggleSidebarCollapsed();
       }
     };
-
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
@@ -160,25 +105,11 @@ export default function App() {
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
           <SystemSidebar />
           <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            {activeModule === 'methods' ? (
-              <>
-                <DocumentTabBar />
-                <Box component="main" sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
-                  {activeMethod ? <MethodWorkbench method={activeMethod} /> : <MethodsExplorer />}
-                </Box>
-              </>
-            ) : (
-              <ModulePlaceholder moduleId={activeModule} />
-            )}
+            <WorkbenchRoutes />
           </Box>
         </Box>
         <BottomStatusBar />
 
-        {/* Modals */}
-        <NewMethodDialog />
-        <SaveMethodDialog />
-        <ESignDialog />
-        <FormatTableDialog />
         <AuditTrailDialog />
 
         {/* Toast Notification */}

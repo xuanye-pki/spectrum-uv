@@ -1,19 +1,45 @@
-import type { KeyboardEvent } from 'react';
+import { useEffect, type KeyboardEvent } from 'react';
 import { Box, IconButton } from '@mui/material';
 import { FlaskConical, FolderKanban, Lock, X } from 'lucide-react';
 import { isMethodReadOnly } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
+import { spacing } from '@/theme/designTokens';
+import { useNavigate } from 'react-router';
+import { METHODS_PATH, type MenuItem } from '@/workbench/navigation/systemMenu';
 
-export function DocumentTabBar() {
+interface Props {
+  current: MenuItem;
+  tabs: MenuItem[];
+  onClose: (item: MenuItem) => void;
+}
+
+export function DocumentTabBar({ current, tabs, onClose }: Props) {
+  const navigate = useNavigate();
   const openTabs = useWorkbenchStore((s) => s.openTabs);
   const activeTab = useWorkbenchStore((s) => s.activeTab);
   const methods = useWorkbenchStore((s) => s.methods);
   const setActiveTab = useWorkbenchStore((s) => s.setActiveTab);
   const closeMethodTab = useWorkbenchStore((s) => s.closeMethodTab);
 
-  const visibleTabs = openTabs.filter(
-    (tabKey) => tabKey === 'explorer' || methods.some((item) => item.id === tabKey)
-  );
+  const visibleTabs = [
+    ...openTabs.filter((key) => key === 'explorer' || methods.some((m) => m.id === key)),
+    ...tabs.map((item) => item.path),
+  ];
+  type TabKey = (typeof visibleTabs)[number];
+  const selected = current.path === METHODS_PATH ? activeTab : current.path;
+
+  useEffect(() => {
+    document.getElementById(`doc-tab-${selected}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selected, visibleTabs.length]);
+
+  function activate(key: TabKey) {
+    if (typeof key === 'number' || key === 'explorer') {
+      setActiveTab(key);
+      if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
+    } else if (key !== current.path) {
+      navigate(key);
+    }
+  }
 
   const handleTabKeys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (visibleTabs.length === 0) return;
@@ -26,7 +52,7 @@ export function DocumentTabBar() {
     if (nextIndex === undefined) return;
     event.preventDefault();
     const nextTab = visibleTabs[nextIndex];
-    setActiveTab(nextTab);
+    activate(nextTab);
     document.getElementById(`doc-tab-${String(nextTab)}`)?.focus();
   };
 
@@ -45,7 +71,7 @@ export function DocumentTabBar() {
     >
       <Box
         role="tablist"
-        aria-label="Open method documents"
+        aria-label="Open workspaces"
         sx={{
           display: 'flex',
           alignItems: 'stretch',
@@ -53,75 +79,27 @@ export function DocumentTabBar() {
           minWidth: 0,
           overflowX: 'auto',
           overflowY: 'hidden',
-          scrollbarWidth: 'none',
-          '&::-webkit-scrollbar': { display: 'none', height: 0 },
+          scrollbarWidth: 'thin',
         }}
       >
         {visibleTabs.map((tabKey, index) => {
-          const isSelected = activeTab === tabKey;
-
-          if (tabKey === 'explorer') {
-            return (
-              <Box
-                key="explorer"
-                data-selected={isSelected}
-                sx={{
-                  display: 'flex',
-                  alignItems: 'stretch',
-                  flex: '0 0 auto',
-                  borderTop: '2px solid',
-                  borderTopColor: isSelected ? 'var(--wb-accent)' : 'transparent',
-                  borderRight: '1px solid var(--wb-rule)',
-                  bgcolor: isSelected ? 'var(--wb-surface)' : 'transparent',
-                  '&:hover': { bgcolor: isSelected ? 'var(--wb-surface)' : 'action.hover' },
-                }}
-              >
-                <Box
-                  component="button"
-                  type="button"
-                  id="doc-tab-explorer"
-                  role="tab"
-                  aria-selected={isSelected}
-                  tabIndex={isSelected ? 0 : -1}
-                  onClick={() => setActiveTab('explorer')}
-                  onKeyDown={(e) => handleTabKeys(e, index)}
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '7px',
-                    px: 'var(--wb-inset)',
-                    border: 0,
-                    bgcolor: 'transparent',
-                    color: 'var(--wb-text)',
-                    font: 'inherit',
-                    fontSize: 13,
-                    fontWeight: isSelected ? 600 : 500,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    '&:focus-visible': { outlineOffset: '-2px' },
-                  }}
-                >
-                  <FolderKanban size={14} aria-hidden="true" />
-                  <span>Methods</span>
-                </Box>
-              </Box>
-            );
-          }
-
-          const m = methods.find((item) => item.id === tabKey);
-          if (!m) return null;
-          const locked = isMethodReadOnly(m);
+          const isSelected = selected === tabKey;
+          const item = tabs.find((entry) => entry.path === tabKey);
+          const method = methods.find((entry) => entry.id === tabKey);
+          const locked = method && isMethodReadOnly(method);
+          const title = method?.name ?? item?.label ?? 'Methods';
+          const Icon = locked ? Lock : method ? FlaskConical : item?.Icon ?? FolderKanban;
 
           return (
             <Box
-              key={m.id}
+              key={tabKey}
               data-selected={isSelected}
               sx={{
                 display: 'flex',
                 alignItems: 'center',
                 flex: '0 0 auto',
-                minWidth: 112,
-                maxWidth: 224,
+                minWidth: 0,
+                maxWidth: spacing.documentTab.maxWidth,
                 borderTop: '2px solid',
                 borderTopColor: isSelected ? 'var(--wb-accent)' : 'transparent',
                 borderRight: '1px solid var(--wb-rule)',
@@ -133,12 +111,12 @@ export function DocumentTabBar() {
               <Box
                 component="button"
                 type="button"
-                id={`doc-tab-${m.id}`}
+                id={`doc-tab-${tabKey}`}
                 role="tab"
                 aria-selected={isSelected}
                 tabIndex={isSelected ? 0 : -1}
-                title={locked ? `${m.name} (Read-only)` : m.dirty ? `${m.name} (Unsaved changes)` : m.name}
-                onClick={() => setActiveTab(m.id)}
+                title={locked ? `${title} (Read-only)` : method?.dirty ? `${title} (Unsaved changes)` : title}
+                onClick={() => activate(tabKey)}
                 onKeyDown={(e) => handleTabKeys(e, index)}
                 sx={{
                   display: 'flex',
@@ -160,22 +138,18 @@ export function DocumentTabBar() {
                   '&:focus-visible': { outlineOffset: '-2px' },
                 }}
               >
-                {locked ? (
-                  <Lock size={14} style={{ flexShrink: 0, color: 'var(--wb-muted)' }} aria-hidden="true" />
-                ) : (
-                  <FlaskConical
-                    size={14}
-                    style={{ flexShrink: 0, color: isSelected ? 'var(--wb-accent)' : 'var(--wb-muted)' }}
-                    aria-hidden="true"
-                  />
-                )}
+                <Icon
+                  size={14}
+                  style={{ flexShrink: 0, color: isSelected ? 'var(--wb-accent)' : 'var(--wb-muted)' }}
+                  aria-hidden="true"
+                />
                 <Box
                   component="span"
-                  sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}
+                  sx={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 >
-                  {m.name}
+                  {title}
                 </Box>
-                {m.dirty && (
+                {method?.dirty && (
                   <Box
                     component="span"
                     aria-label="Unsaved changes"
@@ -191,15 +165,22 @@ export function DocumentTabBar() {
                 )}
               </Box>
 
-              <IconButton
-                size="small"
-                aria-label={`Close ${m.name}`}
-                title="Close tab"
-                onClick={() => closeMethodTab(m.id)}
-                sx={{ width: 22, height: 22, flexShrink: 0, color: 'var(--wb-muted)' }}
-              >
-                <X size={13} />
-              </IconButton>
+              {(item || method) && (
+                <IconButton
+                  size="small"
+                  aria-label={`Close ${title}`}
+                  title="Close tab"
+                  onClick={() => item ? onClose(item) : method && closeMethodTab(method.id)}
+                  sx={{
+                    width: spacing.documentTab.iconButtonSize,
+                    height: spacing.documentTab.iconButtonSize,
+                    flexShrink: 0,
+                    color: 'var(--wb-muted)',
+                  }}
+                >
+                  <X size={13} />
+                </IconButton>
+              )}
             </Box>
           );
         })}

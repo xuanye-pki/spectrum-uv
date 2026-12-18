@@ -1,76 +1,14 @@
 import { Box, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
-import {
-  ClipboardCheck,
-  Cpu,
-  FileBarChart2,
-  FileSpreadsheet,
-  FlaskConical,
-  ListChecks,
-  PanelLeftClose,
-  PanelLeftOpen,
-  ScrollText,
-  Search,
-  Settings,
-  Trash2,
-  UserCircle,
-} from 'lucide-react';
-import { useWorkbenchStore, type SystemModuleId } from '@/store/useWorkbenchStore';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Link, matchPath, useLocation } from 'react-router';
+import { MENU_GROUPS } from '@/workbench/navigation/systemMenu';
+import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { motion, spacing } from '@/theme/designTokens';
 
-interface MenuEntry {
-  id: SystemModuleId;
-  label: string;
-  icon: (size: number) => React.ReactNode;
-}
-
-const MENU_GROUPS: Array<{ title: string; items: MenuEntry[] }> = [
-  {
-    title: 'Laboratory',
-    items: [
-      { id: 'instrument', label: 'Instrument', icon: (s) => <Cpu size={s} /> },
-      { id: 'methods', label: 'Methods', icon: (s) => <FlaskConical size={s} /> },
-      { id: 'tasks', label: 'Tasks', icon: (s) => <ListChecks size={s} /> },
-      { id: 'ipv', label: 'IPV', icon: (s) => <ClipboardCheck size={s} /> },
-    ],
-  },
-  {
-    title: 'Analysis & Reports',
-    items: [
-      { id: 'reports', label: 'Reports', icon: (s) => <FileBarChart2 size={s} /> },
-      { id: 'reportTemplates', label: 'Report Templates', icon: (s) => <FileSpreadsheet size={s} /> },
-      { id: 'query', label: 'Query', icon: (s) => <Search size={s} /> },
-    ],
-  },
-  {
-    title: 'Compliance & System',
-    items: [
-      { id: 'auditTrail', label: 'Audit Trail', icon: (s) => <ScrollText size={s} /> },
-      { id: 'recycleBin', label: 'Recycle Bin', icon: (s) => <Trash2 size={s} /> },
-      { id: 'administration', label: 'Administration', icon: (s) => <Settings size={s} /> },
-      { id: 'profile', label: 'My Profile', icon: (s) => <UserCircle size={s} /> },
-    ],
-  },
-];
-
-export const SYSTEM_MODULE_META: Record<SystemModuleId, { title: string }> = {
-  instrument: { title: 'Instrument Control' },
-  methods: { title: 'Methods' },
-  tasks: { title: 'Tasks & Results' },
-  ipv: { title: 'Instrument Performance Verification (IPV)' },
-  reports: { title: 'Reports' },
-  reportTemplates: { title: 'Report Templates' },
-  query: { title: 'Query Management' },
-  auditTrail: { title: 'Audit Trail (21 CFR Part 11)' },
-  recycleBin: { title: 'Recycle Bin' },
-  administration: { title: 'Administration' },
-  profile: { title: 'My Profile' },
-};
-
 export function SystemSidebar() {
-  const activeModule = useWorkbenchStore((s) => s.activeModule);
+  const { pathname } = useLocation();
   const collapsed = useWorkbenchStore((s) => s.sidebarCollapsed);
   const density = useWorkbenchStore((s) => s.density);
-  const setActiveModule = useWorkbenchStore((s) => s.setActiveModule);
   const toggleSidebarCollapsed = useWorkbenchStore((s) => s.toggleSidebarCollapsed);
 
   const rowHeight = collapsed ? 36 : spacing.density[density].treeRow + 4;
@@ -117,13 +55,14 @@ export function SystemSidebar() {
 
             <List dense disablePadding>
               {group.items.map((item) => {
-                const selected = activeModule === item.id;
+                const selected = Boolean(matchPath(item.path, pathname));
                 const button = (
                   <ListItemButton
-                    key={item.id}
+                    key={item.path}
                     selected={selected}
                     aria-current={selected ? 'page' : undefined}
-                    onClick={() => setActiveModule(item.id)}
+                    component={Link}
+                    to={item.path}
                     sx={{
                       position: 'relative',
                       minHeight: rowHeight,
@@ -163,7 +102,7 @@ export function SystemSidebar() {
                         justifyContent: 'center',
                       }}
                     >
-                      {item.icon(iconSize)}
+                      <item.Icon size={iconSize} />
                     </ListItemIcon>
                     {!collapsed && (
                       <ListItemText
@@ -185,7 +124,7 @@ export function SystemSidebar() {
                 );
 
                 return collapsed ? (
-                  <Tooltip key={item.id} title={item.label} placement="right" disableInteractive>
+                  <Tooltip key={item.path} title={item.label} placement="right" disableInteractive>
                     {button}
                   </Tooltip>
                 ) : (

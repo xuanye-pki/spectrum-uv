@@ -1,3 +1,4 @@
+import { METHODS_PATH, type ModulePath } from '@/workbench/navigation/systemMenu';
 import { create } from 'zustand';
 import {
   canMoveFolder,
@@ -45,6 +46,7 @@ export interface AuditLogItem {
 }
 
 export interface ToastAction {
+  to?: ModulePath;
   label: string;
   onClick: () => void;
 }
@@ -69,19 +71,6 @@ export interface FolderDropFeedback {
 let nextNoticeId = 1;
 
 export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
-
-export type SystemModuleId =
-  | 'instrument'
-  | 'methods'
-  | 'tasks'
-  | 'ipv'
-  | 'reports'
-  | 'reportTemplates'
-  | 'query'
-  | 'auditTrail'
-  | 'recycleBin'
-  | 'administration'
-  | 'profile';
 
 export interface ESignRequest {
   actionLabel: string;
@@ -487,7 +476,6 @@ export interface FolderMutationResult {
 interface WorkbenchStoreState {
   themeMode: ThemeMode;
   density: Extract<DensityMode, 'standard' | 'compact'>;
-  activeModule: SystemModuleId;
   sidebarCollapsed: boolean;
   folders: MethodFolder[];
   methods: MethodRecord[];
@@ -532,7 +520,6 @@ interface WorkbenchStoreState {
   toggleThemeMode: () => void;
   setDensity: (density: Extract<DensityMode, 'standard' | 'compact'>) => void;
   toggleDensity: () => void;
-  setActiveModule: (mod: SystemModuleId) => void;
   toggleSidebarCollapsed: () => void;
   setAlignEnabled: (v: boolean) => void;
   setActiveTab: (tab: 'explorer' | number) => void;
@@ -601,7 +588,6 @@ interface WorkbenchStoreState {
 export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   themeMode: readPref('theme') === 'dark' ? 'dark' : 'light',
   density: readPref('density') === 'compact' ? 'compact' : 'standard',
-  activeModule: 'methods',
   sidebarCollapsed: false,
   folders: METHOD_FOLDERS.map((f) => ({ ...f })),
   methods: INITIAL_METHODS,
@@ -662,7 +648,6 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     set({ density: next });
   },
 
-  setActiveModule: (mod) => set({ activeModule: mod }),
   toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
 
   setAlignEnabled: (v) => {
@@ -951,9 +936,9 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     if (state.explorerFolderId !== targetFolderId) {
       actions.push({
         label: 'Open folder',
+        to: METHODS_PATH,
         onClick: () => {
           const s = get();
-          s.setActiveModule('methods');
           s.setActiveTab('explorer');
           s.setExplorerFolder(targetFolderId);
           s.setExplorerSelectedId(methodId);

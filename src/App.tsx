@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, CssBaseline, GlobalStyles, IconButton, Snackbar, Stack } from '@mui/material';
+import { useEffect, useMemo } from 'react';
+import { Box, CssBaseline, GlobalStyles } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { validateMethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { colors, radii, spacing, typography } from '@/theme/designTokens';
@@ -18,6 +17,7 @@ import { SaveMethodDialog } from '@/components/dialogs/SaveMethodDialog';
 import { ESignDialog } from '@/components/dialogs/ESignDialog';
 import { FormatTableDialog } from '@/components/dialogs/FormatTableDialog';
 import { AuditTrailDialog } from '@/components/dialogs/AuditTrailDialog';
+import { WorkbenchToast } from '@/components/common/WorkbenchToast';
 
 const px = (value: number) => `${value}px`;
 
@@ -27,22 +27,6 @@ export default function App() {
   const activeModule = useWorkbenchStore((s) => s.activeModule);
   const activeTab = useWorkbenchStore((s) => s.activeTab);
   const methods = useWorkbenchStore((s) => s.methods);
-  const toast = useWorkbenchStore((s) => s.toast);
-  const clearToast = useWorkbenchStore((s) => s.clearToast);
-  const [toastPaused, setToastPaused] = useState(false);
-
-  const supportsAriaNotify =
-    typeof document !== 'undefined' &&
-    typeof (document as Document & { ariaNotify?: (msg: string) => void }).ariaNotify === 'function';
-
-  useEffect(() => {
-    setToastPaused(false);
-    if (!toast || !supportsAriaNotify) return;
-    const suffix = toast.actions && toast.actions.length > 0 ? '. Actions available.' : '';
-    (document as Document & { ariaNotify?: (msg: string) => void }).ariaNotify?.(
-      `${toast.message}${suffix}`
-    );
-  }, [toast, supportsAriaNotify]);
 
   const theme = useMemo(() => createWorkbenchTheme(themeMode, density), [themeMode, density]);
   const color = colors[themeMode];
@@ -198,129 +182,7 @@ export default function App() {
         <AuditTrailDialog />
 
         {/* Toast Notification */}
-        <Snackbar
-          key={toast?.id}
-          role="region"
-          aria-label="Notifications"
-          open={Boolean(toast)}
-          autoHideDuration={toastPaused ? null : (toast?.durationMs ?? 3600)}
-          onClose={(_, reason) => {
-            if (reason !== 'clickaway') clearToast();
-          }}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-          sx={{ mb: 3.5 }}
-        >
-          {toast ? (() => {
-            const tone = {
-              success: { fg: 'var(--wb-good)', bg: 'var(--wb-good-bg)' },
-              info: { fg: 'var(--wb-info)', bg: 'var(--wb-info-bg)' },
-              warning: { fg: 'var(--wb-warning)', bg: 'var(--wb-warning-bg)' },
-              error: { fg: 'var(--wb-danger)', bg: 'var(--wb-danger-bg)' },
-            }[toast.severity];
-
-            return (
-              <Alert
-                severity={toast.severity}
-                variant="outlined"
-                role={supportsAriaNotify ? undefined : toast.severity === 'error' ? 'alert' : 'status'}
-                aria-live={
-                  supportsAriaNotify ? 'off' : toast.severity === 'error' ? 'assertive' : 'polite'
-                }
-                iconMapping={{
-                  success: <CheckCircle2 size={16} aria-hidden="true" />,
-                  info: <Info size={16} aria-hidden="true" />,
-                  warning: <AlertTriangle size={16} aria-hidden="true" />,
-                  error: <AlertCircle size={16} aria-hidden="true" />,
-                }}
-                onMouseEnter={() => setToastPaused(true)}
-                onMouseLeave={() => setToastPaused(false)}
-                onFocus={() => setToastPaused(true)}
-                onBlur={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                    setToastPaused(false);
-                  }
-                }}
-                action={
-                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', ml: 0.75 }}>
-                    {toast.actions?.map((act) => (
-                      <Button
-                        key={act.label}
-                        size="small"
-                        variant="outlined"
-                        onClick={act.onClick}
-                        sx={{
-                          minHeight: 24,
-                          height: 24,
-                          px: 1,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: tone.fg,
-                          borderColor: `color-mix(in srgb, ${tone.fg} 55%, transparent)`,
-                          bgcolor: 'var(--wb-surface)',
-                          '&:hover': {
-                            borderColor: tone.fg,
-                            bgcolor: 'var(--wb-surface)',
-                          },
-                        }}
-                      >
-                        {act.label}
-                      </Button>
-                    ))}
-                    <IconButton
-                      size="small"
-                      aria-label="Close notification"
-                      onClick={clearToast}
-                      sx={{
-                        width: 24,
-                        height: 24,
-                        color: 'var(--wb-muted)',
-                        '&:hover': { color: 'var(--wb-text)', bgcolor: 'action.hover' },
-                      }}
-                    >
-                      <X size={14} />
-                    </IconButton>
-                  </Stack>
-                }
-                sx={{
-                  maxWidth: 'min(620px, calc(100vw - 32px))',
-                  alignItems: 'center',
-                  py: 0.625,
-                  px: 1.25,
-                  borderRadius: 'var(--wb-radius)',
-                  bgcolor: tone.bg,
-                  color: 'var(--wb-text)',
-                  border: '1px solid',
-                  borderColor: `color-mix(in srgb, ${tone.fg} 65%, var(--wb-rule))`,
-                  borderLeftWidth: 3,
-                  borderLeftColor: tone.fg,
-                  boxShadow:
-                    themeMode === 'dark'
-                      ? '0 8px 24px rgba(0, 0, 0, 0.48)'
-                      : '0 8px 24px rgba(32, 36, 45, 0.14)',
-                  '& .MuiAlert-icon': {
-                    color: tone.fg,
-                    mr: 1,
-                    py: 0,
-                    alignItems: 'center',
-                  },
-                  '& .MuiAlert-message': {
-                    py: 0.25,
-                    fontWeight: 500,
-                    overflowWrap: 'anywhere',
-                  },
-                  '& .MuiAlert-action': {
-                    pt: 0,
-                    pl: 1,
-                    mr: -0.25,
-                    alignItems: 'center',
-                  },
-                }}
-              >
-                {toast.message}
-              </Alert>
-            );
-          })() : undefined}
-        </Snackbar>
+        <WorkbenchToast />
       </Box>
     </ThemeProvider>
   );

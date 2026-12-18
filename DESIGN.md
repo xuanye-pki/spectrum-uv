@@ -1,0 +1,342 @@
+---
+version: alpha
+name: Spectrum UV
+description: "Precision Scientific Workbench — Desktop-first UV-Vis spectroscopy method authoring and laboratory workstation."
+derived-from: "flow-pilot/web/flow-pilot-web/DESIGN.md"
+colors:
+  primary: "#4600B9"
+  on-primary: "#FFFFFF"
+  light:
+    accent: "#4600B9"
+    accent-hover: "#390096"
+    accent-pressed: "#2C0075"
+    on-accent: "#FFFFFF"
+    accent-surface: "#EEE7FA"
+    accent-border: "#DED0F5"
+    focus: "#4600B9"
+    canvas: "#F2F3F6"
+    chrome: "#E5EAF0"
+    surface: "#FFFFFF"
+    surface-subtle: "#F5F7FA"
+    border: "#D8DCE4"
+    border-strong: "#8492A6"
+    on-surface: "#20242D"
+    text-secondary: "#626C7C"
+    status-neutral: "#626C7C"
+    status-information: "#2563A6"
+    status-positive: "#237A57"
+    status-caution: "#9B5400"
+    status-negative: "#B42318"
+    status-critical: "#991B1B"
+    status-surface-neutral: "#EEF1F6"
+    status-surface-information: "#E8F1FA"
+    status-surface-positive: "#E7F5EE"
+    status-surface-caution: "#FDF3E3"
+    status-surface-negative: "#FDECEC"
+    status-surface-critical: "#FBE5E5"
+  dark:
+    accent: "#C5A4FF"
+    accent-hover: "#C5ADFF"
+    accent-pressed: "#A481E8"
+    on-accent: "#201333"
+    accent-surface: "#3A2859"
+    accent-border: "#8060B8"
+    focus: "#C5A4FF"
+    canvas: "#18191E"
+    chrome: "#252A31"
+    surface: "#202127"
+    surface-subtle: "#292E36"
+    border: "#41434D"
+    border-strong: "#728096"
+    on-surface: "#F0F0F5"
+    text-secondary: "#A9AFBD"
+    status-neutral: "#AAB7C8"
+    status-information: "#7CB7F5"
+    status-positive: "#70D4A2"
+    status-caution: "#FFD180"
+    status-negative: "#FF9189"
+    status-critical: "#FFABA5"
+    status-surface-neutral: "#2B303A"
+    status-surface-information: "#1D2F45"
+    status-surface-positive: "#1B352A"
+    status-surface-caution: "#3D2E16"
+    status-surface-negative: "#3F2223"
+    status-surface-critical: "#451F20"
+  series:
+    teal: "#167C80"
+    teal-dark: "#2CA6AA"
+    amber: "#C47518"
+    amber-dark: "#E59B3E"
+    blue: "#3971C1"
+    blue-dark: "#6BA0E8"
+    violet: "#8057B8"
+    violet-dark: "#B38CE6"
+    rose: "#C24170"
+    rose-dark: "#E66B98"
+    slate: "#64748B"
+    slate-dark: "#94A3B8"
+typography:
+  workspace-heading:
+    fontFamily: '"Noto Sans SC", system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif'
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 28px
+  section-heading:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 16px
+    fontWeight: 600
+    lineHeight: 24px
+  panel-heading:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 20px
+  body-md:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
+  body-sm:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 18px
+  body-comfortable:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+  label-md:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 13px
+    fontWeight: 500
+    lineHeight: 18px
+  label-sm:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 12px
+    fontWeight: 500
+    lineHeight: 16px
+  table-cell:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 18px
+    fontFeature: '"tnum", "lnum"'
+  scientific-number:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 18px
+    fontFeature: '"tnum", "lnum"'
+  chart-label:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 16px
+    fontFeature: '"tnum", "lnum"'
+  code:
+    fontFamily: '"Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, monospace'
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 18px
+rounded:
+  none: 0px
+  panel: 2px
+  sm: 4px
+  menu: 6px
+  dialog: 8px
+spacing:
+  xxs: 2px
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  xxl: 32px
+  border: 1px
+  focus-ring: 2px
+  focus-offset: 2px
+  panel-padding: 12px
+  workspace-padding: 16px
+  dialog-padding: 24px
+  shell:
+    activity-bar: 48px
+    sidebar-expanded: 196px
+    global-toolbar: 34px
+    workspace-toolbar: 40px
+    status-bar: 25px
+    document-tab-strip: 36px
+    mui-tab-min: 34px
+    navigation-width: 240px
+    inspector-width: 320px
+    splitter-line: 1px
+    splitter-hit-area: 8px
+  density:
+    compact:
+      control: 26px
+      grid-row: 24px
+      grid-header: 26px
+      tree-row: 24px
+      menu-item: 26px
+      panel-header: 26px
+      form-gap: 6px
+      icon: 16px
+    standard:
+      control: 30px
+      grid-row: 28px
+      grid-header: 30px
+      tree-row: 28px
+      menu-item: 30px
+      panel-header: 30px
+      form-gap: 8px
+      icon: 16px
+    comfortable:
+      control: 36px
+      grid-row: 36px
+      grid-header: 36px
+      tree-row: 34px
+      menu-item: 36px
+      panel-header: 34px
+      form-gap: 12px
+      icon: 18px
+  icons:
+    activity: 20px
+    toolbar: 16px
+    tab: 14px
+  chart:
+    line: 1.5px
+    selected-line: 2.5px
+    grid-line: 1px
+    marker: 4px
+motion:
+  state-change:
+    duration: 100ms
+    delay: 0ms
+    timingFunction: ease-out
+  surface-enter:
+    duration: 150ms
+    delay: 0ms
+    timingFunction: ease-out
+  surface-exit:
+    duration: 100ms
+    delay: 0ms
+    timingFunction: ease-in
+  workspace-switch:
+    duration: 0ms
+    delay: 0ms
+    timingFunction: linear
+  spectrum-update:
+    duration: 0ms
+    delay: 0ms
+    timingFunction: linear
+  panel-resize:
+    duration: 0ms
+    delay: 0ms
+    timingFunction: linear
+---
+
+# Spectrum UV — DESIGN.md
+
+## Overview
+
+**Precision Scientific Workbench** is the desktop design language for **Spectrum UV** (UV-Touch desktop workstation), adapted from the `flow-pilot` workbench specification. It prioritizes dense, scannable scientific data, instrument telemetry, parameter forms, and live spectral feedback for widescreen laboratory workstations while keeping full 21 CFR Part 11 Electronic Signature (ES) workflow parity.
+
+### Source of Truth
+
+- YAML frontmatter defines canonical design tokens mirrored in [`src/theme/designTokens.ts`](src/theme/designTokens.ts).
+- MUI theme adapter lives in [`src/theme/desktopTheme.ts`](src/theme/desktopTheme.ts) (`createWorkbenchTheme(mode, density)`).
+- AG Grid theme adapter lives in [`src/theme/gridTheme.ts`](src/theme/gridTheme.ts) (`useWorkbenchGridTheme`).
+- ECharts spectrum option builder lives in [`src/utils/spectrumEngine.ts`](src/utils/spectrumEngine.ts).
+
+## Colors
+
+### Palette and Theme Modes
+
+Brand primary `#4600B9` (`colors.primary`) anchors product identity. Light mode is the default and uses deep purple for interactive accents; Dark mode uses an independent semantic palette with light purple (`#C5A4FF`) for accents and `#201333` for `on-accent` contrast text. Never generate Dark mode by inverting Light mode.
+
+| Role | Token | Usage |
+| :--- | :--- | :--- |
+| Brand | `colors.primary` / `on-primary` | Product mark (`UV`) across both modes. |
+| Interaction accent | `accent`, `accent-hover`, `accent-pressed`, `accent-surface`, `accent-border`, `focus` | Primary commands, active selection, active document tab bar, focus rings. |
+| Canvas | `canvas` | Primary editor workspace background behind flat panels. |
+| Chrome | `chrome` | Outer application shell: top telemetry bar, collapsible system sidebar, inactive document tabs. |
+| Surface | `surface` / `surface-subtle` | Panels, tables, charts, inspectors, dialogs; subtle fill for nested read-only/summary blocks and dialog footers. |
+| Text | `on-surface` / `text-secondary` | Primary values and headings vs. secondary metadata and units. |
+| Border | `border` / `border-strong` | `border` for panel dividers and grid lines; `border-strong` for interactive input outlines, outlined buttons, and dialog frames. |
+
+### CSS Custom Properties and Portal Inheritance
+
+`src/App.tsx` hoists all `--wb-*` CSS custom properties and `color-scheme` to `:root` via MUI `GlobalStyles`. This guarantees MUI Portals (`Dialog`, `Menu`, `Popover`, `Tooltip`, `Snackbar`) inherit the active Light/Dark and Standard/Compact tokens identically to `.wb-shell`. Components must consume theme or `--wb-*` tokens and never hardcode hex colors.
+
+### Semantic Status Palette
+
+Reserve purple strictly for interactive accents and selection. Express workflow and system status with **icon + label + semantic tone** (`status-*` and `status-surface-*`), ensuring WCAG 2.2 AA contrast (4.5:1 for normal text, 3:1 for large text and non-text indicators):
+
+| ES Method Status | Semantic Tone | Icon |
+| :--- | :--- | :--- |
+| `Draft` | `status-caution` | `FileEdit` |
+| `Unlocked` | `status-information` | `Unlock` |
+| `Locked` | `status-neutral` | `Lock` |
+| `Reviewed` | `status-information` | `CheckCircle2` |
+| `Approved` | `status-positive` | `ShieldCheck` |
+
+### Scientific Series Palette
+
+Use the scientific series palette exclusively for plotted curves and markers—never semantic status red/green. Series identity stays stable across re-renders and theme toggles, using dedicated dark-mode variants for visibility on dark surfaces:
+
+- **Primary / Processed spectrum**: `teal` (`#167C80` light / `#2CA6AA` dark), `2.5px` solid.
+- **Raw / Reference overlay**: `slate` (`#64748B` light / `#94A3B8` dark), `1.5px` dashed.
+- **Lamp changeover marker**: `amber` (`#C47518` light / `#E59B3E` dark), `1.5px` dashed.
+- **Quant signal band & baseline markers**: `blue` (`#3971C1` light / `#6BA0E8` dark).
+- **Peak detection threshold**: `violet` (`#8057B8` light / `#B38CE6` dark), `1.5px` dotted.
+- **Detected peak markers**: `rose` (`#C24170` light / `#E66B98` dark) scatter with `surface` halo.
+
+## Typography and Scientific Precision
+
+- Use the local font fallback stack (`Noto Sans SC`, system UI) and monospace (`Cascadia Mono`, `Consolas`) for formulas, revision tags, and timestamps.
+- Apply `font-variant-numeric: tabular-nums lining-nums` (`.tabular-nums`) and right alignment to numeric columns, wavelengths, readouts, counts, and numeric inputs.
+- Format units cleanly: place units in parentheses for column/field/axis labels (`Wavelength (nm)`, `Absorbance (A)`), and keep a space before standalone value units (`260 nm`, `1.0 nm`, `0.15 A`).
+- Never substitute `0` for missing or non-applicable scientific values; display `—` or an explicit validation prompt (`Required`).
+
+## Layout, Shell, and Density
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ Top Telemetry Bar (34px, chrome): Menu, UV Brand, Instrument, Tools  │
+├──────────┬───────────────────────────────────────────────────────────┤
+│ System   │ Document Tab Strip (36px, chrome, square tabs)            │
+│ Sidebar  ├───────────────────────────────────────────────────────────┤
+│ (196px / │ Workspace Command Bar (40px, surface)                     │
+│  48px    ├───────────────┬──────────────────────────┬────────────────┤
+│  rail,   │ Method        │ Central Editor Canvas    │ Right Context  │
+│  chrome) │ Sections      │ (canvas bg + flat cards) │ Dock (320px,   │
+│          │ (220px, surf) │                          │ surface)       │
+├──────────┴───────────────┴──────────────────────────┴────────────────┤
+│ Bottom Status Bar (25px, surface): Status, Draft, Issues, Audit      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- **Density**: `Standard` (default: `30px` controls, `28px` grid rows) and `Compact` (`26px` controls, `24px` grid rows) switch independently of Light/Dark mode via the Top Telemetry Bar and persist in `localStorage`.
+- **Resizable Splitters**: `8px` hit area with a `1px` center rule (`border`) that highlights instantly (`0ms`) to `accent` on hover, drag, or keyboard focus.
+- **Container Queries**: Multi-column layouts inside resizable center panes (such as `ProcessingStudioSection`) must use CSS container queries (`containerType: 'inline-size'` + `@container`) instead of viewport media queries so panels never squish when side docks are open.
+
+## Elevation, Shapes, Icons, and Motion
+
+- **Flat Panel-Oriented Depth**: Establish hierarchy via `Canvas → Chrome / Surface → Overlay` with `1px` borders and panel headers. Buttons have `disableElevation: true`. `MuiPaper` sets `backgroundImage: 'none'` so MUI Dark mode never adds grey elevation overlays.
+- **Crisp Engineering Geometry**: `0–2px` for docked panels and tab strips, `4px` for buttons, inputs, and compact badges, `6px` for menus, `8px` for dialogs. Avoid pill-capsule chips in table cells.
+- **Icons**: Use `lucide-react` linear icons exclusively (`20px` collapsed rail, `16px` toolbar, `14px` tabs). Never use emojis in labels, column headers, or statuses. Every icon-only button requires an accessible `aria-label`.
+- **Focus & Scrollbars**: `2px` solid `focus` outline with `2px` offset (`focus-visible`). Use standard `scrollbar-width: thin` + `scrollbar-color` with an `@supports not (scrollbar-color: auto)` WebKit fallback.
+- **Motion**: `100ms ease-out` for control state changes, `150ms` / `100ms` for menus and dialogs, `0ms` for tab switching, splitter drags, and ECharts spectrum updates. Respect `@media (prefers-reduced-motion: reduce)`.
+
+## Voice, Language, and Minimal Copy
+
+- **Full English Laboratory UI**: Every visible label, tooltip, validation issue, sample seed, SOP preview, audit entry, and HTML title must be standard laboratory English (`0` Chinese characters in `src/` or `index.html`).
+- **Calm, Precise Action Labels**: Use sentence case and explicit verb phrases (`Save draft`, `Save As`, `Lock (ES)`, `Start acquisition (F5)`).
+- **Minimal Interface Copy**: Prefer self-explanatory controls and structured layouts over explanatory prose; retain helper text only for non-obvious domain constraints, validation, safety, or accessibility.
+
+## Component Adapters
+
+- **MUI v9 (`src/theme/desktopTheme.ts`)**: Primary foundation for forms, commands, tabs, menus, and dialogs. Customize via theme `styleOverrides` and `defaultProps` before writing custom controls.
+- **Document Tabs (`DocumentTabBar.tsx`)**: Square chrome tabs with a `2px` top `accent` indicator on the active tab, `6px` caution dot for unsaved drafts, `Lock` icon for read-only controlled methods, independent close button focus/hit area, and `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard support.
+- **AG Grid Community v37 (`src/theme/gridTheme.ts`)**: Styled via `themeQuartz.withParams(...)` synced to active `mode` and `density`, wrapped in `.wb-grid` for `tabular-nums lining-nums`.
+- **ECharts v6 (`src/utils/spectrumEngine.ts`, `SpectrumChart.tsx`)**: `animation: false`, rotated left-margin Y-axis label with units, top-left legend clear of axis titles, `insideEndTop` markLine labels, `confine: true` tooltip styled with surface/borderStrong tokens, and explicit `Synthetic preview` provenance badge for modeled spectra.

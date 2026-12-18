@@ -15,7 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import { AgGridReact } from 'ag-grid-react';
-import { type ColDef, type ICellRendererParams } from 'ag-grid-community';
+import { type CellStyle, type ColDef, type ICellRendererParams } from 'ag-grid-community';
 import { Group, Panel } from 'react-resizable-panels';
 import { Copy, Folder, FolderOpen, Plus, Search, Star } from 'lucide-react';
 import { METHOD_FOLDERS, METHOD_TYPES, type MethodRecord, type MethodType } from '@/schemas/methodSchema';
@@ -71,7 +71,13 @@ export function MethodsExplorer() {
         minWidth: 54,
         sortable: false,
         resizable: false,
-        cellStyle: { display: 'flex', alignItems: 'center', justifyContent: 'center', paddingInline: 0, textOverflow: 'clip' },
+        cellStyle: {
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingInline: 0,
+          textOverflow: 'clip',
+        } as CellStyle,
         cellRenderer: (params: ICellRendererParams<MethodRecord>) => {
           const row = params.data;
           if (!row) return null;
@@ -149,8 +155,11 @@ export function MethodsExplorer() {
       },
       {
         headerName: 'Action',
-        width: 90,
+        width: 92,
+        minWidth: 92,
         sortable: false,
+        resizable: false,
+        cellStyle: { display: 'flex', alignItems: 'center', textOverflow: 'clip' } as CellStyle,
         cellRenderer: (params: ICellRendererParams<MethodRecord>) => {
           const row = params.data;
           if (!row) return null;
@@ -162,7 +171,7 @@ export function MethodsExplorer() {
                 e.stopPropagation();
                 openMethodTab(row.id);
               }}
-              sx={{ height: 24, minHeight: 24, px: 1.25, fontSize: 12 }}
+              sx={{ height: 24, minHeight: 24, minWidth: 56, px: 1.25, fontSize: 12 }}
             >
               Open
             </Button>

@@ -1,10 +1,11 @@
-import { Box, Chip, Divider, FormControlLabel, Stack, Switch, Typography } from '@mui/material';
-import { Activity, ShieldCheck } from 'lucide-react';
+import { Box, Chip, Divider, FormControlLabel, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Activity, Menu, ShieldCheck } from 'lucide-react';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function TopTelemetryBar() {
   const alignEnabled = useWorkbenchStore((s) => s.alignEnabled);
   const setAlignEnabled = useWorkbenchStore((s) => s.setAlignEnabled);
+  const toggleSidebarCollapsed = useWorkbenchStore((s) => s.toggleSidebarCollapsed);
 
   return (
     <Box
@@ -23,6 +24,11 @@ export function TopTelemetryBar() {
       }}
     >
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
+        <Tooltip title="Toggle System Menu (Ctrl+B)">
+          <IconButton size="small" onClick={toggleSidebarCollapsed} aria-label="Toggle system menu">
+            <Menu size={16} />
+          </IconButton>
+        </Tooltip>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
           <Box
             sx={{

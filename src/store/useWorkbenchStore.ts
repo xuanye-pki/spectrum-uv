@@ -24,6 +24,19 @@ export interface ToastNotice {
 
 export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
 
+export type SystemModuleId =
+  | 'instrument'
+  | 'methods'
+  | 'tasks'
+  | 'ipv'
+  | 'reports'
+  | 'reportTemplates'
+  | 'query'
+  | 'auditTrail'
+  | 'recycleBin'
+  | 'administration'
+  | 'profile';
+
 export interface ESignRequest {
   actionLabel: string;
   description: string;
@@ -259,6 +272,8 @@ interface HistoryStack {
 }
 
 interface WorkbenchStoreState {
+  activeModule: SystemModuleId;
+  sidebarCollapsed: boolean;
   methods: MethodRecord[];
   openTabs: Array<'explorer' | number>;
   activeTab: 'explorer' | number;
@@ -272,7 +287,6 @@ interface WorkbenchStoreState {
 
   // Workbench UI state
   activeSection: WorkbenchSection;
-  advancedMode: boolean;
   rightDockOpen: boolean;
   rightDockTab: RightDockTab;
   selectedSampleId: string | null;
@@ -296,6 +310,8 @@ interface WorkbenchStoreState {
   toast: ToastNotice | null;
 
   // Actions
+  setActiveModule: (mod: SystemModuleId) => void;
+  toggleSidebarCollapsed: () => void;
   setAlignEnabled: (v: boolean) => void;
   setActiveTab: (tab: 'explorer' | number) => void;
   openMethodTab: (id: number) => void;
@@ -308,7 +324,6 @@ interface WorkbenchStoreState {
   toggleFavorite: (id: number) => void;
 
   setActiveSection: (sec: WorkbenchSection) => void;
-  setAdvancedMode: (v: boolean) => void;
   setRightDockOpen: (v: boolean) => void;
   setRightDockTab: (tab: RightDockTab) => void;
   setSelectedSampleId: (id: string | null) => void;
@@ -341,6 +356,8 @@ interface WorkbenchStoreState {
 }
 
 export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
+  activeModule: 'methods',
+  sidebarCollapsed: false,
   methods: INITIAL_METHODS,
   openTabs: ['explorer', 101, 102],
   activeTab: 101,
@@ -352,7 +369,6 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   explorerSelectedId: 101,
 
   activeSection: 'dataCollection',
-  advancedMode: true,
   rightDockOpen: true,
   rightDockTab: 'visual',
   selectedSampleId: 's5',
@@ -378,6 +394,9 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     { id: 'a3', time: '11:25:44', user: 'Wang_QC', action: 'LOCK_METHOD', target: 'Pharma_API_UVScan v2', detail: 'Locked after method validation' },
   ],
   toast: null,
+
+  setActiveModule: (mod) => set({ activeModule: mod }),
+  toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
 
   setAlignEnabled: (v) => {
     set({ alignEnabled: v });
@@ -416,12 +435,6 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     })),
 
   setActiveSection: (sec) => set({ activeSection: sec }),
-  setAdvancedMode: (v) =>
-    set((state) => {
-      const basicOnly: WorkbenchSection[] = ['sampleInfo', 'dataCollection', 'output'];
-      const nextSection = !v && !basicOnly.includes(state.activeSection) ? 'dataCollection' : state.activeSection;
-      return { advancedMode: v, activeSection: nextSection };
-    }),
   setRightDockOpen: (v) => set({ rightDockOpen: v }),
   setRightDockTab: (tab) => set({ rightDockTab: tab }),
   setSelectedSampleId: (id) => set({ selectedSampleId: id }),

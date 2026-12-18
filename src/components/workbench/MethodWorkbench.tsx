@@ -9,8 +9,6 @@ import {
   ListItemButton,
   ListItemText,
   Stack,
-  ToggleButton,
-  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -50,13 +48,11 @@ interface MethodWorkbenchProps {
 
 export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   const activeSection = useWorkbenchStore((s) => s.activeSection);
-  const advancedMode = useWorkbenchStore((s) => s.advancedMode);
   const rightDockOpen = useWorkbenchStore((s) => s.rightDockOpen);
   const history = useWorkbenchStore((s) => s.history[method.id]);
 
   const setActiveTab = useWorkbenchStore((s) => s.setActiveTab);
   const setActiveSection = useWorkbenchStore((s) => s.setActiveSection);
-  const setAdvancedMode = useWorkbenchStore((s) => s.setAdvancedMode);
   const setRightDockOpen = useWorkbenchStore((s) => s.setRightDockOpen);
   const setRightDockTab = useWorkbenchStore((s) => s.setRightDockTab);
   const undo = useWorkbenchStore((s) => s.undo);
@@ -78,30 +74,30 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
 
   const navGroups: Array<{
     title: string;
-    items: Array<{ id: WorkbenchSection; label: string; badge?: number; basic: boolean }>;
+    items: Array<{ id: WorkbenchSection; label: string; badge?: number }>;
   }> = [
     {
       title: 'Samples & Sequence',
-      items: [{ id: 'sampleInfo', label: 'Sample Info', badge: method.samples.length, basic: true }],
+      items: [{ id: 'sampleInfo', label: 'Sample Info', badge: method.samples.length }],
     },
     {
       title: 'Instrument & Acquisition',
       items: [
-        { id: 'dataCollection', label: 'Data Collection', basic: true },
-        { id: 'accessories', label: 'Accessories', badge: enabledAccessories, basic: false },
-        { id: 'corrections', label: 'Corrections', basic: false },
+        { id: 'dataCollection', label: 'Data Collection' },
+        { id: 'accessories', label: 'Accessories', badge: enabledAccessories },
+        { id: 'corrections', label: 'Corrections' },
       ],
     },
     {
       title: 'Analysis & Processing',
       items: [
-        ...(isQuant ? [{ id: 'beerLawQuant' as const, label: "Beer's Law Quant", basic: false }] : []),
-        { id: 'processing', label: 'Processing Pipeline', badge: enabledSteps, basic: false },
+        ...(isQuant ? [{ id: 'beerLawQuant' as const, label: "Beer's Law Quant" }] : []),
+        { id: 'processing', label: 'Processing Pipeline', badge: enabledSteps },
       ],
     },
     {
       title: 'Output & Options',
-      items: [{ id: 'output', label: 'Output & Options', basic: true }],
+      items: [{ id: 'output', label: 'Output & Options' }],
     },
   ];
 
@@ -218,19 +214,6 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
         </Stack>
 
         <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={advancedMode ? 'adv' : 'simple'}
-            onChange={(_, v) => v && setAdvancedMode(v === 'adv')}
-            sx={{ '& .MuiToggleButton-root': { height: 28, px: 1.25, fontSize: 12 } }}
-          >
-            <ToggleButton value="simple">Simple</ToggleButton>
-            <ToggleButton value="adv">Advanced</ToggleButton>
-          </ToggleButtonGroup>
-
-          <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
-
           <Tooltip title="Undo (Ctrl+Z)">
             <span>
               <Button
@@ -365,16 +348,13 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           <Panel defaultSize={220} minSize={175} maxSize={300}>
             <Box sx={{ height: '100%', bgcolor: '#F8F9FC', p: 1.25, overflowY: 'auto' }}>
               <Stack spacing={1.75}>
-                {navGroups.map((group) => {
-                  const visibleItems = group.items.filter((it) => advancedMode || it.basic);
-                  if (visibleItems.length === 0) return null;
-                  return (
+                {navGroups.map((group) => (
                     <Box key={group.title}>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, px: 1, display: 'block', mb: 0.5 }}>
                         {group.title}
                       </Typography>
                       <List dense disablePadding>
-                        {visibleItems.map((it) => {
+                        {group.items.map((it) => {
                           const selected = activeSection === it.id;
                           const secIssues = issues.filter((iss) => iss.section === it.id).length;
                           return (
@@ -425,8 +405,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                         })}
                       </List>
                     </Box>
-                  );
-                })}
+                ))}
               </Stack>
             </Box>
           </Panel>

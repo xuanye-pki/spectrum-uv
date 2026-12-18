@@ -3,6 +3,8 @@ import { Alert, Box, Snackbar } from '@mui/material';
 import { validateMethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { TopTelemetryBar } from '@/components/layout/TopTelemetryBar';
+import { SystemSidebar } from '@/components/layout/SystemSidebar';
+import { ModulePlaceholder } from '@/components/layout/ModulePlaceholder';
 import { DocumentTabBar } from '@/components/layout/DocumentTabBar';
 import { BottomStatusBar } from '@/components/layout/BottomStatusBar';
 import { MethodsExplorer } from '@/components/explorer/MethodsExplorer';
@@ -14,6 +16,7 @@ import { FormatTableDialog } from '@/components/dialogs/FormatTableDialog';
 import { AuditTrailDialog } from '@/components/dialogs/AuditTrailDialog';
 
 export default function App() {
+  const activeModule = useWorkbenchStore((s) => s.activeModule);
   const activeTab = useWorkbenchStore((s) => s.activeTab);
   const methods = useWorkbenchStore((s) => s.methods);
   const toast = useWorkbenchStore((s) => s.toast);
@@ -28,7 +31,10 @@ export default function App() {
       const targetTag = (document.activeElement as HTMLElement | null)?.tagName;
       const inInput = targetTag === 'INPUT' || targetTag === 'TEXTAREA';
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        store.toggleSidebarCollapsed();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (store.activeTab === 'explorer') return;
         if (e.shiftKey) {
@@ -74,9 +80,20 @@ export default function App() {
   return (
     <Box sx={{ height: '100vh', width: '100vw', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <TopTelemetryBar />
-      <DocumentTabBar />
-      <Box component="main" sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
-        {activeMethod ? <MethodWorkbench method={activeMethod} /> : <MethodsExplorer />}
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+        <SystemSidebar />
+        <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          {activeModule === 'methods' ? (
+            <>
+              <DocumentTabBar />
+              <Box component="main" sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+                {activeMethod ? <MethodWorkbench method={activeMethod} /> : <MethodsExplorer />}
+              </Box>
+            </>
+          ) : (
+            <ModulePlaceholder moduleId={activeModule} />
+          )}
+        </Box>
       </Box>
       <BottomStatusBar />
 

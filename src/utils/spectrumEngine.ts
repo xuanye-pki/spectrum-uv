@@ -72,6 +72,28 @@ export interface PipelineStepError {
   message: string;
 }
 
+export interface StepPreviewMeta {
+  stepId: string;
+  summary: string;
+  detail?: string;
+  referenceName?: string;
+  referenceSource?: ReferenceSpectrumRecord['source'];
+  referencePoints?: SpectrumPoint[];
+  referenceXUnit?: AbscissaUnit;
+  referenceYUnit?: ProcessOrdinateUnit;
+  normalizeTarget?: number;
+  normalizeReference?: number;
+  normalizeFactor?: number;
+  differenceFactor?: number;
+  originalXRange?: [number, number];
+  originalXUnit?: AbscissaUnit;
+  originalYUnit?: ProcessOrdinateUnit;
+  convertedXRange?: [number, number];
+  convertedXUnit?: AbscissaUnit;
+  convertedYUnit?: ProcessOrdinateUnit;
+  intervalDelta?: number;
+}
+
 export interface ComputedSpectra {
   raw: SpectrumPoint[];
   processed: SpectrumPoint[];
@@ -80,10 +102,16 @@ export interface ComputedSpectra {
   peakParams: PeakTableParams | null;
   xUnit: AbscissaUnit;
   yUnit: ProcessOrdinateUnit;
+  rawXUnit: AbscissaUnit;
+  rawYUnit: ProcessOrdinateUnit;
+  rawStart: number;
+  rawEnd: number;
   rawCompatible: boolean;
   start: number;
   end: number;
   stepErrors: PipelineStepError[];
+  hasImportedReference: boolean;
+  stepMetaById: Record<string, StepPreviewMeta>;
 }
 
 export interface PipelineExecutionResult extends ComputedSpectra {
@@ -93,6 +121,8 @@ export interface PipelineExecutionResult extends ComputedSpectra {
 export interface ComputeSpectraOptions {
   upToStepId?: string;
   referenceSpectra?: ReferenceSpectrumRecord[];
+  highlightedPeak?: DetectedFeature | null;
+  activeStepId?: string | null;
 }
 
 function formatCollectionOrdinateAxisName(ordinate: OrdinateType): string {
@@ -183,7 +213,7 @@ function resolveValidatedReferenceYs(
   expectedXUnit: AbscissaUnit,
   expectedYUnit: ProcessOrdinateUnit,
   library: ReferenceSpectrumRecord[]
-): { ok: true; ys: number[] } | { ok: false; error: string } {
+): { ok: true; ys: number[]; record: ReferenceSpectrumRecord } | { ok: false; error: string } {
   if (!refId && !refName?.trim()) {
     return { ok: false, error: 'Reference spectrum is required' };
   }
@@ -222,7 +252,7 @@ function resolveValidatedReferenceYs(
   if (!ys) {
     return { ok: false, error: 'Reference spectrum data unavailable for current abscissa range' };
   }
-  return { ok: true, ys };
+  return { ok: true, ys, record: rec };
 }
 
 function convertYValue(val: number, from: ProcessOrdinateUnit, to: ProcessOrdinateUnit): number {
@@ -408,12 +438,19 @@ function applySpectralStep(
   xUnit: AbscissaUnit;
   yUnit: ProcessOrdinateUnit;
   breaksRawCompatibility: boolean;
+  meta?: StepPreviewMeta;
+  usedImportedReference?: boolean;
   error?: string;
 } {
   let processed = points;
   let nextXUnit = xUnit;
   let nextYUnit = yUnit;
   let breaksRawCompatibility = false;
+  let meta: StepPreviewMeta | undefined;
+  let usedImportedReference = false;
+  const xShort = ABSCISSA_SHORT_UNIT[xUnit];
+  const inMinX = points.length ? Math.min(points[0].x, points[points.length - 1].x) : 0;
+  const inMaxX = points.length ? Math.max(points[0].x, points[points.length - 1].x) : 0;
 
   switch (step.type) {
     case 'Smooth': {
@@ -440,6 +477,17 @@ function applySpectralStep(
         }
         return { x: pt.x, y: Number(sum.toFixed(5)) };
       });
+      const algoLabel =
+        step.params.smoothType === 'SavitzkyGolay'
+          ? 'Savitzky-Golay'
+          : step.params.smoothType === 'Triangular'
+            ? 'Triangular'
+            : 'Block Average';
+      meta = {
+        stepId: step.id,
+        summary: `${algoLabel} · ${w} pts`,
+        detail: step.params.overRange ? `Applied over ${lo}–${hi} ${xShort}` : `Full range (${inMinX}–${inMaxX} ${xShort})`,
+      };
       break;
     }
     case 'Derivative': {
@@ -458,6 +506,12 @@ function applySpectralStep(
         return { x: pt.x, y: Number((sum / scale).toFixed(6)) };
       });
       breaksRawCompatibility = true;
+      const ordLabel = ['1st', '2nd', '3rd', '4th'][order - 1] ?? `${order}th`;
+      meta = {
+        stepId: step.id,
+        summary: `${ordLabel} derivative · ${w} pts`,
+        detail: `Original ${yUnit} curve hidden (derivative scale differs)`,
+      };
       break;
     }
     case 'Normalize': {
@@ -490,6 +544,21 @@ function applySpectralStep(
       }
       const factor = Math.abs(refVal) > 1e-9 ? target / refVal : 1;
       processed = shifted.map((p) => ({ x: p.x, y: Number((p.y * factor).toFixed(5)) }));
+      const basisLabel =
+        step.params.flag === 'MaximumOrdinate'
+          ? `Max in ${lo}–${hi} ${xShort}`
+          : `At ${step.params.abscissaPoint} ${xShort}`;
+      meta = {
+        stepId: step.id,
+        summary: `Target ${target} ${yUnit} · Ref ${refVal.toFixed(4)} ${yUnit} · Scale ×${factor.toFixed(3)}`,
+        detail:
+          step.params.zeroPoint === 'Off'
+            ? `${basisLabel} · Zero offset: Off`
+            : `${basisLabel} · Zero offset: ${zeroOffset.toFixed(4)} ${yUnit}`,
+        normalizeTarget: target,
+        normalizeReference: refVal,
+        normalizeFactor: factor,
+      };
       break;
     }
     case 'Arithmetic': {
@@ -504,6 +573,10 @@ function applySpectralStep(
           else if (op === 'sqrt') next = Math.sqrt(Math.max(0, p.y));
           return { x: p.x, y: Number(next.toFixed(5)) };
         });
+        meta = {
+          stepId: step.id,
+          summary: `${op}(Sample)`,
+        };
       } else if (step.params.hasParameter) {
         const c = step.params.parameter;
         if (c !== null && Number.isFinite(c) && c !== 0) {
@@ -516,6 +589,10 @@ function applySpectralStep(
             return { x: p.x, y: Number(next.toFixed(5)) };
           });
         }
+        meta = {
+          stepId: step.id,
+          summary: `Sample ${op} ${c ?? '—'} (Constant)`,
+        };
       } else {
         const refRes = resolveValidatedReferenceYs(
           processed.map((p) => p.x),
@@ -535,6 +612,8 @@ function applySpectralStep(
           };
         }
         const refYs = refRes.ys;
+        const refPts = processed.map((p, idx) => ({ x: p.x, y: refYs[idx] ?? 0 }));
+        usedImportedReference = refRes.record.source === 'ImportedFile';
         processed = processed.map((p, idx) => {
           const r = refYs[idx] ?? 0;
           let next = p.y;
@@ -544,6 +623,16 @@ function applySpectralStep(
           else if (op === '/') next = Math.abs(r) > 1e-6 ? p.y / r : p.y;
           return { x: p.x, y: Number(next.toFixed(5)) };
         });
+        meta = {
+          stepId: step.id,
+          summary: `Sample ${op} ${refRes.record.name}`,
+          detail: `Reference source: ${refRes.record.source === 'ImportedFile' ? 'Imported file' : 'Simulated library'}`,
+          referenceName: refRes.record.name,
+          referenceSource: refRes.record.source,
+          referencePoints: refPts,
+          referenceXUnit: nextXUnit,
+          referenceYUnit: nextYUnit,
+        };
       }
       break;
     }
@@ -566,6 +655,8 @@ function applySpectralStep(
         };
       }
       const refYs = refRes.ys;
+      const refPts = processed.map((p, idx) => ({ x: p.x, y: refYs[idx] ?? 0 }));
+      usedImportedReference = refRes.record.source === 'ImportedFile';
       let fac = step.params.factor ?? 1;
       if (step.params.autoFactor) {
         let num = 0;
@@ -580,10 +671,22 @@ function applySpectralStep(
         x: p.x,
         y: Number((p.y - fac * refYs[idx]).toFixed(5)),
       }));
+      meta = {
+        stepId: step.id,
+        summary: `Sample − ${fac.toFixed(3)} × ${refRes.record.name}`,
+        detail: `${step.params.autoFactor ? 'Auto factor' : 'Manual factor'} · ${refRes.record.source === 'ImportedFile' ? 'Imported file' : 'Simulated library'}`,
+        referenceName: refRes.record.name,
+        referenceSource: refRes.record.source,
+        referencePoints: refPts,
+        referenceXUnit: nextXUnit,
+        referenceYUnit: nextYUnit,
+        differenceFactor: fac,
+      };
       break;
     }
     case 'ConvertX': {
       const target = step.params.abscissa;
+      const prevUnit = nextXUnit;
       if (target !== nextXUnit) {
         const converted = processed
           .map((p) => ({ x: convertAbscissaValue(p.x, nextXUnit, target), y: p.y }))
@@ -597,10 +700,24 @@ function applySpectralStep(
         nextXUnit = target;
         breaksRawCompatibility = true;
       }
+      const outMinX = processed.length ? Math.min(processed[0].x, processed[processed.length - 1].x) : inMinX;
+      const outMaxX = processed.length ? Math.max(processed[0].x, processed[processed.length - 1].x) : inMaxX;
+      const outShort = ABSCISSA_SHORT_UNIT[nextXUnit];
+      meta = {
+        stepId: step.id,
+        summary: `${outMinX.toFixed(1)}–${outMaxX.toFixed(1)} ${outShort} · Δ ${step.params.delta} ${outShort}`,
+        detail: `Original: ${inMinX.toFixed(1)}–${inMaxX.toFixed(1)} ${ABSCISSA_SHORT_UNIT[prevUnit]} (raw overlay hidden)`,
+        originalXRange: [inMinX, inMaxX],
+        originalXUnit: prevUnit,
+        convertedXRange: [outMinX, outMaxX],
+        convertedXUnit: nextXUnit,
+        intervalDelta: step.params.delta,
+      };
       break;
     }
     case 'ConvertY': {
       const target = step.params.ordinate;
+      const prevY = nextYUnit;
       if (target !== nextYUnit) {
         processed = processed.map((p) => ({
           x: p.x,
@@ -609,15 +726,38 @@ function applySpectralStep(
         nextYUnit = target;
         breaksRawCompatibility = true;
       }
+      meta = {
+        stepId: step.id,
+        summary: `${prevY} → ${nextYUnit}`,
+        detail:
+          prevY !== nextYUnit
+            ? `Original ${prevY} overlay hidden (incompatible ordinate units)`
+            : `Ordinate unchanged (${nextYUnit})`,
+        originalYUnit: prevY,
+        convertedYUnit: nextYUnit,
+      };
       break;
     }
     case 'Interpolate': {
+      const inLen = processed.length;
       processed = resampleLinear(processed, step.params.start, step.params.end, step.params.delta);
+      const outMinX = processed.length ? Math.min(processed[0].x, processed[processed.length - 1].x) : step.params.start;
+      const outMaxX = processed.length ? Math.max(processed[0].x, processed[processed.length - 1].x) : step.params.end;
+      meta = {
+        stepId: step.id,
+        summary: `${outMinX}–${outMaxX} ${xShort} · Δ ${step.params.delta} ${xShort}`,
+        detail: `Resampled ${inLen} → ${processed.length} pts (source ${inMinX}–${inMaxX} ${xShort})`,
+        originalXRange: [inMinX, inMaxX],
+        originalXUnit: xUnit,
+        convertedXRange: [outMinX, outMaxX],
+        convertedXUnit: xUnit,
+        intervalDelta: step.params.delta,
+      };
       break;
     }
   }
 
-  return { points: processed, xUnit: nextXUnit, yUnit: nextYUnit, breaksRawCompatibility };
+  return { points: processed, xUnit: nextXUnit, yUnit: nextYUnit, breaksRawCompatibility, meta, usedImportedReference };
 }
 
 function detectPeaksAndBases(
@@ -857,10 +997,12 @@ export function executeProcessingPipeline(
   let xUnit: AbscissaUnit = base.xUnit;
   let yUnit: ProcessOrdinateUnit = baseYUnit;
   let rawCompatible = true;
+  let hasImportedReference = false;
   let peaks: DetectedFeature[] = [];
   let peakThreshold: number | null = null;
   let peakParams: PeakTableParams | null = null;
   const stepErrors: PipelineStepError[] = [];
+  const stepMetaById: Record<string, StepPreviewMeta> = {};
   let chainHalted = false;
 
   const evaluateEquationStepAtCurrentState = (
@@ -1010,6 +1152,9 @@ export function executeProcessingPipeline(
       if (rec) {
         sharedSpectra[binding.name] = resolveReferenceSpectrumPoints(rec, xs);
         metadataByVar[binding.name] = {};
+        if (rec.source === 'ImportedFile') {
+          hasImportedReference = true;
+        }
       } else {
         delete sharedSpectra[binding.name];
         delete metadataByVar[binding.name];
@@ -1139,6 +1284,13 @@ export function executeProcessingPipeline(
           const det = detectPeaksAndBases(currentMain, step.params, yUnit);
           peaks = det.peaks;
           peakThreshold = det.threshold;
+          const pkCount = peaks.filter((pk) => pk.kind === 'Peak').length;
+          const baseCount = peaks.filter((pk) => pk.kind === 'Base').length;
+          stepMetaById[step.id] = {
+            stepId: step.id,
+            summary: `${pkCount} peak(s)${step.params.bases ? ` · ${baseCount} base(s)` : ''} · Threshold ≥ ${det.threshold} ${yUnit}`,
+            detail: `Range ${step.params.start}–${step.params.end} ${ABSCISSA_SHORT_UNIT[xUnit]} · Click a row to highlight on chart`,
+          };
         }
       } else if (!chainHalted) {
         const resMain = applySpectralStep(currentMain, step, xUnit, yUnit, refLibrary);
@@ -1151,6 +1303,8 @@ export function executeProcessingPipeline(
           xUnit = resMain.xUnit;
           yUnit = resMain.yUnit;
           if (resMain.breaksRawCompatibility) rawCompatible = false;
+          if (resMain.usedImportedReference) hasImportedReference = true;
+          if (resMain.meta) stepMetaById[step.id] = resMain.meta;
         }
       }
     }
@@ -1216,6 +1370,8 @@ export function executeProcessingPipeline(
     };
   });
 
+  const rawStart = rawMain.length ? Math.min(rawMain[0].x, rawMain[rawMain.length - 1].x) : base.xRange[0];
+  const rawEnd = rawMain.length ? Math.max(rawMain[0].x, rawMain[rawMain.length - 1].x) : base.xRange[1];
   const finalStart = currentMain.length ? Math.min(currentMain[0].x, currentMain[currentMain.length - 1].x) : base.xRange[0];
   const finalEnd = currentMain.length ? Math.max(currentMain[0].x, currentMain[currentMain.length - 1].x) : base.xRange[1];
 
@@ -1227,10 +1383,16 @@ export function executeProcessingPipeline(
     peakParams,
     xUnit,
     yUnit,
+    rawXUnit: base.xUnit,
+    rawYUnit: baseYUnit,
+    rawStart,
+    rawEnd,
     rawCompatible,
     start: finalStart,
     end: finalEnd,
     stepErrors,
+    hasImportedReference,
+    stepMetaById,
     equationRows,
   };
 }
@@ -1444,6 +1606,32 @@ export function buildSpectrumChartOption(
     });
   }
 
+  const activeMeta =
+    mode === 'processing' && options.activeStepId ? computed.stepMetaById[options.activeStepId] : undefined;
+
+  if (mode === 'processing' && activeMeta?.normalizeTarget !== undefined) {
+    markLineData.push({
+      yAxis: activeMeta.normalizeTarget,
+      lineStyle: { color: baselineColor, type: 'dashed', width: spacing.chart.line },
+      label: {
+        position: 'insideEndTop',
+        distance: 4,
+        formatter: `Target ${activeMeta.normalizeTarget} ${yUnit}`,
+        color: baselineColor,
+        fontSize: 11,
+      },
+    });
+  }
+
+  if (mode === 'processing' && options.highlightedPeak) {
+    const pk = options.highlightedPeak;
+    markLineData.push({
+      xAxis: pk.x,
+      lineStyle: { color: palette.accent, type: 'dashed', width: spacing.chart.selectedLine },
+      label: { show: false },
+    });
+  }
+
   const series: EChartsOption['series'] = [];
   if (rawCompatible || mode !== 'processing') {
     series.push({
@@ -1453,6 +1641,25 @@ export function buildSpectrumChartOption(
       showSymbol: false,
       lineStyle: { width: spacing.chart.line, type: 'dashed', color: rawCurve },
       itemStyle: { color: rawCurve },
+      smooth: false,
+    });
+  }
+
+  if (
+    mode === 'processing' &&
+    activeMeta?.referencePoints &&
+    activeMeta.referencePoints.length > 0 &&
+    activeMeta.referenceXUnit === xUnit &&
+    activeMeta.referenceYUnit === yUnit
+  ) {
+    const displayRef = decimateForChart(activeMeta.referencePoints);
+    series.push({
+      name: `Ref: ${activeMeta.referenceName ?? 'Spectrum'}`,
+      type: 'line',
+      data: displayRef.map((p) => [p.x, p.y]),
+      showSymbol: false,
+      lineStyle: { width: spacing.chart.line, type: 'dotted', color: changeoverColor },
+      itemStyle: { color: changeoverColor },
       smooth: false,
     });
   }
@@ -1469,8 +1676,15 @@ export function buildSpectrumChartOption(
   });
 
   if (mode === 'processing' && peaks.length > 0) {
-    const peakPoints = peaks.filter((p) => p.kind === 'Peak');
-    const basePoints = peaks.filter((p) => p.kind === 'Base');
+    const isHighlighted = (p: DetectedFeature) =>
+      Boolean(
+        options.highlightedPeak &&
+          options.highlightedPeak.kind === p.kind &&
+          Math.abs(options.highlightedPeak.x - p.x) < 1e-6 &&
+          Math.abs(options.highlightedPeak.y - p.y) < 1e-6
+      );
+    const peakPoints = peaks.filter((p) => p.kind === 'Peak' && !isHighlighted(p));
+    const basePoints = peaks.filter((p) => p.kind === 'Base' && !isHighlighted(p));
     if (peakPoints.length > 0) {
       series.push({
         name: 'Peaks',
@@ -1512,6 +1726,32 @@ export function buildSpectrumChartOption(
         },
       });
     }
+    if (options.highlightedPeak) {
+      const pk = options.highlightedPeak;
+      series.push({
+        name: `Selected ${pk.kind}`,
+        type: 'scatter',
+        symbol: pk.kind === 'Base' ? 'diamond' : 'circle',
+        data: [[pk.x, pk.y]],
+        symbolSize: spacing.chart.marker * 3.2,
+        z: 10,
+        itemStyle: {
+          color: palette.accent,
+          borderColor: palette.surface,
+          borderWidth: 2,
+        },
+        label: {
+          show: true,
+          position: pk.kind === 'Base' ? 'bottom' : 'top',
+          distance: 6,
+          formatter: `${pk.x.toFixed(1)} ${ABSCISSA_SHORT_UNIT[xUnit]} (${pk.y.toFixed(3)})`,
+          fontSize: 11,
+          fontWeight: 600,
+          fontFamily: typography.chartLabel.fontFamily,
+          color: palette.accent,
+        },
+      });
+    }
   }
 
   const xAxisName = mode === 'processing' ? ABSCISSA_UNIT_LABELS[xUnit] : 'Wavelength (nm)';
@@ -1536,11 +1776,13 @@ export function buildSpectrumChartOption(
       valueFormatter: (val) => (typeof val === 'number' ? val.toFixed(4) : String(val ?? '—')),
     },
     legend: {
+      type: 'scroll',
       top: 0,
       left: 0,
       itemWidth: 14,
       itemHeight: 8,
-      itemGap: 12,
+      itemGap: 10,
+      pageIconSize: 10,
       textStyle: {
         fontSize: 11,
         fontFamily: typography.chartLabel.fontFamily,
@@ -1550,7 +1792,7 @@ export function buildSpectrumChartOption(
     grid: {
       left: 62,
       right: 16,
-      top: 30,
+      top: 38,
       bottom: 40,
     },
     xAxis: {

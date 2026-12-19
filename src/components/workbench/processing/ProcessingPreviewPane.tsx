@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
+  Button,
   Paper,
   Stack,
   Tab,
@@ -82,6 +83,7 @@ export function ProcessingPreviewPane({
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
   const [scope, setScope] = useState<'final' | 'selected'>('final');
   const [eqView, setEqView] = useState<'current' | 'all' | 'spectrum'>('current');
+  const [selectedPeakIndex, setSelectedPeakIndex] = useState<number | null>(null);
 
   const activeColHeaderRef = useRef<HTMLTableCellElement | null>(null);
 
@@ -98,13 +100,25 @@ export function ProcessingPreviewPane({
     [method, chain, upToStepId, referenceSpectra]
   );
 
+  // Clear highlighted peak if it is no longer valid in the current pipeline output
+  useEffect(() => {
+    setSelectedPeakIndex((prev) => (prev !== null && prev < pipeline.peaks.length ? prev : null));
+  }, [pipeline.peaks.length, selectedStepId, scope]);
+
+  const highlightedPeak =
+    selectedPeakIndex !== null && selectedPeakIndex < pipeline.peaks.length
+      ? pipeline.peaks[selectedPeakIndex]
+      : null;
+
   const chartOption = useMemo(
     () =>
       buildSpectrumChartOption(method, 'processing', themeMode, {
         upToStepId: chain === 'preProcessChain' ? upToStepId : undefined,
         referenceSpectra,
+        highlightedPeak,
+        activeStepId: chain === 'preProcessChain' ? (activeStep?.id ?? null) : null,
       }),
-    [method, chain, themeMode, upToStepId, referenceSpectra]
+    [method, chain, themeMode, upToStepId, referenceSpectra, highlightedPeak, activeStep?.id]
   );
 
   // Auto-scroll the active equation column into view when viewing the full results table
@@ -120,6 +134,8 @@ export function ProcessingPreviewPane({
   const hasEquationColumns = allEquationCols.length > 0;
   const showScopeToggle = method[chain].length > 1;
   const xShort = ABSCISSA_SHORT_UNIT[pipeline.xUnit];
+  const rawXShort = ABSCISSA_SHORT_UNIT[pipeline.rawXUnit];
+  const activeStepMeta = activeStep ? pipeline.stepMetaById[activeStep.id] ?? null : null;
 
   const activeStepError = activeStep
     ? pipeline.stepErrors.find((e) => e.stepId === activeStep.id) ?? null
@@ -442,7 +458,14 @@ export function ProcessingPreviewPane({
             <ToggleButton value="final">Final</ToggleButton>
           </ToggleButtonGroup>
         )}
-        <span className="wb-pill">Synthetic preview</span>
+        {pipeline.hasImportedReference ? (
+          <>
+            <span className="wb-pill">Synthetic sample</span>
+            <span className="wb-pill">Imported ref</span>
+          </>
+        ) : (
+          <span className="wb-pill">Synthetic preview</span>
+        )}
       </Stack>
     </Box>
   );
@@ -530,19 +553,71 @@ export function ProcessingPreviewPane({
       ) : (
         <>
           {isPostOnly && renderAllEquationsTableNode(false)}
+          {!isDiscrete && activeStep && !activeStep.enabled && (
+            <Paper variant="outlined" sx={{ px: 1, py: 0.65, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
+              <Typography variant="caption" color="text.secondary">
+                Step <strong>{activeStep.name}</strong> is disabled and excluded from this preview.
+              </Typography>
+            </Paper>
+          )}
+          {!isDiscrete && activeStep && activeStep.enabled && activeStepMeta && (
+            <Paper
+              variant="outlined"
+              sx={{
+                px: 1,
+                py: 0.65,
+                borderColor: 'var(--wb-rule)',
+                bgcolor: 'var(--wb-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 0.2,
+              }}
+            >
+              <Typography variant="caption" className="tabular-nums" sx={{ fontWeight: 600, color: 'var(--wb-text)' }}>
+                {activeStep.name}: {activeStepMeta.summary}
+              </Typography>
+              {activeStepMeta.detail && (
+                <Typography variant="caption" color="text.secondary" className="tabular-nums">
+                  {activeStepMeta.detail}
+                </Typography>
+              )}
+            </Paper>
+          )}
+          {!isDiscrete && !pipeline.rawCompatible && (!activeStepMeta?.detail?.includes('hidden')) && (
+            <Typography variant="caption" color="text.secondary" className="tabular-nums">
+              Original: {pipeline.rawStart.toFixed(1)}–{pipeline.rawEnd.toFixed(1)} {rawXShort}, {pipeline.rawYUnit} (raw overlay hidden due to unit/scale change)
+            </Typography>
+          )}
           {!isDiscrete && <SpectrumChart option={chartOption} height={docked ? 200 : isPostOnly ? 190 : 225} />}
 
           {!isDiscrete && pipeline.peakParams && (
             <Box>
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-                Detected Features ({pipeline.peaks.length})
-              </Typography>
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                  Detected Features ({pipeline.peaks.length})
+                </Typography>
+                {highlightedPeak && (
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                    <Typography variant="caption" className="tabular-nums" sx={{ color: 'var(--wb-accent)', fontWeight: 600 }}>
+                      {highlightedPeak.kind} {formatDecimalNumber(highlightedPeak.x, pipeline.peakParams.abscissaDS)} {xShort}
+                    </Typography>
+                    <Button
+                      size="small"
+                      variant="text"
+                      onClick={() => setSelectedPeakIndex(null)}
+                      sx={{ minHeight: 18, minWidth: 0, py: 0, px: 0.5, fontSize: typography.labelSm.fontSize }}
+                    >
+                      Clear
+                    </Button>
+                  </Stack>
+                )}
+              </Stack>
               {pipeline.peaks.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
                   No peaks or bases matched current threshold
                 </Typography>
               ) : (
-                <Table size="small" className="tabular-nums">
+                <Table size="small" className="tabular-nums" aria-label="Detected peak features">
                   <TableHead>
                     <TableRow>
                       <TableCell sx={{ py: 0.5 }}>#</TableCell>
@@ -556,18 +631,43 @@ export function ProcessingPreviewPane({
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {pipeline.peaks.map((pk, idx) => (
-                      <TableRow key={`${pk.kind}_${pk.x}_${idx}`}>
-                        <TableCell sx={{ py: 0.5 }}>{idx + 1}</TableCell>
-                        <TableCell sx={{ py: 0.5 }}>{pk.kind}</TableCell>
-                        <TableCell align="right" sx={{ py: 0.5, fontWeight: 600 }}>
-                          {formatDecimalNumber(pk.x, pipeline.peakParams!.abscissaDS)}
-                        </TableCell>
-                        <TableCell align="right" sx={{ py: 0.5 }}>
-                          {formatDecimalNumber(pk.y, pipeline.peakParams!.ordinateDS)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {pipeline.peaks.map((pk, idx) => {
+                      const isSelected = selectedPeakIndex === idx;
+                      const toggleSelect = () => setSelectedPeakIndex((prev) => (prev === idx ? null : idx));
+                      return (
+                        <TableRow
+                          key={`${pk.kind}_${pk.x}_${idx}`}
+                          hover
+                          selected={isSelected}
+                          aria-selected={isSelected}
+                          tabIndex={0}
+                          onClick={toggleSelect}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              toggleSelect();
+                            }
+                          }}
+                          sx={{
+                            cursor: 'pointer',
+                            bgcolor: isSelected ? 'var(--wb-selection)' : undefined,
+                            '&:hover': { bgcolor: isSelected ? 'var(--wb-selection)' : 'var(--wb-subtle)' },
+                            '& td': {
+                              color: isSelected ? 'var(--wb-accent)' : undefined,
+                            },
+                          }}
+                        >
+                          <TableCell sx={{ py: 0.5 }}>{idx + 1}</TableCell>
+                          <TableCell sx={{ py: 0.5 }}>{pk.kind}</TableCell>
+                          <TableCell align="right" sx={{ py: 0.5, fontWeight: 600 }}>
+                            {formatDecimalNumber(pk.x, pipeline.peakParams!.abscissaDS)}
+                          </TableCell>
+                          <TableCell align="right" sx={{ py: 0.5 }}>
+                            {formatDecimalNumber(pk.y, pipeline.peakParams!.ordinateDS)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}

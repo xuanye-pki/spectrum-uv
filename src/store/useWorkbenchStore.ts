@@ -912,6 +912,8 @@ interface WorkbenchStoreState {
     stepId?: string;
   }) => { ok: boolean; renamedCount: number };
   formatDrafts: Partial<Record<number, MethodRecord['tableFormat']>>;
+  equationStudioOpen: boolean;
+  setEquationStudioOpen: (open: boolean) => void;
   auditDialogOpen: boolean;
   eSignRequest: ESignRequest | null;
 
@@ -1188,6 +1190,8 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     return { ok: !hasEnabledBlockingError, renamedCount: totalRenamed };
   },
   formatDrafts: {},
+  equationStudioOpen: false,
+  setEquationStudioOpen: (open) => set({ equationStudioOpen: open }),
   auditDialogOpen: false,
   eSignRequest: null,
 

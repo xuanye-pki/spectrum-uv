@@ -83,7 +83,7 @@ test.describe('Processing configuration E2E workflows', () => {
     await expect(studioDialog.getByRole('button', { name: 'Restore Equation Studio' })).toBeVisible();
     await studioDialog.getByRole('button', { name: 'Restore Equation Studio' }).click();
 
-    await studioDialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await studioDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(studioDialog).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Expand' })).toBeFocused();
   });
@@ -323,5 +323,137 @@ test.describe('Processing configuration E2E workflows', () => {
       await page.getByRole('button', { name: toggleName, exact: true }).click();
       await expect(page.getByLabel('Variable Name')).toBeVisible();
     }
+  });
+
+  test('T05: Equation Studio isolated shadow draft (Cancel preserves inline edits, Esc dirty guard, Apply atomic single Undo, shortcut isolation)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Post-Processing/ }).click();
+
+    const listbox = page.getByRole('listbox', { name: /Post-Processing pipeline steps/ });
+    const options = listbox.getByRole('option');
+    const varInput = page.getByLabel('Variable Name');
+    const exprBox = page.getByRole('combobox', { name: 'Formula expression' });
+
+    // Create a downstream equation referencing Purity_260_280
+    await page.getByRole('button', { name: 'Add Equation' }).click();
+    await expect(options).toHaveCount(2);
+    await exprBox.fill('[Purity_260_280] * 2');
+
+    // Return to Eq1 and make an unsaved inline edit before opening Studio
+    await options.nth(0).click();
+    const inlineEditedExpr = 'Yval([All], 260) / Yval([All], 280) + 0.01';
+    await exprBox.fill(inlineEditedExpr);
+    await expect(exprBox).toHaveValue(inlineEditedExpr);
+
+    // Open Equation Studio
+    await page.getByRole('button', { name: 'Expand' }).click();
+    const studioDialog = page.getByRole('dialog');
+    await expect(studioDialog).toBeVisible();
+
+    // Outer Ctrl+S and F5 shortcuts must be blocked while Studio is open
+    await page.keyboard.press('Control+s');
+    await page.keyboard.press('F5');
+    await expect(page.getByText('Method "DNA_Purity_260_280" saved')).toHaveCount(0);
+    await expect(page.getByText(/Running "DNA_Purity_260_280"/)).toHaveCount(0);
+
+    // Edit variable name, precision, and formula in Studio shadow draft
+    const studioVarInput = studioDialog.getByLabel('Variable Name');
+    await studioVarInput.fill('Purity_Studio');
+    await expect(studioDialog.getByText(/Will update \d+ reference\(s\) on Apply/)).toBeVisible();
+    await expect(studioDialog.getByText(/Downstream Impact \(1\)/)).toBeVisible();
+
+    // Pressing Escape when dirty shows discard confirmation; Keep editing preserves Studio draft
+    await page.keyboard.press('Escape');
+    const discardDialog = page.getByRole('dialog', { name: 'Discard Equation Studio changes?' });
+    await expect(discardDialog).toBeVisible();
+    await discardDialog.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(discardDialog).toHaveCount(0);
+    await expect(studioVarInput).toHaveValue('Purity_Studio');
+
+    // Clicking Cancel discards Studio edits while preserving prior inline edit
+    await studioDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(studioDialog).toHaveCount(0);
+    await expect(varInput).toHaveValue('Purity_260_280');
+    await expect(exprBox).toHaveValue(inlineEditedExpr);
+
+    // Re-open Studio, rename + adjust decimal places, and Apply atomically
+    await page.getByRole('button', { name: 'Expand' }).click();
+    await expect(studioDialog).toBeVisible();
+    await studioDialog.getByLabel('Variable Name').fill('Purity_Studio');
+    await studioDialog.getByRole('combobox', { name: 'Decimal Places' }).click();
+    await page.getByRole('option', { name: '3', exact: true }).click();
+    await studioDialog.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(studioDialog).toHaveCount(0);
+
+    // Main workbench updates immediately without auto-saving the method
+    await expect(varInput).toHaveValue('Purity_Studio');
+    const openWorkspaces = page.getByRole('navigation', { name: 'Open workspaces' });
+    await expect(openWorkspaces.getByRole('button', { name: 'DNA_Purity_260_280 Unsaved changes' })).toBeVisible();
+
+    // Downstream Eq2 formula cascaded to [Purity_Studio] * 2
+    await options.nth(1).click();
+    await expect(exprBox).toHaveValue('[Purity_Studio] * 2');
+
+    // Single Undo reverts the entire Studio Apply transaction back to pre-Studio inline state
+    await page.getByRole('tab', { name: 'Formula' }).focus();
+    await page.keyboard.press('Control+z');
+    await expect(exprBox).toHaveValue('[Purity_260_280] * 2');
+    await options.nth(0).click();
+    await expect(varInput).toHaveValue('Purity_260_280');
+    await expect(exprBox).toHaveValue(inlineEditedExpr);
+  });
+
+  test('T09 & PV-01: read-only Studio Esc exit, PeakTable row click chart highlight, and ConvertX unit summary', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // T09: Open read-only approved method Protein_BCA_562 -> open Studio -> verify Close only & Esc exit
+    const openWorkspaces = page.getByRole('navigation', { name: 'Open workspaces' });
+    await openWorkspaces.getByRole('button', { name: /^Protein_BCA_562/ }).click();
+    await page.getByRole('button', { name: /Processing/ }).click();
+    await page.getByRole('button', { name: 'Expand' }).click();
+
+    const studioDialog = page.getByRole('dialog');
+    await expect(studioDialog).toBeVisible();
+    await expect(studioDialog.getByText('Read-only method')).toBeVisible();
+    await expect(studioDialog.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+    await expect(studioDialog.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
+
+    // Search works in read-only mode, Esc exits cleanly and restores focus to Expand
+    await studioDialog.getByLabel('Search variables').fill('Sample');
+    await page.keyboard.press('Escape');
+    await expect(studioDialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Expand' })).toBeFocused();
+
+    // PV-01: Open Scan method Pharma_API_UVScan to test PeakTable row-click highlight in Preview
+    await openWorkspaces.getByRole('button', { name: 'Methods', exact: true }).click();
+    await page.locator('.ag-row').filter({ hasText: 'Pharma_API_UVScan' }).first().dblclick();
+    await page.getByRole('button', { name: /Processing/ }).click();
+    await page.getByRole('tab', { name: 'Preview' }).click();
+
+    const peakTable = page.getByRole('table', { name: 'Detected peak features' });
+    await expect(peakTable).toBeVisible();
+    const firstPeakRow = peakTable.locator('tbody tr').first();
+    await firstPeakRow.click();
+    await expect(firstPeakRow).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('button', { name: 'Clear', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(firstPeakRow).toHaveAttribute('aria-selected', 'false');
+
+    // Create a blank Scan method and add ConvertX to verify incompatible unit overlay suppression summary
+    await openWorkspaces.getByRole('button', { name: 'Methods', exact: true }).click();
+    await page.getByRole('button', { name: 'New Method' }).click();
+    const newDialog = page.getByRole('dialog');
+    await newDialog.getByRole('button', { name: /Full-Spectrum Scan/ }).click();
+    await newDialog.getByRole('button', { name: 'Create Method' }).click();
+
+    await page.getByRole('button', { name: /Processing/ }).click();
+    await page.getByRole('button', { name: 'Add Step' }).click();
+    await page.getByRole('menuitem', { name: /Convert X/ }).click();
+    await page.getByRole('tab', { name: 'Preview' }).click();
+    await expect(page.getByText(/raw overlay hidden/i)).toBeVisible();
   });
 });

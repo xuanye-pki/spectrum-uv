@@ -26,6 +26,7 @@ import {
   type ExprNode,
   findVariableReferencesInExpression,
   parseEquationAst,
+  renameEquationReferences,
   validateEquationSyntax,
 } from '@/utils/equationEngine';
 import { activeColumns } from '@/utils/sampleTable';
@@ -2175,3 +2176,123 @@ export function processingIssues(
 
   return issues;
 }
+
+export interface EquationStudioShadowResult {
+  shadowMethod: MethodRecord;
+  effectiveStep: EquationStep;
+  variableError: string | null;
+  renamedCount: number;
+  downstreamDependents: EquationStep[];
+}
+
+/**
+ * Builds an isolated shadow MethodRecord for Equation Studio preview & validation
+ * without mutating the workbench store or polluting Undo history.
+ */
+export function buildEquationStudioShadowMethod(
+  method: MethodRecord,
+  chain: ProcessChainKey,
+  draftStep: EquationStep,
+  varNameInput: string,
+  varOrigin: string
+): EquationStudioShadowResult {
+  const shadowMethod = JSON.parse(JSON.stringify(method)) as MethodRecord;
+  const idx = shadowMethod[chain].findIndex((s) => s.id === draftStep.id);
+  const clonedDraft = JSON.parse(JSON.stringify(draftStep)) as EquationStep;
+  if (idx >= 0) {
+    shadowMethod[chain][idx] = clonedDraft;
+  }
+
+  const variableError = validateEquationVariableName(method, draftStep.id, varNameInput);
+  const cleanVar = varNameInput.trim();
+  const origin = varOrigin.trim();
+  let renamedCount = 0;
+
+  if (!variableError && cleanVar) {
+    clonedDraft.params.variableName = cleanVar;
+    if (origin && cleanVar !== origin) {
+      renamedCount = renameEquationReferences(shadowMethod, origin, cleanVar, chain, draftStep.id);
+    }
+  } else {
+    clonedDraft.params.variableName = varNameInput;
+  }
+
+  syncEquationColumns(shadowMethod);
+  const downstreamDependents = findDownstreamEquationDependents(shadowMethod, chain, draftStep.id);
+  const effectiveStep =
+    (idx >= 0 ? (shadowMethod[chain][idx] as EquationStep) : null) ?? clonedDraft;
+
+  return {
+    shadowMethod,
+    effectiveStep,
+    variableError,
+    renamedCount,
+    downstreamDependents,
+  };
+}
+
+export interface EquationStudioValidationResult {
+  ok: boolean;
+  selfIssues: ValidationIssue[];
+  downstreamIssues: ValidationIssue[];
+  blockingIssues: ValidationIssue[];
+}
+
+/**
+ * Validates an Equation Studio shadow draft before transactional Apply:
+ * blocks when the edited step (if enabled) has errors OR introduces new errors in downstream steps.
+ */
+export function validateEquationStudioApply(
+  baseMethod: MethodRecord,
+  shadowMethod: MethodRecord,
+  chain: ProcessChainKey,
+  stepId: string,
+  referenceSpectra: ReferenceSpectrumRecord[] = REFERENCE_SPECTRUM_LIBRARY
+): EquationStudioValidationResult {
+  const editedStep = shadowMethod[chain].find((s) => s.id === stepId);
+  if (!editedStep || editedStep.type !== 'Equation' || !editedStep.enabled) {
+    return { ok: true, selfIssues: [], downstreamIssues: [], blockingIssues: [] };
+  }
+
+  const prefix = `proc-${stepId}-`;
+  const shadowIssues = processingIssues(shadowMethod, referenceSpectra);
+  const selfIssues = shadowIssues.filter((i) => i.fieldId.startsWith(prefix));
+
+  // Collect IDs of downstream steps (after stepId in same chain, plus postProcessChain if editing preProcessChain)
+  const downstreamIds = new Set<string>();
+  const srcIdx = shadowMethod[chain].findIndex((s) => s.id === stepId);
+  if (srcIdx >= 0) {
+    for (let i = srcIdx + 1; i < shadowMethod[chain].length; i++) {
+      downstreamIds.add(shadowMethod[chain][i].id);
+    }
+    if (chain === 'preProcessChain') {
+      for (const s of shadowMethod.postProcessChain) {
+        downstreamIds.add(s.id);
+      }
+    }
+  }
+
+  const baseIssueKeys = new Set(
+    processingIssues(baseMethod, referenceSpectra).map((i) => `${i.fieldId}::${i.message}`)
+  );
+  const downstreamIssues = shadowIssues.filter((i) => {
+    let belongsDownstream = false;
+    for (const did of downstreamIds) {
+      if (i.fieldId.startsWith(`proc-${did}-`)) {
+        belongsDownstream = true;
+        break;
+      }
+    }
+    if (!belongsDownstream) return false;
+    return !baseIssueKeys.has(`${i.fieldId}::${i.message}`);
+  });
+
+  const blockingIssues = [...selfIssues, ...downstreamIssues];
+  return {
+    ok: blockingIssues.length === 0,
+    selfIssues,
+    downstreamIssues,
+    blockingIssues,
+  };
+}
+

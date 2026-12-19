@@ -17,7 +17,11 @@ export default function MethodsWorkspace() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const store = useWorkbenchStore.getState();
-      if ((store.activeTab !== 'explorer' && store.formatDrafts[store.activeTab]) || store.eSignRequest) {
+      if (
+        (store.activeTab !== 'explorer' && store.formatDrafts[store.activeTab]) ||
+        store.eSignRequest ||
+        store.equationStudioOpen
+      ) {
         if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) e.preventDefault();
         return;
       }

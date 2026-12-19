@@ -59,8 +59,10 @@ import { makeEquationVarDraftKey, useWorkbenchStore } from '@/store/useWorkbench
 import {
   ABSCISSA_SHORT_UNIT,
   analyzeEquationTargetTable,
+  buildEquationStudioShadowMethod,
   buildEquationVariables,
   formatDecimalNumber,
+  validateEquationStudioApply,
   validateEquationVariableName,
   type StepChainContext,
 } from '@/utils/processingChain';
@@ -72,6 +74,7 @@ import {
   getActiveFunctionHint,
   getEquationCompletions,
   normalizeConditionTone,
+  renameEquationReferences,
   sampleCoordinate,
   validateEquationSyntax,
   type EquationFunctionCategory,
@@ -94,6 +97,13 @@ interface EquationEditorProps {
   pristineEmpty?: boolean;
   onConsumedAutoFocus?: () => void;
   onMarkInteracted?: () => void;
+}
+
+interface StudioDraftState {
+  step: EquationStep;
+  varNameInput: string;
+  varOrigin: string;
+  initialSnapshot: string;
 }
 
 const CONDITION_OPERATORS: Array<{ value: ConditionOperator; label: string }> = [
@@ -227,10 +237,14 @@ export function EquationEditor({
   const setEquationVarDraft = useWorkbenchStore((s) => s.setEquationVarDraft);
   const clearEquationVarDraft = useWorkbenchStore((s) => s.clearEquationVarDraft);
   const flushEquationVarDraft = useWorkbenchStore((s) => s.flushEquationVarDraft);
+  const setEquationStudioOpen = useWorkbenchStore((s) => s.setEquationStudioOpen);
   const notify = useWorkbenchStore((s) => s.notify);
 
   const [activeTab, setActiveTab] = useState<'formula' | 'column' | 'conditional'>('formula');
   const [studioOpen, setStudioOpen] = useState(false);
+  const [studioDraft, setStudioDraft] = useState<StudioDraftState | null>(null);
+  const [studioApplyError, setStudioApplyError] = useState<string | null>(null);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const [studioMaximized, setStudioMaximized] = useState(false);
   const [studioLeftOpen, setStudioLeftOpen] = useState(true);
   const [studioRightOpen, setStudioRightOpen] = useState(true);
@@ -250,18 +264,64 @@ export function EquationEditor({
   const [renameNotice, setRenameNotice] = useState('');
   const [checkFeedback, setCheckFeedback] = useState<{ tone: 'success' | 'warning' | 'error'; text: string } | null>(null);
 
-  const p = step.params;
-  const formulaLocked = readOnly || Boolean(p.favoriteId);
-  const varOriginRef = useRef(p.variableName);
+  useEffect(() => {
+    setEquationStudioOpen(studioOpen);
+    return () => {
+      if (studioOpen) setEquationStudioOpen(false);
+    };
+  }, [studioOpen, setEquationStudioOpen]);
 
-  const displayedVarName = activeStoreDraft ? activeStoreDraft.draft : p.variableName;
-  const displayedVarError = useMemo(
+  const studioShadow = useMemo(
     () =>
-      activeStoreDraft
-        ? validateEquationVariableName(method, step.id, activeStoreDraft.draft) ?? activeStoreDraft.error
-        : validateEquationVariableName(method, step.id, p.variableName),
-    [activeStoreDraft, method, step.id, p.variableName]
+      studioOpen && studioDraft
+        ? buildEquationStudioShadowMethod(
+            method,
+            chain,
+            studioDraft.step,
+            studioDraft.varNameInput,
+            studioDraft.varOrigin
+          )
+        : null,
+    [studioOpen, studioDraft, method, chain]
   );
+
+  const isStudioDirty = useMemo(() => {
+    if (!studioOpen || !studioDraft) return false;
+    return (
+      JSON.stringify({ step: studioDraft.step, varNameInput: studioDraft.varNameInput }) !==
+      studioDraft.initialSnapshot
+    );
+  }, [studioOpen, studioDraft]);
+
+  const activeMethod = studioShadow?.shadowMethod ?? method;
+  const activeStep = studioShadow?.effectiveStep ?? step;
+  const p = activeStep.params;
+  const formulaLocked = readOnly || Boolean(p.favoriteId);
+  const varOriginRef = useRef(step.params.variableName);
+
+  const displayedVarName =
+    studioOpen && studioDraft
+      ? studioDraft.varNameInput
+      : activeStoreDraft
+        ? activeStoreDraft.draft
+        : step.params.variableName;
+  const displayedVarError = useMemo(() => {
+    if (studioOpen && studioShadow) {
+      return studioShadow.variableError;
+    }
+    return activeStoreDraft
+      ? validateEquationVariableName(method, step.id, activeStoreDraft.draft) ?? activeStoreDraft.error
+      : validateEquationVariableName(method, step.id, step.params.variableName);
+  }, [studioOpen, studioShadow, activeStoreDraft, method, step.id, step.params.variableName]);
+  const displayedVarHint = useMemo(() => {
+    if (displayedVarError) return undefined;
+    if (studioOpen && studioShadow) {
+      return studioShadow.renamedCount > 0
+        ? `Will update ${studioShadow.renamedCount} reference(s) on Apply`
+        : undefined;
+    }
+    return renameNotice || undefined;
+  }, [displayedVarError, studioOpen, studioShadow, renameNotice]);
 
   const [yvalOpen, setYvalOpen] = useState(false);
   const [yvalCoord, setYvalCoord] = useState('');
@@ -281,9 +341,9 @@ export function EquationEditor({
 
   useEffect(() => {
     if (!activeStoreDraft) {
-      varOriginRef.current = p.variableName;
+      varOriginRef.current = step.params.variableName;
     }
-  }, [step.id, p.variableName, activeStoreDraft]);
+  }, [step.id, step.params.variableName, activeStoreDraft]);
 
   useEffect(() => {
     if (equationSubTabRequest && equationSubTabRequest.stepId === step.id) {
@@ -311,8 +371,8 @@ export function EquationEditor({
   }, [autoFocusFormula, studioOpen, formulaLocked, onConsumedAutoFocus]);
 
   const variables = useMemo(
-    () => buildEquationVariables(method, chain, stepIndex),
-    [method, chain, stepIndex]
+    () => buildEquationVariables(activeMethod, chain, stepIndex),
+    [activeMethod, chain, stepIndex]
   );
 
   const completions = useMemo(
@@ -346,8 +406,8 @@ export function EquationEditor({
   }, [variables, p.variableName]);
 
   const previewRows = useMemo(
-    () => (studioOpen ? computeEquationPreviewRows(method, chain, { referenceSpectra }) : []),
-    [studioOpen, method, chain, referenceSpectra]
+    () => (studioOpen ? computeEquationPreviewRows(activeMethod, chain, { referenceSpectra }) : []),
+    [studioOpen, activeMethod, chain, referenceSpectra]
   );
 
   useLayoutEffect(() => {
@@ -362,6 +422,16 @@ export function EquationEditor({
   });
 
   const updateEquation = (mutator: (eq: EquationStep) => void, recordUndo = true) => {
+    if (studioOpen) {
+      setStudioApplyError(null);
+      setStudioDraft((prev) => {
+        if (!prev) return prev;
+        const nextStep = JSON.parse(JSON.stringify(prev.step)) as EquationStep;
+        mutator(nextStep);
+        return { ...prev, step: nextStep };
+      });
+      return;
+    }
     mutateActiveMethod(
       (m) => {
         const target = m[chain].find((s) => s.id === step.id);
@@ -374,6 +444,7 @@ export function EquationEditor({
   };
 
   const commitVariableRename = () => {
+    if (studioOpen) return;
     const res = flushEquationVarDraft({ methodId: method.id, chain, stepId: step.id });
     if (res.ok) {
       setRenameNotice(res.renamedCount > 0 ? `Updated ${res.renamedCount} reference(s)` : '');
@@ -385,7 +456,7 @@ export function EquationEditor({
     setInsertAnchor(null);
     onMarkInteracted?.();
     setCheckFeedback(null);
-    updateEquation((eq) => {
+    const applyToEq = (eq: EquationStep) => {
       eq.name = fav.name;
       eq.params.favoriteId = fav.id;
       eq.params.name = fav.name;
@@ -401,7 +472,18 @@ export function EquationEditor({
         trueAction: { ...fav.condition.trueAction },
         falseAction: { ...fav.condition.falseAction },
       };
-    });
+    };
+    if (studioOpen) {
+      setStudioApplyError(null);
+      setStudioDraft((prev) => {
+        if (!prev) return prev;
+        const nextStep = JSON.parse(JSON.stringify(prev.step)) as EquationStep;
+        applyToEq(nextStep);
+        return { ...prev, step: nextStep, varNameInput: fav.variableName };
+      });
+    } else {
+      updateEquation(applyToEq);
+    }
     notify(`Loaded favorite template "${fav.name}" (click Detach to customize)`, 'info');
   };
 
@@ -581,26 +663,169 @@ export function EquationEditor({
     }
   };
 
+  const closeStudioAndRestoreFocus = () => {
+    setPendingFavorite(null);
+    setYvalOpen(false);
+    setCompleting(false);
+    setDiscardConfirmOpen(false);
+    setStudioApplyError(null);
+    setStudioDraft(null);
+    setStudioOpen(false);
+    requestAnimationFrame(() => {
+      expandBtnRef.current?.focus();
+    });
+  };
+
   const handleOpenStudio = () => {
     const cur = getCurrentRange();
     setRange(cur);
     setInsertAnchor(null);
     setPendingFavorite(null);
+    setStudioApplyError(null);
+    setDiscardConfirmOpen(false);
     if (activeTab === 'conditional') {
       setStudioRightTab('conditional');
     } else {
       setStudioRightTab('column');
     }
+    const clonedStep = JSON.parse(JSON.stringify(step)) as EquationStep;
+    const varNameInput = activeStoreDraft ? activeStoreDraft.draft : step.params.variableName;
+    const varOrigin = activeStoreDraft ? activeStoreDraft.origin : step.params.variableName;
+    const initialSnapshot = JSON.stringify({ step: clonedStep, varNameInput });
+    setStudioDraft({
+      step: clonedStep,
+      varNameInput,
+      varOrigin,
+      initialSnapshot,
+    });
     pendingSelectionRef.current = cur;
     setStudioOpen(true);
   };
 
-  const handleCloseStudio = () => {
-    setPendingFavorite(null);
-    setStudioOpen(false);
+  const handleRequestCloseStudio = () => {
+    if (refDialogOpen) {
+      setRefDialogOpen(false);
+      return;
+    }
+    if (discardConfirmOpen) {
+      setDiscardConfirmOpen(false);
+      return;
+    }
+    if (completing && completions.length > 0) {
+      setCompleting(false);
+      return;
+    }
+    if (yvalOpen) {
+      setYvalOpen(false);
+      return;
+    }
+    if (pendingFavorite) {
+      setPendingFavorite(null);
+      return;
+    }
+    if (readOnly || !isStudioDirty) {
+      closeStudioAndRestoreFocus();
+      return;
+    }
+    setDiscardConfirmOpen(true);
+  };
+
+  const handleCancelStudio = () => {
+    closeStudioAndRestoreFocus();
+  };
+
+  const focusStudioIssueField = (issue: {
+    fieldId: string;
+    equationSubTab?: 'formula' | 'column' | 'conditional';
+    selectionStart?: number;
+    selectionLength?: number;
+  }) => {
+    if (issue.equationSubTab === 'column' || issue.equationSubTab === 'conditional') {
+      setStudioRightOpen(true);
+      setStudioResultsExpanded(false);
+      setStudioRightTab(issue.equationSubTab);
+    }
     requestAnimationFrame(() => {
-      expandBtnRef.current?.focus();
+      if (issue.fieldId === `proc-${step.id}-content` && issue.selectionStart !== undefined) {
+        selectDiagnosticSpan(issue.selectionStart, issue.selectionLength);
+        return;
+      }
+      const el = document.getElementById(`studio-${issue.fieldId}`);
+      if (el instanceof HTMLElement) {
+        el.focus();
+      }
     });
+  };
+
+  const handleApplyStudio = () => {
+    if (readOnly || !studioDraft || !studioShadow) {
+      closeStudioAndRestoreFocus();
+      return;
+    }
+
+    onMarkInteracted?.();
+
+    if (activeStep.enabled && studioShadow.variableError) {
+      setStudioApplyError(studioShadow.variableError);
+      focusStudioIssueField({ fieldId: `proc-${step.id}-variableName`, equationSubTab: 'formula' });
+      return;
+    }
+
+    const validation = validateEquationStudioApply(
+      method,
+      studioShadow.shadowMethod,
+      chain,
+      step.id,
+      referenceSpectra
+    );
+
+    if (!validation.ok) {
+      const first = validation.blockingIssues[0];
+      setStudioApplyError(first.message);
+      if (validation.selfIssues.length > 0) {
+        focusStudioIssueField(validation.selfIssues[0]);
+      }
+      return;
+    }
+
+    if (!isStudioDirty && !activeStoreDraft) {
+      closeStudioAndRestoreFocus();
+      return;
+    }
+
+    const cleanVar = studioDraft.varNameInput.trim();
+    const origin = studioDraft.varOrigin.trim();
+    const appliedStep = JSON.parse(JSON.stringify(studioDraft.step)) as EquationStep;
+    let appliedRenameCount = 0;
+
+    clearEquationVarDraft(method.id, chain, step.id);
+    mutateActiveMethod(
+      (m) => {
+        const idx = m[chain].findIndex((s) => s.id === step.id);
+        if (idx === -1) return;
+        const nextEq = JSON.parse(JSON.stringify(appliedStep)) as EquationStep;
+        if (cleanVar && !studioShadow.variableError) {
+          nextEq.params.variableName = cleanVar;
+        }
+        m[chain][idx] = nextEq;
+        if (cleanVar && !studioShadow.variableError && origin && cleanVar !== origin) {
+          appliedRenameCount = renameEquationReferences(m, origin, cleanVar, chain, step.id);
+        }
+      },
+      { recordUndo: true }
+    );
+
+    if (appliedRenameCount > 0) {
+      setRenameNotice(`Updated ${appliedRenameCount} reference(s)`);
+    }
+    const label = appliedStep.params.name.trim() || cleanVar || 'Equation';
+    notify(
+      appliedRenameCount > 0
+        ? `Applied "${label}" and updated ${appliedRenameCount} downstream reference(s)`
+        : `Applied changes to "${label}"`,
+      'success'
+    );
+    closeStudioAndRestoreFocus();
   };
 
   const varQuery = variableSearch.trim().toLowerCase();
@@ -746,17 +971,22 @@ export function EquationEditor({
           disabled={formulaLocked}
           value={displayedVarName}
           error={displayedVarError ?? false}
-          hint={!displayedVarError && renameNotice ? renameNotice : undefined}
+          hint={displayedVarHint}
           onFocus={() => {
-            if (!activeStoreDraft) {
-              varOriginRef.current = p.variableName;
+            if (!studioOpen && !activeStoreDraft) {
+              varOriginRef.current = step.params.variableName;
             }
           }}
           onChange={(e) => {
             const nextVal = e.target.value;
+            if (studioOpen) {
+              setStudioApplyError(null);
+              setStudioDraft((prev) => (prev ? { ...prev, varNameInput: nextVal } : prev));
+              return;
+            }
             const err = validateEquationVariableName(method, step.id, nextVal);
             setRenameNotice('');
-            if (nextVal === p.variableName && !err) {
+            if (nextVal === step.params.variableName && !err) {
               clearEquationVarDraft(method.id, chain, step.id);
             } else {
               setEquationVarDraft({
@@ -764,7 +994,7 @@ export function EquationEditor({
                 chain,
                 stepId: step.id,
                 draft: nextVal,
-                origin: varOriginRef.current || p.variableName,
+                origin: varOriginRef.current || step.params.variableName,
                 error: err,
               });
             }
@@ -774,7 +1004,7 @@ export function EquationEditor({
             if (e.key === 'Enter') {
               e.preventDefault();
               (e.currentTarget as HTMLInputElement).blur();
-            } else if (e.key === 'Escape') {
+            } else if (e.key === 'Escape' && !studioOpen) {
               e.preventDefault();
               clearEquationVarDraft(method.id, chain, step.id);
               setRenameNotice('');
@@ -1761,6 +1991,11 @@ export function EquationEditor({
       themeMode === 'dark' && p.equationResult.color.toLowerCase() === colors.light.onSurface.toLowerCase()
         ? 'var(--wb-text)'
         : p.equationResult.color || 'var(--wb-text)';
+    const hasImportedRef = p.spectra.some((b) => {
+      const rec = referenceSpectra.find((r) => r.id === b.spectrumId);
+      return (rec?.source ?? b.source) === 'ImportedFile';
+    });
+    const downstreamDeps = studioShadow?.downstreamDependents ?? [];
 
     return (
       <Box
@@ -1786,11 +2021,12 @@ export function EquationEditor({
             gap: 0.75,
           }}
         >
-          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
             <Typography variant="caption" sx={{ fontWeight: 600 }} noWrap>
               Live Results{unitLabel ? ` (${unitLabel})` : ''}
             </Typography>
             <span className="wb-pill">Synthetic</span>
+            {hasImportedRef && <span className="wb-pill">Imported ref</span>}
           </Stack>
           <Tooltip title={studioResultsExpanded ? 'Restore results height' : 'Expand live results'}>
             <IconButton
@@ -1805,7 +2041,7 @@ export function EquationEditor({
         </Stack>
 
         <Box sx={{ p: 1, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-          {!step.enabled ? (
+          {!activeStep.enabled ? (
             <Typography variant="caption" color="text.secondary">
               Step is disabled. Enable it to preview results.
             </Typography>
@@ -1876,6 +2112,50 @@ export function EquationEditor({
                 <Typography variant="caption" color="text.secondary" className="tabular-nums">
                   Showing 8 of {previewRows.length} samples
                 </Typography>
+              )}
+              {downstreamDeps.length > 0 && (
+                <Box
+                  sx={{
+                    mt: 0.5,
+                    pt: 0.6,
+                    borderTop: '1px dashed var(--wb-rule)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 0.35,
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                    Downstream Impact ({downstreamDeps.length})
+                  </Typography>
+                  {downstreamDeps.map((dep) => {
+                    const firstRow = previewRows[0];
+                    const depCell = firstRow?.equations.find((e) => e.stepId === dep.id);
+                    const depError = depCell?.rawNumber === null && depCell.errorReason;
+                    return (
+                      <Stack
+                        key={dep.id}
+                        direction="row"
+                        spacing={0.75}
+                        sx={{ alignItems: 'center', justifyContent: 'space-between', minWidth: 0 }}
+                      >
+                        <Typography variant="caption" color="text.secondary" noWrap>
+                          {dep.name}
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          className="tabular-nums"
+                          sx={{
+                            fontWeight: 600,
+                            flexShrink: 0,
+                            color: depError ? 'var(--wb-danger)' : 'var(--wb-text)',
+                          }}
+                        >
+                          {depError ? 'Invalid' : depCell?.displayText ?? '—'}
+                        </Typography>
+                      </Stack>
+                    );
+                  })}
+                </Box>
               )}
             </>
           )}
@@ -2087,7 +2367,7 @@ export function EquationEditor({
       {/* Expanded 3-Column Equation Studio Dialog */}
       <Dialog
         open={studioOpen}
-        onClose={handleCloseStudio}
+        onClose={handleRequestCloseStudio}
         maxWidth={false}
         slotProps={{
           paper: {
@@ -2159,7 +2439,7 @@ export function EquationEditor({
                 {studioMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </IconButton>
             </Tooltip>
-            <IconButton size="small" aria-label="Close Equation Studio" onClick={handleCloseStudio}>
+            <IconButton size="small" aria-label="Close Equation Studio" onClick={handleRequestCloseStudio}>
               <X size={16} />
             </IconButton>
           </Stack>
@@ -2283,13 +2563,69 @@ export function EquationEditor({
             borderTop: '1px solid var(--wb-rule)',
             bgcolor: 'var(--wb-subtle)',
             justifyContent: 'space-between',
+            gap: 1,
           }}
         >
-          <Typography variant="caption" color="text.secondary">
-            {readOnly ? 'Read-only method' : 'Changes apply immediately to method draft'}
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            {studioApplyError ? (
+              <Typography variant="caption" role="alert" sx={{ color: 'var(--wb-danger)', fontWeight: 600 }}>
+                {studioApplyError}
+              </Typography>
+            ) : readOnly ? (
+              <Typography variant="caption" color="text.secondary">
+                Read-only method
+              </Typography>
+            ) : isStudioDirty ? (
+              <Typography variant="caption" color="text.secondary">
+                Unapplied Studio changes
+                {studioShadow && studioShadow.renamedCount > 0
+                  ? ` · ${studioShadow.renamedCount} reference(s) will update on Apply`
+                  : ''}
+              </Typography>
+            ) : (
+              <Typography variant="caption" color="text.secondary">
+                Edits stay in Studio until you click Apply
+              </Typography>
+            )}
+          </Box>
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+            {readOnly ? (
+              <Button variant="contained" onClick={closeStudioAndRestoreFocus}>
+                Close
+              </Button>
+            ) : (
+              <>
+                <Button variant="outlined" color="inherit" onClick={handleCancelStudio}>
+                  Cancel
+                </Button>
+                <Button variant="contained" onClick={handleApplyStudio}>
+                  Apply
+                </Button>
+              </>
+            )}
+          </Stack>
+        </DialogActions>
+      </Dialog>
+
+      {/* Unsaved Studio changes confirmation dialog */}
+      <Dialog
+        open={discardConfirmOpen}
+        onClose={() => setDiscardConfirmOpen(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Discard Equation Studio changes?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            Unapplied changes in Equation Studio will be discarded. Previous inline edits remain intact.
           </Typography>
-          <Button variant="contained" onClick={handleCloseStudio}>
-            Close
+        </DialogContent>
+        <DialogActions sx={{ px: 2, py: 1 }}>
+          <Button variant="outlined" color="inherit" autoFocus onClick={() => setDiscardConfirmOpen(false)}>
+            Keep editing
+          </Button>
+          <Button variant="contained" color="error" onClick={closeStudioAndRestoreFocus}>
+            Discard changes
           </Button>
         </DialogActions>
       </Dialog>

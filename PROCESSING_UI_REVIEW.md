@@ -8,10 +8,10 @@
 |---|---|---|---|
 | **EQ-01** 内嵌模式只保留高频操作 | P1 | ✅ 已完成 | 工具栏收口为 `Yval… / Spectrum / Insert ▾ / Check` 单行；新增公式自动聚焦且初始空白中性；单行诊断 + `Locate`；`Check` 选中错误字符；统一 `Yval` / `Xval` 命名 |
 | **EQ-02** 充分利用 Equation Studio | P2 | ✅ 已完成 | 支持 Maximize/Restore、左右栏折叠、变量分组折叠、函数分类筛选、右侧 `Column / Conditional` 下方常驻 `Live Results`、收藏覆盖确认与焦点恢复 |
-| **EQ-03** 明确弹窗修改何时生效 | P1 | ⏳ 第三刀待评估 | 当前保持诚实的即时写入 + 显式 `Close`（无假 `Cancel`）；影子草稿 `Apply / Cancel` 留待第三刀实施 |
+| **EQ-03** 明确弹窗修改何时生效 | P1 | ✅ 已完成 | 独立影子草稿模式：编辑与下游试算均在隔离 `MethodRecord` 中运行，不污染主 Undo 栈；`Apply` 校验后原子单步提交（不自动保存）；`Cancel` 回滚并保留此前行内编辑及共享收藏/导入谱；`Esc`/`×`/遮罩分层关闭与未保存确认；只读模式提供 `Close`；弹窗内屏蔽外层 `Ctrl+S`/`Ctrl+Z`/`Ctrl+Y`/`F5` |
 | **PL-01** 步骤、焦点与编辑对象一致 | P1 | ✅ 已完成 | roving `tabIndex` 方向键同步、`Enter` 进入首个可编辑参数、删除后自动衔接焦点、下游依赖删除确认框、长名称 Tooltip |
 | **PL-02** 提升高频配置效率 | P2 | ✅ 已完成 | 行内操作收进 `More` 菜单（`Duplicate`、`Insert before`、`Move up/down`、`Delete`）；数值参数改为 `DraftNumberInput` 失焦校验并展示上游失效标错 |
-| **PV-01** 当前结果始终容易找到 | P1 | ⚠️ 主体完成 | 已移除重复标题、Equation 选中默认聚焦 `Current` 列 + `All results / Spectrum` 切换、固定 Sample ID 并自动滚动高亮当前列、区分各类空/禁用/失效状态；其余普通算子深度图表联动归入第三刀 |
+| **PV-01** 当前结果始终容易找到 | P1 | ✅ 已完成 | 移除重复标题；Equation 选中默认聚焦 `Current` 列 + `All results / Spectrum` 切换、固定 Sample ID 并自动滚动高亮当前列、区分空/禁用/失效状态；普通算子补充上下文摘要（Normalize 基准/系数、Arithmetic/Difference 常量与参考谱叠加、ConvertX/Y 原始区间与单位不兼容叠加抑制）、`Synthetic sample` + `Imported ref` 来源区分，以及 `PeakTable` 点击行高亮图表联动 |
 | **REF-01** 确认实际参与计算的谱 | P1 | ✅ 已完成 | 按钮统一为 `Import file`；单选防反选、多选去重、同名去重、严格两列解析行号报错；步骤内失效/单位不兼容引用标错并提供 `Re-select` |
 | **UX-01** 错误可定位、可恢复 | P1 | ✅ 已完成 | 底栏与右侧计数统一，点击 Issue 切链/选步/切子标签并选中公式出错字符区间 |
 

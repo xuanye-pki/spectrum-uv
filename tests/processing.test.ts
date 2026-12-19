@@ -9,6 +9,7 @@ import { validateMethodRecord } from '@/schemas/methodSchema';
 import type { ReferenceSpectrumRecord } from '@/schemas/processingSchema';
 import {
   analyzeEquationTargetTable,
+  buildEquationStudioShadowMethod,
   buildEquationVariables,
   createDefaultProcessStep,
   duplicateProcessStep,
@@ -21,6 +22,7 @@ import {
   processingIssues,
   resolveStepContext,
   syncEquationColumns,
+  validateEquationStudioApply,
 } from '@/utils/processingChain';
 import {
   bracketEdit,
@@ -35,6 +37,7 @@ import {
 } from '@/utils/equationEngine';
 import {
   buildReferenceSpectrumChartOption,
+  buildSpectrumChartOption,
   computeEquationPreviewRows,
   computeMethodSpectra,
   executeProcessingPipeline,
@@ -1933,5 +1936,145 @@ describe('Round 5 acceptance regressions (EQ-501..EQ-509 & unified draft save)',
     // Singleton PeakTable must never be duplicated
     const peakStep = createDefaultProcessStep('PeakTable', m, 'preProcessChain', 0);
     expect(duplicateProcessStep(peakStep, m)).toBeNull();
+  });
+
+  it('EQ-03: Equation Studio shadow draft cascades renames without mutating base method and blocks invalid Apply', () => {
+    const m = createMethodSeed({ methodType: 'ScanningQuant' });
+    const eq1 = m.postProcessChain[0];
+    expect(eq1.type).toBe('Equation');
+    if (eq1.type !== 'Equation') return;
+
+    const eq2 = createDefaultProcessStep('Equation', m, 'postProcessChain', 1);
+    expect(eq2.type).toBe('Equation');
+    if (eq2.type !== 'Equation') return;
+    eq2.params.name = 'Scaled Purity';
+    eq2.params.variableName = 'Scaled_Purity';
+    eq2.params.content = '[Purity_260_280] * 2';
+    eq2.params.equationResult.columnName = 'Scaled_Purity';
+    m.postProcessChain.push(eq2);
+    syncEquationColumns(m);
+
+    // Clone eq1 as a Studio draft and rename Purity_260_280 -> Purity_New while changing precision
+    const draftStep = JSON.parse(JSON.stringify(eq1)) as typeof eq1;
+    draftStep.params.equationResult.decimalSetting = {
+      mode: 'DecimalPlace',
+      significantFigure: 4,
+      decimalPlace: 3,
+    };
+
+    const shadow = buildEquationStudioShadowMethod(
+      m,
+      'postProcessChain',
+      draftStep,
+      'Purity_New',
+      'Purity_260_280'
+    );
+
+    // Base method remains completely untouched
+    expect(eq1.params.variableName).toBe('Purity_260_280');
+    expect(eq2.params.content).toBe('[Purity_260_280] * 2');
+
+    // Shadow method updates self condition + downstream expression and evaluates cleanly
+    expect(shadow.variableError).toBeNull();
+    expect(shadow.renamedCount).toBe(2); // self condition + eq2 expression
+    expect(shadow.downstreamDependents.map((d) => d.id)).toEqual([eq2.id]);
+    const shadowEq2 = shadow.shadowMethod.postProcessChain[1];
+    expect(shadowEq2.type === 'Equation' && shadowEq2.params.content).toBe('[Purity_New] * 2');
+    expect(
+      validateEquationStudioApply(m, shadow.shadowMethod, 'postProcessChain', eq1.id).ok
+    ).toBe(true);
+
+    // Invalid formula blocks Apply and reports self issue with character span
+    draftStep.params.content = '1+';
+    const invalidShadow = buildEquationStudioShadowMethod(
+      m,
+      'postProcessChain',
+      draftStep,
+      'Purity_New',
+      'Purity_260_280'
+    );
+    const invalidCheck = validateEquationStudioApply(
+      m,
+      invalidShadow.shadowMethod,
+      'postProcessChain',
+      eq1.id
+    );
+    expect(invalidCheck.ok).toBe(false);
+    expect(invalidCheck.selfIssues.length).toBeGreaterThan(0);
+    expect(invalidCheck.selfIssues[0].selectionStart).toBeDefined();
+  });
+
+  it('PV-01: spectral pipeline exposes operator summaries, suppresses raw overlay on unit change, tracks imported provenance, and highlights selected peaks', () => {
+    const m = createMethodSeed({ methodType: 'Scan' });
+    const peakStep = m.preProcessChain.find((s) => s.type === 'PeakTable')!;
+    const pipe = executeProcessingPipeline(m, 'preProcessChain');
+    expect(pipe.peaks.length).toBeGreaterThan(0);
+    expect(pipe.hasImportedReference).toBe(false);
+    expect(pipe.stepMetaById[peakStep.id]?.summary).toContain('peak(s)');
+
+    // Highlighted peak produces Selected Peak series on ECharts option
+    const optHighlighted = buildSpectrumChartOption(m, 'processing', 'light', {
+      highlightedPeak: pipe.peaks[0],
+      activeStepId: peakStep.id,
+    });
+    const seriesNames = ((optHighlighted.series as Array<{ name?: string }>) ?? []).map((s) => s.name);
+    expect(seriesNames).toContain('Raw Spectrum');
+    expect(seriesNames).toContain('Selected Peak');
+
+    // Normalize records ref value & scale factor
+    const norm = createDefaultProcessStep('Normalize', m, 'preProcessChain', 1);
+    m.preProcessChain = [norm];
+    const normPipe = executeProcessingPipeline(m, 'preProcessChain');
+    expect(normPipe.stepMetaById[norm.id]?.normalizeFactor).toBeGreaterThan(0);
+    expect(normPipe.stepMetaById[norm.id]?.summary).toContain('Scale ×');
+
+    // ConvertX hides incompatible Raw Spectrum overlay and records original range
+    const convX = createDefaultProcessStep('ConvertX', m, 'preProcessChain', 0);
+    m.preProcessChain = [convX];
+    const convPipe = executeProcessingPipeline(m, 'preProcessChain');
+    expect(convPipe.rawCompatible).toBe(false);
+    expect(convPipe.stepMetaById[convX.id]?.originalXUnit).toBe('nm');
+    expect(convPipe.stepMetaById[convX.id]?.convertedXUnit).toBe('cm-1');
+    const convOpt = buildSpectrumChartOption(m, 'processing', 'light', { activeStepId: convX.id });
+    const convSeriesNames = ((convOpt.series as Array<{ name?: string }>) ?? []).map((s) => s.name);
+    expect(convSeriesNames).not.toContain('Raw Spectrum');
+
+    // Difference with an Imported file reference marks hasImportedReference and overlays reference curve
+    const importedRef: ReferenceSpectrumRecord = {
+      id: 'ref_imported_test',
+      name: 'Measured_Solvent.csv',
+      source: 'ImportedFile',
+      category: 'SampleResultData',
+      methodType: 'Scan',
+      abscissaUnit: 'nm',
+      minX: 200,
+      maxX: 400,
+      rangeLabel: '200 – 400 nm',
+      ordinate: 'A',
+      capturedAt: '2026-12-19 12:00',
+      simulated: false,
+      profile: 'blank',
+      points: [
+        { x: 200, y: 0.05 },
+        { x: 300, y: 0.04 },
+        { x: 400, y: 0.03 },
+      ],
+    };
+    const diff = createDefaultProcessStep('Difference', m, 'preProcessChain', 0);
+    if (diff.type === 'Difference') {
+      diff.params.referenceId = importedRef.id;
+      diff.params.referenceName = importedRef.name;
+    }
+    m.preProcessChain = [diff];
+    const lib = [importedRef, ...REFERENCE_SPECTRUM_LIBRARY];
+    const diffPipe = executeProcessingPipeline(m, 'preProcessChain', { referenceSpectra: lib });
+    expect(diffPipe.hasImportedReference).toBe(true);
+    expect(diffPipe.stepMetaById[diff.id]?.referenceSource).toBe('ImportedFile');
+    const diffOpt = buildSpectrumChartOption(m, 'processing', 'light', {
+      referenceSpectra: lib,
+      activeStepId: diff.id,
+    });
+    const diffSeriesNames = ((diffOpt.series as Array<{ name?: string }>) ?? []).map((s) => s.name);
+    expect(diffSeriesNames).toContain('Ref: Measured_Solvent.csv');
   });
 });

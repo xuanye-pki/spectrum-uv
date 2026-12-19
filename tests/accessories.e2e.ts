@@ -76,10 +76,10 @@ for (const model of ['Lambda 365+', 'Lambda 365', 'Lambda 35 Peak', 'Lambda 45']
   test(model + ' offers supported hardware controls', async ({ page }, info) => {
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.goto('/');
-    await page.getByRole('tab', { name: /Methods/ }).first().click();
+    await page.getByRole('navigation', { name: 'Open workspaces' }).getByRole('button', { name: 'Methods', exact: true }).click();
     await button('New Method').click();
     await button(model).click();
-    await button('Time Drive').click();
+    await page.getByRole('group', { name: 'Method Type' }).getByRole('button', { name: /^Time Drive/ }).click();
     await button('Create Method').click();
     await page.getByText('Accessories', { exact: true }).first().click();
     const ptck = model.startsWith('Lambda 365');

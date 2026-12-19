@@ -73,11 +73,14 @@ test('range, save paths, scan speed and cycle validation agree', async ({ page }
 test('discrete wavelengths are added atomically and pending text stays in its document', async ({ page }, info) => {
   await page.goto('/');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const openWorkspaces = page.getByRole('navigation', { name: 'Open workspaces' });
+  const workspaceTab = (name: string) =>
+    openWorkspaces.getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\s|$)') });
   async function create() {
-    await page.getByRole('tab', { name: 'Methods', exact: true }).click();
+    await openWorkspaces.getByRole('button', { name: 'Methods', exact: true }).click();
     await button('New Method').click();
     await button('Lambda 35 Peak').click();
-    await button('Wavelength Program').click();
+    await page.getByRole('group', { name: 'Method Type' }).getByRole('button', { name: /^Wavelength Program/ }).click();
     await button('Create Method').click();
     await expect(page.locator('#dc-wavelength')).toBeVisible();
     return page.getByRole('main').getByRole('heading', { name: /^New_WavelengthProgram/ }).innerText();
@@ -102,11 +105,11 @@ test('discrete wavelengths are added atomically and pending text stays in its do
   const second = await create();
   await expect(input).toHaveValue('');
   await input.fill('350');
-  await page.getByRole('tab', { name: first }).click();
+  await workspaceTab(first).click();
   await expect(input).toHaveValue('311');
   await button('Add').click();
   await expect(button('311 nm')).toBeVisible();
-  await page.getByRole('tab', { name: second }).click();
+  await workspaceTab(second).click();
   await expect(input).toHaveValue('350');
   await expect(button('311 nm')).toHaveCount(0);
 });

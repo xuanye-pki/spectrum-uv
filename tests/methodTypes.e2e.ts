@@ -4,8 +4,9 @@ test('edit type-specific methods and switch documents', async ({ page }, info) =
   page.on('pageerror', error => { throw error; });
   const click = (name: string) => page.getByText(name, { exact: true }).first().click();
   const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const openWorkspaces = page.getByRole('navigation', { name: 'Open workspaces' });
   const create = async () => {
-    await page.getByRole('tab', { name: /Methods/ }).first().click();
+    await openWorkspaces.getByRole('button', { name: 'Methods', exact: true }).click();
     await button('New Method').click();
   };
   await page.goto('/');
@@ -16,12 +17,12 @@ test('edit type-specific methods and switch documents', async ({ page }, info) =
   }
   await expect(page.getByText('R² = 1.000000')).toBeVisible();
   await page.screenshot({ path: info.outputPath('calibration.png') });
-  await page.getByRole('tab', { name: /Protein_BCA/ }).click();
+  await openWorkspaces.getByRole('button', { name: /^Protein_BCA/ }).click();
   await expect(page.getByLabel('STD_10 response')).toBeDisabled();
   await create();
   await button('Lambda 35 Peak').click();
   await expect(page.getByRole('button', { name: /^Thermal Denaturation/ })).toBeDisabled();
-  await button('Time Drive').click();
+  await page.getByRole('group', { name: 'Method Type' }).getByRole('button', { name: /^Time Drive/ }).click();
   await button('Create Method').click();
   const duration = page.locator('#td-duration');
   await duration.fill('0');
@@ -44,7 +45,7 @@ test('edit type-specific methods and switch documents', async ({ page }, info) =
   await page.screenshot({ path: info.outputPath('rate.png') });
   await create();
   await button('Lambda 365+').click();
-  await button('Thermal Denaturation').click();
+  await page.getByRole('group', { name: 'Method Type' }).getByRole('button', { name: /^Thermal Denaturation/ }).click();
   await button('Create Method').click();
   await page.locator('#dc-wavelength').fill('280');
   await page.locator('#dc-wavelength').press('Enter');
@@ -60,7 +61,7 @@ test('edit type-specific methods and switch documents', async ({ page }, info) =
   }
   await button('Delete ramp 2').click();
   await expect(page.getByText('70.00 min')).toBeVisible();
-  await page.getByRole('tab', { name: /DNA_Purity/ }).click();
+  await openWorkspaces.getByRole('button', { name: /^DNA_Purity/ }).click();
   await click('Calibration');
   await expect(page.getByText('R² = 1.000000')).toBeVisible();
 });

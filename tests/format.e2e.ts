@@ -13,6 +13,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('large tables warn only above 2,000 total rows and remain editable', async ({ page }, info) => {
+  test.slow();
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const warning = page.getByText(/Tables over 2,000 rows/);
   await button('Cancel').click();

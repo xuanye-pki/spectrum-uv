@@ -1,0 +1,141 @@
+import type { ThemeMode } from '@/theme/designTokens';
+import { readPref, writePref } from '../seeds/methodSeeds';
+import type { UiSlice, WorkbenchSliceCreator } from '../types';
+import { removeEquationVarDraftsForMethod } from './processingSlice';
+
+let nextNoticeId = 1;
+
+export function allocateNoticeId(): number {
+  return nextNoticeId++;
+}
+
+export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
+  themeMode: readPref('theme') === 'dark' ? 'dark' : 'light',
+  density: readPref('density') === 'compact' ? 'compact' : 'standard',
+  sidebarCollapsed: false,
+  openTabs: ['explorer', 101, 102],
+  activeTab: 101,
+  alignEnabled: false,
+  activeSection: 'dataCollection',
+  rightDockOpen: true,
+  rightDockTab: 'visual',
+  selectedSampleId: 's5',
+  selectedProcessId: 'p1',
+  equationStudioOpen: false,
+  toast: null,
+  lastMoveFeedback: null,
+
+  setThemeMode: (mode) => {
+    writePref('theme', mode);
+    set({ themeMode: mode });
+  },
+  toggleThemeMode: () => {
+    const next: ThemeMode = get().themeMode === 'dark' ? 'light' : 'dark';
+    writePref('theme', next);
+    set({ themeMode: next });
+  },
+  setDensity: (density) => {
+    writePref('density', density);
+    set({ density });
+  },
+  toggleDensity: () => {
+    const next = get().density === 'compact' ? 'standard' : 'compact';
+    writePref('density', next);
+    set({ density: next });
+  },
+
+  toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+
+  setAlignEnabled: (v) => {
+    set({ alignEnabled: v });
+    get().notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
+  },
+
+  setActiveTab: (tab) => {
+    const state = get();
+    if (state.activeTab !== tab && typeof state.activeTab === 'number') {
+      state.flushEquationVarDraft({ methodId: state.activeTab });
+    }
+    set({ activeTab: tab });
+  },
+
+  openMethodTab: (id) => {
+    const curState = get();
+    if (curState.activeTab !== id && typeof curState.activeTab === 'number') {
+      curState.flushEquationVarDraft({ methodId: curState.activeTab });
+    }
+    set((state) => {
+      const m = state.methods.find((x) => x.id === id);
+      const openTabs = state.openTabs.includes(id) ? state.openTabs : [...state.openTabs, id];
+      return {
+        openTabs,
+        activeTab: id,
+        selectedSampleId: m?.samples[0]?.id ?? null,
+        selectedProcessId: m?.preProcessChain[0]?.id ?? m?.postProcessChain[0]?.id ?? null,
+      };
+    });
+  },
+
+  closeMethodTab: (id) => {
+    const state = get();
+    const draft = state.formatDrafts[id];
+    if (
+      draft &&
+      JSON.stringify(draft) !== JSON.stringify(state.methods.find((m) => m.id === id)?.tableFormat)
+    ) {
+      set({ activeTab: id });
+      state.notify('Apply or cancel table changes before closing', 'warning');
+      return;
+    }
+    set((s) => {
+      const openTabs = s.openTabs.filter((t) => t !== id);
+      const activeTab = s.activeTab === id ? (openTabs[openTabs.length - 1] ?? 'explorer') : s.activeTab;
+      const wavelengthDrafts = { ...s.wavelengthDrafts };
+      delete wavelengthDrafts[id];
+      return {
+        openTabs,
+        activeTab,
+        wavelengthDrafts,
+        equationVarDrafts: removeEquationVarDraftsForMethod(s.equationVarDrafts, id),
+        formatDrafts: { ...s.formatDrafts, [id]: undefined },
+      };
+    });
+  },
+
+  setActiveSection: (sec) => {
+    const state = get();
+    if (typeof state.activeTab === 'number') {
+      state.flushEquationVarDraft({ methodId: state.activeTab });
+    }
+    set({ activeSection: sec });
+  },
+  setRightDockOpen: (v) => set({ rightDockOpen: v }),
+  setRightDockTab: (tab) => set({ rightDockTab: tab }),
+  setSelectedSampleId: (id) => set({ selectedSampleId: id }),
+  setSelectedProcessId: (id) => {
+    const state = get();
+    if (state.selectedProcessId !== id && typeof state.activeTab === 'number' && state.selectedProcessId) {
+      state.flushEquationVarDraft({ methodId: state.activeTab, stepId: state.selectedProcessId });
+    }
+    set({ selectedProcessId: id });
+  },
+  requestEquationSubTab: (stepId, tab) =>
+    set({ equationSubTabRequest: { stepId, tab, nonce: Date.now() } }),
+  setEquationStudioOpen: (open) => set({ equationStudioOpen: open }),
+
+  notify: (message, severity = 'success', options) =>
+    set({
+      toast: {
+        id: allocateNoticeId(),
+        message,
+        severity,
+        actions: options?.actions,
+        durationMs: options?.durationMs,
+      },
+    }),
+  clearToast: () => set({ toast: null }),
+  clearMoveFeedback: (id) =>
+    set((state) =>
+      id === undefined || state.lastMoveFeedback?.id === id ? { lastMoveFeedback: null } : state
+    ),
+});

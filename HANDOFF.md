@@ -31,7 +31,12 @@ Build a **desktop-first** frontend for the UV-Touch spectroscopy application in 
   - Inline + expanded 3-column **Equation Studio**: streamlined single-row inline toolbar (`Yval…`, `Spectrum`, `Insert ▾` popover, `Check`) with auto-focus on new equations, pristine-empty suppression, single-line diagnostics + character-level error selection, and `Yval`/`Xval` naming consistency; expanded Studio uses an isolated shadow-draft transaction (`Apply` validates current + downstream dependents and commits atomically as a single Undo entry without saving; `Cancel` rolls back formula edits while preserving prior inline edits and shared favorites/imported spectra; layered `Esc`/`×`/backdrop close with unsaved confirmation; outer `Ctrl+S`/`Ctrl+Z`/`Ctrl+Y`/`F5` shortcuts blocked; read-only `Close` mode) plus maximize/restore, collapsible side panels, grouped collapsible variables, categorized Function Library (`All / Spectroscopy / Statistics / Math & Trig`), continuous `Live Results` + `Downstream Impact` preview, and focus restoration.
   - Full-lifecycle per-`(methodId, chain, stepId)` `equationVarDrafts` isolation, roving-`tabIndex` Pipeline keyboard navigation (`ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter` into first editable parameter), compact `More` step menu (`Duplicate`, `Insert before`, `Move up/down`, `Delete` with downstream dependency confirmation), focused `Current | All results | Spectrum` equation preview (sticky Sample ID, auto-scroll to active column, explicit empty/disabled/invalid/missing-ref states), per-operator spectral preview summaries (`Normalize` ref/scale factor, `Arithmetic`/`Difference` constant or reference curve overlay, `ConvertX`/`ConvertY` original range & incompatible-unit raw overlay suppression, `Synthetic sample` + `Imported ref` provenance pills, and `PeakTable` row-click chart highlighting), blur-validated `DraftNumberInput` parameter fields, and `ReferenceSpectrumDialog` (`Import file`, single-select Ctrl lock, multi-insert without duplication, inline `Re-select` on invalid references).
 - **Desktop Workbench Infrastructure**: Per-method Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), live Zod validation checklist with click-to-jump error pulse and character-span selection for formula diagnostics, ES lifecycle (`Draft` / `Unlocked` / `Locked` / `Reviewed` / `Approved`) with `ESignDialog` & `AuditTrailDialog`, and shortcuts (`Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+B`, `F5`).
-- **Automated Verification**: `94` Vitest unit tests (`tests/*.test.ts`) and `31` Playwright E2E tests (`pnpm test:e2e`, covering `accessories.e2e.ts`, `dataCollection.e2e.ts`, `format.e2e.ts`, `methodTypes.e2e.ts`, `processing.e2e.ts`, and `sampleTable.e2e.ts`).
+- **Automated Verification**: `108` Vitest unit tests (`tests/*.test.ts`, including DTO bidirectional adapters & Service/Hardware contract suites) and `31` Playwright E2E tests (`pnpm test:e2e`, covering `accessories.e2e.ts`, `dataCollection.e2e.ts`, `format.e2e.ts`, `methodTypes.e2e.ts`, `processing.e2e.ts`, and `sampleTable.e2e.ts`).
+- **Contract Alignment, Service Boundaries & Modular Store Architecture**:
+  - **TouchUI Wire Contracts (`src/contracts/`)**: Mirrors TouchUI `PbDtoMethodSettings`, `PbDtoMethod`, `PbDtoProcessChainSetting`, `PbDtoSample`, `PbDtoCalibration`, `PbDtoTask`, `DtoReport*`, and canonical enums verbatim (`touchUiEnums.ts`, `touchUiDtos.ts`), plus reserved hardware/file contracts (`hardwareContracts.ts`) for `.sp` binary spectrum decoding (`ISpectrumFileDecoder`), tray hardware layouts (`ITrayHardwareService` covering `S10` excluding `Lambda 35 Peak`, `S23`, `S25`, per-model `maxZ`, and custom tray import), and real-time / measured temperature telemetry (`RealTimeInstrumentTelemetry`, `PeltierTelemetrySnapshot`, `MeasuredSampleTemperature` for PTCK & Routine Peltier).
+  - **Bidirectional DTO ↔ Domain Adapters (`src/adapters/`)**: Pure `methodRecordToDto` / `dtoToMethodRecord`, `processStepToDto` / `dtoToProcessStep`, and `buildProcessTaskRequest` handling all 6 method types, all 10 processing operators, TouchUI wire quirks (`operater`, `MSEquation`, `EnumSmoothType=3`, `EnumCurveTypes` Cubic=1/Quadratic=2, `isDisplayProble2`, `cellChanger.activeCells` bitmask, ARGB ↔ semantic tones), optional `filterDisabledSteps`, and backend-only field `MethodDtoPassthrough`.
+  - **Switchable Local/HTTP Services (`src/services/`)**: Clean `IMethodService`, `ITaskService`, `IReportService`, `IInstrumentTelemetryService`, `ITrayHardwareService`, and `DefaultSpectrumDecoderRegistry` behind `WorkbenchServices` (`registry.ts`, defaulting to zero-network `'local'` mode and switchable to `'http'` TouchUI endpoints with `Authorization` + `signedTicket` headers).
+  - **Modular Zustand Store (`src/store/`)**: Decomposed the 2,009-line monolith into 6 cohesive Zustand v5 slices (`uiSlice`, `librarySlice`, `documentSlice`, `processingSlice`, `complianceSlice`, `telemetrySlice`) + `seeds/methodSeeds.ts` + `types.ts`, keeping `useWorkbenchStore.ts` as a 44-line backward-compatible composition facade.
 
 ### Design System & Visual QA (`flow-pilot` Alignment)
 - **Tokens & Dual-Mode Adapters**: [`src/theme/designTokens.ts`](src/theme/designTokens.ts) (synced with [`DESIGN.md`](DESIGN.md) including `badge-sm`), reactive MUI v9 [`createWorkbenchTheme(mode, density)`](src/theme/desktopTheme.ts), and theme/density-synced AG Grid [`useWorkbenchGridTheme`](src/theme/gridTheme.ts).
@@ -54,6 +59,8 @@ spectrum-uv/
 ├── tsconfig.json
 ├── vite.config.ts
 ├── tests/
+│   ├── dtoAdapters.test.ts                         # TouchUI DTO <-> Domain bidirectional mapping & quirk tests
+│   ├── services.test.ts                            # Local/HTTP services, SignalR mock, tray S10/maxZ & .sp contracts
 │   ├── processing.test.ts                          # Processing pipeline, 47-fn equation engine & draft tests
 │   ├── processing.e2e.ts                           # 6 full Processing & Equation Studio browser E2E workflows
 │   ├── sampleTable.e2e.ts                          # Clipboard TSV/CSV paste, single Undo & ES Data Protection E2E
@@ -63,6 +70,21 @@ spectrum-uv/
     ├── index.css                                   # Root color-scheme, scrollbars, splitters, utility classes
     ├── vite-env.d.ts                               # Vite client types
     ├── App.tsx                                     # ThemeProvider, :root GlobalStyles, shell, modals, shortcuts
+    ├── contracts/
+    │   ├── touchUiEnums.ts                         # Canonical TouchUI wire enums (TS 7 / Vite 8 safe)
+    │   ├── touchUiDtos.ts                          # PbDtoMethodSettings, PbDtoProcessChainSetting, Task/Report DTOs
+    │   ├── hardwareContracts.ts                    # Reserved .sp decoder, tray hardware (S10/maxZ) & PTCK/Peltier contracts
+    │   └── index.ts
+    ├── adapters/
+    │   ├── processingAdapter.ts                    # Bidirectional 10-operator ProcessStep <-> PbDtoProcessChainSetting
+    │   ├── methodAdapter.ts                        # Bidirectional MethodRecord <-> MethodDetailDto + ProcessTaskReq
+    │   └── index.ts
+    ├── services/
+    │   ├── contracts.ts                            # IMethodService, ITaskService, IReportService, IInstrumentTelemetryService
+    │   ├── registry.ts                             # Switchable Local/HTTP WorkbenchServices registry (default: 'local')
+    │   ├── local/                                  # Deterministic Local/Mock Method, Task, Report, Telemetry & Hardware impls
+    │   ├── http/                                   # Fetch-based HttpClient & TouchUI endpoint adapters (opt-in 'http' mode)
+    │   └── index.ts
     ├── theme/
     │   ├── designTokens.ts                         # Canonical Light/Dark, Density, Series, Radii, Motion tokens
     │   ├── desktopTheme.ts                         # Reactive MUI v9 theme adapter
@@ -75,7 +97,11 @@ spectrum-uv/
     │   ├── processingChain.ts                      # Dual-chain rules, unit/range propagation, AST Target Table inference
     │   ├── samplePaste.ts                          # RFC-4180 TSV/CSV clipboard parser, cell validator & atomic paste planner
     │   └── spectrumEngine.ts                       # Synthetic UV spectrum + processing pipeline + ECharts builder
-    ├── store/useWorkbenchStore.ts                  # Zustand store (tabs, undo/redo, isolated var drafts, ES)
+    ├── store/
+    │   ├── useWorkbenchStore.ts                    # 44-line backward-compatible Zustand v5 slice composition facade
+    │   ├── types.ts                                # Shared store & slice interfaces
+    │   ├── seeds/methodSeeds.ts                    # createMethodSeed, INITIAL_METHODS, INITIAL_AUDIT_LOGS, pref helpers
+    │   └── slices/                                 # uiSlice, librarySlice, documentSlice, processingSlice, complianceSlice, telemetrySlice
     └── components/
         ├── common/
         │   ├── ResizeHandle.tsx                    # react-resizable-panels v4 Separator
@@ -119,7 +145,7 @@ spectrum-uv/
 ```bash
 cd /home/xuanye/workspaces/pe/spectrum-uv
 pnpm type-check                              # tsc --noEmit
-pnpm test                                    # Vitest unit suite (94 tests)
+pnpm test                                    # Vitest unit suite (108 tests)
 pnpm build                                   # tsc --noEmit && vite build
 pnpm test:e2e                                # Full Playwright E2E suite (31 tests)
 pnpm dev                                     # Local dev server (http://localhost:5173)
@@ -134,6 +160,7 @@ pnpm dev                                     # Local dev server (http://localhos
    - Data Processing & Equation Configuration: all 10 TouchUI operators, dual chains, 47-function AST engine, Equation Studio, reference spectrum import, isolated variable drafts, and Processing E2E (signed off in Round 8, commit `598e5f4`).
    - Processing UI/UX Polish Waves 1–3 (all 8 review items completed): streamlined inline `Insert ▾` toolbar, auto-focus & pristine-empty suppression, character-level error selection, Studio shadow-draft `Apply`/`Cancel` transaction with single Undo & shortcut isolation, maximize/collapsible panels/grouped variables/categorized functions/continuous `Live Results` + `Downstream Impact`, Pipeline `More` menu (`Duplicate`, `Insert before`, dependency delete confirm, `Enter`-to-param), focused `Current | All results | Spectrum` equation preview, per-operator spectral previews (`PeakTable` row-click chart highlight, `Normalize`/`Difference`/`ConvertX`/`ConvertY` summaries & raw-overlay suppression, `Synthetic sample` + `Imported ref` provenance), `DraftNumberInput` blur validation, and `Yval`/`Xval` naming normalization.
    - Sample Table Power Features & E2E Stabilization: aligned legacy E2E workspace tab & method type locators across `accessories.e2e.ts`, `dataCollection.e2e.ts`, and `methodTypes.e2e.ts` (all 31 Playwright tests green); replaced `handlePasteExcelDemo` with real TSV/CSV clipboard `onPaste` + `Paste Excel` button/fallback parsing (visible-column & header mapping, cell validation, atomic single Undo); integrated 21 CFR Part 11 ES Data Protection (`isDataProtection` / `protected`) interception via `ESignDialog` with signer & old→new Audit Trail logging for both single-cell edits and batch paste.
+   - Architecture Upgrade (Contract Alignment, Services & Modular Store): added `src/contracts/` (TouchUI wire DTOs/enums + reserved `.sp`, tray `S10`/`maxZ`, and PTCK/Peltier temperature contracts), `src/adapters/` (bidirectional `MethodRecord` / `ProcessStep` ↔ `PbDtoMethodSettings` / `PbDtoProcessChainSetting` mapping), `src/services/` (switchable Local/HTTP `Method`, `Task`, `Report`, `Telemetry`, and `Hardware` services), and split `src/store/useWorkbenchStore.ts` (2,009 lines → 6 cohesive slices + seeds + 44-line compatible facade), verified with `108` Vitest + `31` Playwright tests.
 2. **Dedicated Results / Replicates / Custom Workspaces (Deferred from Processing Sign-Off)**:
    - Build multi-table Results views (`SampleResult`, `StandardResult`, `SampleReplicate`, `StandardReplicate`, `SampleCustom`, `StandardCustom`) consuming the Target Table metadata already persisted by `analyzeEquationTargetTable`.
    - Add measured temperatures during acquisition integration (PTCK `ActualTemp` / `CalcTemp` / `Monitor`; Routine Peltier block & external probe temperatures).
@@ -145,8 +172,8 @@ pnpm dev                                     # Local dev server (http://localhos
    - Reconcile button casing (`DESIGN.md` sentence-case vs `AGENTS.md` / existing Title Case) in a single repo-wide microcopy pass rather than per-dialog edits.
    - Trim any remaining prototype explainer subtitles in workbench headers to match the minimal-copy rules in `AGENTS.md` and `DESIGN.md`.
    - Optional Processing P3 enhancements: resizable Equation Studio splitters with layout persistence, cross-method step copy/paste, and reusable processing chain templates.
-5. **Backend Integration Layer**:
-   - Align `src/schemas/methodSchema.ts` & `src/schemas/processingSchema.ts` with TouchUI's `Types/methodSetting/methodTypes.ts` (`PbDtoMethodSettings`) and wire REST APIs (`methodServiceApi`, `taskApi`, `reportApi`) + SignalR instrument telemetry.
+5. **Live Backend & SignalR Activation**:
+   - Wire `WorkbenchServices` `'http'` mode (`src/services/http/`) to live TouchUI REST endpoints and implement a concrete `@microsoft/signalr` transport for `IInstrumentTelemetryService` (`src/services/contracts.ts`) to feed `telemetrySlice` and `TopTelemetryBar`.
 
 ---
 

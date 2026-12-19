@@ -1,0 +1,270 @@
+import type {
+  AccessoryTelemetrySnapshot,
+  DtoReport,
+  DtoReportTemplate,
+  ISpectrumFileDecoder,
+  ITrayHardwareService,
+  MethodDetailDto,
+  PbDtoCalibration,
+  PbDtoTask,
+  PeltierTelemetrySnapshot,
+  RealTimeInstrumentTelemetry,
+  TelemetryConnectionState,
+} from '@/contracts';
+import type {
+  InstrumentSubType,
+  MethodFolder,
+  MethodRecord,
+  MethodStatus,
+  MethodType,
+  ValidationIssue,
+} from '@/schemas/methodSchema';
+
+export type ServiceMode = 'local' | 'http';
+
+export type SignedTicket = number | string;
+
+export interface ServiceMutationResult<T = void> {
+  ok: boolean;
+  data?: T;
+  error?: string;
+}
+
+export interface MethodListQuery {
+  folderId?: string;
+  search?: string;
+  methodType?: 'ALL' | MethodType;
+  status?: 'ALL' | MethodStatus;
+  onlyFavorited?: boolean;
+}
+
+export interface MethodLibrarySnapshot {
+  folders: MethodFolder[];
+  methods: MethodRecord[];
+}
+
+export interface LockMethodRequest {
+  methodId: number;
+  revision: number;
+  targetStatus: MethodStatus;
+  reason?: string;
+  signer?: string;
+  signedTicket?: SignedTicket;
+}
+
+export interface MethodAuditDiffSummary {
+  methodId: number;
+  methodName: string;
+  version: number;
+  revision: number;
+  updatedAt: string;
+  updatedBy: string;
+  entries: Array<{ group: string; field: string; before: string; after: string }>;
+}
+
+/**
+ * Repository / Service boundary aligned with TouchUI `MethodServiceApi` + `FolderApi`.
+ */
+export interface IMethodService {
+  listFoldersAndMethods(query?: MethodListQuery): Promise<MethodLibrarySnapshot>;
+  getMethodDetail(id: number): Promise<MethodRecord | null>;
+  getMethodDetailDto(id: number): Promise<MethodDetailDto | null>;
+  getDefaultMethodSettings(
+    instrumentSubType: InstrumentSubType,
+    methodType: MethodType
+  ): Promise<MethodRecord>;
+  saveNewMethod(
+    method: MethodRecord,
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<MethodRecord>>;
+  updateMethod(
+    method: MethodRecord,
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<MethodRecord>>;
+  deleteMethod(id: number, signedTicket?: SignedTicket): Promise<ServiceMutationResult>;
+  toggleFavorite(id: number, isFavorited: boolean): Promise<ServiceMutationResult<MethodRecord>>;
+  lockESMethod(req: LockMethodRequest): Promise<ServiceMutationResult<MethodRecord>>;
+  getMethodAudit(methodId: number): Promise<MethodAuditDiffSummary | null>;
+  exportMethod(id: number, signedTicket?: SignedTicket): Promise<Blob>;
+  importMethod(
+    fileName: string,
+    payload?: string | Blob,
+    folderId?: string,
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<MethodRecord>>;
+  createFolder(name: string, parentId: string | null): Promise<ServiceMutationResult<MethodFolder>>;
+  renameFolder(folderId: string, name: string): Promise<ServiceMutationResult<MethodFolder>>;
+  deleteFolder(
+    folderId: string,
+    reassignFolderId?: string | null
+  ): Promise<ServiceMutationResult>;
+  moveFolder(
+    folderId: string,
+    targetParentId: string | null
+  ): Promise<ServiceMutationResult<MethodFolder>>;
+  moveMethodToFolder(methodId: number, targetFolderId: string): Promise<ServiceMutationResult>;
+}
+
+/**
+ * Service boundary aligned with TouchUI `TaskServiceApi`.
+ */
+export interface TaskListQuery {
+  search?: string;
+  methodType?: 'ALL' | MethodType;
+}
+
+export interface SaveTaskRequest {
+  name: string;
+  description?: string;
+  method: MethodRecord;
+  signedTicket?: SignedTicket;
+}
+
+export interface ITaskService {
+  listTasks(query?: TaskListQuery): Promise<PbDtoTask[]>;
+  getTask(id: number): Promise<PbDtoTask | null>;
+  validateMethodForTask(method: MethodRecord): Promise<{ valid: boolean; issues: ValidationIssue[] }>;
+  saveTask(req: SaveTaskRequest): Promise<ServiceMutationResult<PbDtoTask>>;
+  updateTaskStatus(
+    id: number,
+    status: PbDtoTask['status'],
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<PbDtoTask>>;
+  getCalibration(taskId: number): Promise<PbDtoCalibration | null>;
+  saveCalibration(
+    calibration: PbDtoCalibration,
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<PbDtoCalibration>>;
+}
+
+/**
+ * Service boundary aligned with TouchUI `ReportServiceApi`.
+ */
+export interface ReportQuery {
+  filter?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface SaveReportTemplateRequest {
+  name: string;
+  contentBase64: string;
+  forceNew?: boolean;
+  signedTicket?: SignedTicket;
+}
+
+export interface IReportService {
+  listReports(query?: ReportQuery): Promise<{ total: number; list: DtoReport[] }>;
+  downloadReport(id: number): Promise<Blob>;
+  updateReportStatus(
+    id: number,
+    status: number,
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<DtoReport>>;
+  deleteReport(id: number, signedTicket?: SignedTicket): Promise<ServiceMutationResult>;
+  listReportTemplates(query?: ReportQuery): Promise<{ total: number; list: DtoReportTemplate[] }>;
+  saveReportTemplate(
+    req: SaveReportTemplateRequest
+  ): Promise<ServiceMutationResult<DtoReportTemplate>>;
+  deleteReportTemplate(id: number, signedTicket?: SignedTicket): Promise<ServiceMutationResult>;
+  downloadReportTemplate(id: number): Promise<Blob>;
+}
+
+/**
+ * SignalR / WebSocket instrument telemetry boundary aligned with TouchUI `instrumentWsApi` + `TopBar.jsx`.
+ */
+export interface ServiceMessageEvent {
+  messageId: string;
+  buttonType: number;
+  message: string;
+}
+
+export interface IInstrumentTelemetryService {
+  connect(instrumentId: string): Promise<void>;
+  disconnect(): Promise<void>;
+  getConnectionState(): TelemetryConnectionState;
+  getLatestRealTime(): RealTimeInstrumentTelemetry;
+  getLatestPeltier(): PeltierTelemetrySnapshot | null;
+  getLatestAccessories(): AccessoryTelemetrySnapshot;
+  setAlignment(enabled: boolean): Promise<{ ok: boolean; message?: string }>;
+  onConnectionStateChange(listener: (state: TelemetryConnectionState) => void): () => void;
+  onRealTimeDisplay(listener: (telemetry: RealTimeInstrumentTelemetry) => void): () => void;
+  onPeltierDisplay(listener: (snapshot: PeltierTelemetrySnapshot) => void): () => void;
+  onAccessoryStatus(listener: (snapshot: AccessoryTelemetrySnapshot) => void): () => void;
+  onServiceMessage(listener: (event: ServiceMessageEvent) => void): () => void;
+  onConnectionConflict(listener: (message: string) => void): () => void;
+}
+
+export interface WorkbenchServices {
+  readonly mode: ServiceMode;
+  readonly methods: IMethodService;
+  readonly tasks: ITaskService;
+  readonly reports: IReportService;
+  readonly telemetry: IInstrumentTelemetryService;
+  readonly trays: ITrayHardwareService;
+  readonly spectrumDecoders: {
+    register(decoder: ISpectrumFileDecoder): void;
+    getDecoder(fileName: string, headerBytes?: Uint8Array): ISpectrumFileDecoder | null;
+    decodeFile(fileName: string, content: string | ArrayBuffer): ReturnType<ISpectrumFileDecoder['decode']>;
+    listSupportedExtensions(): string[];
+  };
+}
+
+export interface ServiceRegistryConfig {
+  mode: ServiceMode;
+  baseUrl?: string;
+  getAuthToken?: () => string | null;
+  fetchImpl?: typeof fetch;
+  initialMethods?: MethodRecord[];
+  initialFolders?: MethodFolder[];
+}
+
+export const TOUCH_UI_ENDPOINTS = {
+  method: {
+    searchMethods: '/api/datastorage/methods',
+    removeMethod: '/api/datastorage/method/delete',
+    saveNewMethod: '/api/datastorage/method',
+    updateMethod: '/api/datastorage/method/settings',
+    listMethod: '/api/datastorage/method/list',
+    queryMethodSpectra: '/api/datastorage/method/spectrums',
+    queryMethodDetail: '/api/datastorage/method/detail',
+    getDefaultMethodSettings: '/api/datastorage/method/settings/default',
+    getFoldersAndMethods: '/api/datastorage/method/folders-methods',
+    exportMethod: '/api/datastorage/method/export',
+    importMethod: '/api/datastorage/method/import',
+    updateFavorite: '/api/datastorage/method/favorite',
+    getMethodAudit: '/api/datastorage/method/audit',
+    lockESMethod: '/api/datastorage/method/lock-es',
+  },
+  folder: {
+    createFolder: '/api/datastorage/folder/add',
+    deleteFolder: '/api/datastorage/folder/delete',
+    moveFolderTo: '/api/datastorage/folder/move',
+    moveItemTo: '/api/datastorage/folder/item/move',
+  },
+  task: {
+    searchTasks: '/api/datastorage/tasks',
+    getTask: '/api/datastorage/task/get',
+    validateSetting: '/api/datastorage/task/validate',
+    saveTask: '/api/datastorage/task',
+    updateTaskStatus: '/api/datastorage/task/status/update',
+    getCalibration: '/api/datastorage/task/calibration',
+    saveCalibration: '/api/datastorage/task/calibration',
+  },
+  report: {
+    queryReports: '/api/reporting/reports',
+    downloadReport: '/api/reporting/report/:id/download',
+    updateReport: '/api/reporting/report/:id',
+    deleteReport: '/api/reporting/report/:id',
+    queryReportTemplates: '/api/reporting/templates',
+    saveReportTemplate: '/api/reporting/template',
+    deleteReportTemplate: '/api/reporting/template/:id',
+    downloadReportTemplate: '/api/reporting/template/download/:id',
+  },
+  accessory: {
+    queryTrayLayouts: '/api/datastorage/accessory/autosampler/traylayouts',
+  },
+  signalR: {
+    instrumentHub: '/ws/instrument/instrctrl',
+  },
+} as const;

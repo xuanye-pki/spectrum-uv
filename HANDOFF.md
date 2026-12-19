@@ -130,7 +130,7 @@ pnpm dev                                     # Local dev server (http://localhos
 1. **Completed Milestones (Reference)**:
    - Method-specific editors: Time Drive acquisition & Rate, Thermal Denaturation Ramp, and Calibration for both Quant types.
    - Data Processing & Equation Configuration: all 10 TouchUI operators, dual chains, 47-function AST engine, Equation Studio, reference spectrum import, isolated variable drafts, and Processing E2E (signed off in Round 8, commit `598e5f4`).
-   - Processing UI/UX Polish Waves 1–3 (`PROCESSING_UI_REVIEW.md`, all 8 review items completed): streamlined inline `Insert ▾` toolbar, auto-focus & pristine-empty suppression, character-level error selection, Studio shadow-draft `Apply`/`Cancel` transaction with single Undo & shortcut isolation, maximize/collapsible panels/grouped variables/categorized functions/continuous `Live Results` + `Downstream Impact`, Pipeline `More` menu (`Duplicate`, `Insert before`, dependency delete confirm, `Enter`-to-param), focused `Current | All results | Spectrum` equation preview, per-operator spectral previews (`PeakTable` row-click chart highlight, `Normalize`/`Difference`/`ConvertX`/`ConvertY` summaries & raw-overlay suppression, `Synthetic sample` + `Imported ref` provenance), `DraftNumberInput` blur validation, and `Yval`/`Xval` naming normalization.
+   - Processing UI/UX Polish Waves 1–3 (all 8 review items completed): streamlined inline `Insert ▾` toolbar, auto-focus & pristine-empty suppression, character-level error selection, Studio shadow-draft `Apply`/`Cancel` transaction with single Undo & shortcut isolation, maximize/collapsible panels/grouped variables/categorized functions/continuous `Live Results` + `Downstream Impact`, Pipeline `More` menu (`Duplicate`, `Insert before`, dependency delete confirm, `Enter`-to-param), focused `Current | All results | Spectrum` equation preview, per-operator spectral previews (`PeakTable` row-click chart highlight, `Normalize`/`Difference`/`ConvertX`/`ConvertY` summaries & raw-overlay suppression, `Synthetic sample` + `Imported ref` provenance), `DraftNumberInput` blur validation, and `Yval`/`Xval` naming normalization.
 2. **Dedicated Results / Replicates / Custom Workspaces (Deferred from Processing Sign-Off)**:
    - Build multi-table Results views (`SampleResult`, `StandardResult`, `SampleReplicate`, `StandardReplicate`, `SampleCustom`, `StandardCustom`) consuming the Target Table metadata already persisted by `analyzeEquationTargetTable`.
    - Add measured temperatures during acquisition integration (PTCK `ActualTemp` / `CalcTemp` / `Monitor`; Routine Peltier block & external probe temperatures).
@@ -140,10 +140,12 @@ pnpm dev                                     # Local dev server (http://localhos
 4. **Instrument Hardware & File Format Integration**:
    - Private `.sp` binary spectrum file decoding (deferred from Processing Sign-Off; current reference import supports strict two-column `.csv`/`.tsv`/`.txt`).
    - Integrate instrument tray service before enabling S10 (exclude Lambda 35 Peak), per-model `maxZ`, and custom tray import (current S23/S25 presets and 152 mm ceiling are local placeholders).
-5. **Repo-Wide Polish & Legacy E2E Maintenance**:
+5. **Repo-Wide Polish, E2E Coverage & Optional Processing P3**:
+   - Expand `tests/processing.e2e.ts` with remaining edge cases (duplicate-name/missing-Y CSV import cancel/reopen, mutually-exclusive operator param draft validation, and empty/disabled/long-name/>8-sample states).
    - Update legacy E2E locators in `tests/accessories.e2e.ts`, `tests/dataCollection.e2e.ts`, and `tests/methodTypes.e2e.ts` where document tabs are still queried via `getByRole('tab', ...)` instead of `Open workspaces` buttons.
    - Reconcile button casing (`DESIGN.md` sentence-case vs `AGENTS.md` / existing Title Case) in a single repo-wide microcopy pass rather than per-dialog edits.
    - Trim any remaining prototype explainer subtitles in workbench headers to match the minimal-copy rules in `AGENTS.md` and `DESIGN.md`.
+   - Optional Processing P3 enhancements: resizable Equation Studio splitters with layout persistence, cross-method step copy/paste, and reusable processing chain templates.
 6. **Backend Integration Layer**:
    - Align `src/schemas/methodSchema.ts` & `src/schemas/processingSchema.ts` with TouchUI's `Types/methodSetting/methodTypes.ts` (`PbDtoMethodSettings`) and wire REST APIs (`methodServiceApi`, `taskApi`, `reportApi`) + SignalR instrument telemetry.
 

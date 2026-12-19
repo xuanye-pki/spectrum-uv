@@ -23,20 +23,28 @@ export function ESignDialog() {
   const [pwd, setPwd] = useState('••••••••');
   const [showPwd, setShowPwd] = useState(false);
   const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (req) {
       setReason('');
       setShowPwd(false);
+      setError('');
     }
   }, [req]);
 
   const handleConfirm = (e: FormEvent) => {
     e.preventDefault();
     if (!req) return;
+    const signer = user.trim();
+    const secret = pwd.trim();
+    if (!signer || !secret) {
+      setError('Username and password are required.');
+      return;
+    }
     const cb = req.onConfirm;
     closeESign();
-    cb(reason.trim());
+    cb(reason.trim(), signer);
   };
 
   return (
@@ -57,6 +65,11 @@ export function ESignDialog() {
             <Alert severity="info" sx={{ py: 0.5, fontSize: 12.5 }}>
               {req?.description}
             </Alert>
+            {error && (
+              <Alert severity="error" sx={{ py: 0.5, fontSize: 12.5 }}>
+                {error}
+              </Alert>
+            )}
             <FormInput
               label="Username"
               name="username"
@@ -66,7 +79,10 @@ export function ESignDialog() {
               autoCapitalize="none"
               spellCheck={false}
               value={user}
-              onChange={(e) => setUser(e.target.value)}
+              onChange={(e) => {
+                setUser(e.target.value);
+                if (error) setError('');
+              }}
             />
             <FormInput
               label="Password"
@@ -75,7 +91,10 @@ export function ESignDialog() {
               required
               autoComplete="current-password"
               value={pwd}
-              onChange={(e) => setPwd(e.target.value)}
+              onChange={(e) => {
+                setPwd(e.target.value);
+                if (error) setError('');
+              }}
               endAction={
                 <IconButton
                   type="button"

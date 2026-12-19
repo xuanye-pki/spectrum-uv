@@ -80,6 +80,31 @@ export function formatError(format: TableFormat) {
   return columnsError(format.columns);
 }
 
+export function isColumnProtected(column: SampleColumn): boolean {
+  return Boolean(column.protected || column.isDataProtection);
+}
+
+export function sampleChoices(column: SampleColumn, cellCount: number): string[] | undefined {
+  if (column.key === 'type') return ['Blank', 'Standard', 'Sample', 'Control'];
+  if (column.kind === 'System' && column.choices) return column.choices;
+  if (column.key === 'cell') return Array.from({ length: cellCount }, (_, i) => String(i + 1));
+  if (column.choices) return column.required ? column.choices : ['', ...column.choices];
+}
+
+export function editableSampleCell(
+  method: Pick<MethodRecord, 'tableFormat' | 'accessories'>,
+  row: SampleRow,
+  column: SampleColumn,
+  readOnly: boolean,
+  measured: boolean
+): boolean {
+  const key = column.key;
+  if (readOnly || finished(row) || computed(key, method.tableFormat) || key === 'status' || column.kind === 'Equation') return false;
+  if (key === 'asReturnCell' && method.accessories.settings.autoSampler.flush) return false;
+  if (key === 'type') return !measured && !row.generated;
+  return key !== 'sampleId' || !measured;
+}
+
 export function requiredCell(column: SampleColumn, row?: SampleRow) {
   return !!column.required || (column.key === 'concentration' && (row?.type === 'Control' || row?.type === 'Standard'));
 }

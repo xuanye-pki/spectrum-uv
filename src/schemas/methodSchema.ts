@@ -113,6 +113,7 @@ export const ColumnSchema = z.object({
   required: z.boolean().optional(),
   numeric: z.boolean().optional(),
   protected: z.boolean().optional(),
+  isDataProtection: z.boolean().optional(),
   unit: z.string().optional(),
   override: z.object({ min: z.number(), max: z.number(), value: z.number() }).optional(),
   choices: z.array(z.string()).optional(),

@@ -1,4 +1,4 @@
-import { activeColumns, cellValue, finished, requiredCell } from '@/utils/sampleTable';
+import { activeColumns, cellValue, finished, isColumnProtected, requiredCell } from '@/utils/sampleTable';
 import { commitSampleCell, editableSampleCell, sampleChoices } from './sampleEditing';
 import { useMemo, useState } from 'react';
 import {
@@ -275,8 +275,12 @@ function SampleField({ method, row, column, disabled }: {
       options={choices.map(option => ({ value: option, label: option || '—' }))} onChange={commit} />;
   }
   const multiline = column.key === 'comments';
+  const protectedHint = isColumnProtected(column) ? 'ES Data Protection: electronic signature required to edit.' : undefined;
+  const fieldTooltip = column.override
+    ? 'Default = ' + column.override.value + ' ' + column.unit + (protectedHint ? ' · ' + protectedHint : '')
+    : protectedHint;
   return <FormInput label={label} unit={column.unit}
-    tooltip={column.override ? 'Default = ' + column.override.value + ' ' + column.unit : undefined} numeric={column.numeric}
+    tooltip={fieldTooltip} numeric={column.numeric}
     multiline={multiline} rows={multiline ? 4 : undefined} disabled={disabled} required={required}
     error={required && !(draft ?? value).trim() ? 'Required' : false}
     value={draft ?? value} onChange={event => setDraft(event.target.value)}

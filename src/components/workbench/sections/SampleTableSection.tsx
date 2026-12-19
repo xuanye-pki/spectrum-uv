@@ -1,16 +1,43 @@
-import { commitSampleCell, editableSampleCell, sampleChoices } from '../sampleEditing';
-import { useEffect, useMemo, useState } from 'react';
-import { Box, Button, Divider, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import { commitSampleCell, commitSamplePaste, editableSampleCell, sampleChoices } from '../sampleEditing';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+  Paper,
+  Stack,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import { AgGridReact } from 'ag-grid-react';
 import {
-  type CellStyle,
   type CellEditRequestEvent,
+  type CellFocusedEvent,
+  type CellStyle,
   type ColDef,
   type GridApi,
   type RowDragEndEvent,
 } from 'ag-grid-community';
-import { TriangleAlert, ArrowDown, ArrowUp, ClipboardPaste, Copy, PanelRight, Plus, Settings2, Trash2 } from 'lucide-react';
-import { activeColumns, arrange, cellValue, computed, finished, formatValue, groups, newSample, newSamples, repeatable, requiredCell } from '@/utils/sampleTable';
+import { TriangleAlert, ArrowDown, ArrowUp, ClipboardPaste, Copy, PanelRight, Plus, Settings2, Trash2, X } from 'lucide-react';
+import {
+  activeColumns,
+  arrange,
+  cellValue,
+  finished,
+  formatValue,
+  groups,
+  isColumnProtected,
+  newSample,
+  newSamples,
+  repeatable,
+  requiredCell,
+} from '@/utils/sampleTable';
+import { planSampleTablePaste } from '@/utils/samplePaste';
 import type { MethodRecord, SampleRow } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { colors } from '@/theme/designTokens';
@@ -39,6 +66,13 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
   const focus = useWorkbenchStore(s => s.sampleFocus);
   const [grid, setGrid] = useState<GridApi<SampleRow>>();
   const [countDraft, setCountDraft] = useState<string>();
+  const [pasteDialogOpen, setPasteDialogOpen] = useState(false);
+  const [pasteDraft, setPasteDraft] = useState('');
+  const focusedCellRef = useRef<{ rowIndex: number; colKey: string | null } | null>(null);
+
+  useEffect(() => {
+    focusedCellRef.current = null;
+  }, [method.id]);
 
   const f = method.tableFormat;
   const blocks = useMemo(() => groups(method.samples), [method.samples]);
@@ -74,11 +108,20 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
     for (const c of activeColumns(f, method.accessories.cellChanger)) {
       if (c.hidden) continue;
       const choices = sampleChoices(c, method.accessories.cellCount);
+      const isProtected = isColumnProtected(c);
+      const tooltipParts: string[] = [];
+      if (c.override) tooltipParts.push('Default = ' + c.override.value + ' ' + c.unit);
+      if (isProtected) tooltipParts.push('ES Data Protection: electronic signature required');
+      const headerClass = [
+        preview?.selected === c.key ? 'wb-selected-column' : '',
+        isProtected ? 'wb-protected-column' : '',
+      ].filter(Boolean).join(' ') || undefined;
       columns.push({
         colId: c.key,
-        headerTooltip: c.override ? 'Default = ' + c.override.value + ' ' + c.unit : undefined,
+        headerTooltip: tooltipParts.length ? tooltipParts.join(' · ') : undefined,
         pinned: preview && c.key === 'sampleId' ? 'left' : undefined,
-        headerClass: preview?.selected === c.key ? 'wb-selected-column' : undefined,
+        headerClass,
+        cellClass: isProtected ? 'wb-protected-cell' : undefined,
         headerName: (c.name || c.kind) + (c.unit ? ' (' + c.unit + ')' : '') + (c.required ? ' *' : ''),
         width: c.key === 'type' && f.replicates > 1 ? 166 : c.key === 'cell' ? 70 : c.key === 'status' ? 94 :
           Math.max(98, Math.min(260, (c.name.length + (c.unit?.length ?? 0)) * 8 + 50)),
@@ -142,13 +185,78 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
     items.splice(selected, 1);
     setSelectedSampleId(items[Math.min(selected, items.length - 1)]?.[0].id ?? null);
   });
-  const handlePasteExcelDemo = () => changeRows(items => {
-    for (const factor of [5, 5, 10]) {
-      const row = append(items);
-      row.factor = factor;
-      row.comments = 'Pasted from Excel';
+  const executeClipboardText = (text: string) => {
+    if (preview || readOnly) return;
+    const liveFocused = grid && !grid.isDestroyed() ? grid.getFocusedCell() : null;
+    const anchor = liveFocused
+      ? { rowIndex: liveFocused.rowIndex, colKey: liveFocused.column.getColId() }
+      : focusedCellRef.current;
+    const startRowIndex =
+      anchor && anchor.rowIndex >= 0 && anchor.rowIndex < method.samples.length
+        ? anchor.rowIndex
+        : null;
+    const startColKey = anchor?.colKey ?? null;
+    const plan = planSampleTablePaste(method, text, { startRowIndex, startColKey, readOnly });
+    commitSamplePaste(method, plan);
+  };
+
+  const handleGridPaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    if (preview || readOnly) return;
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    if (!text) return;
+
+    const target = event.target as HTMLElement | null;
+    const inInlineEditor = Boolean(target?.closest('.ag-cell-inline-editing'));
+    const inFormControl = Boolean(
+      target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+    );
+
+    if (inFormControl || inInlineEditor) {
+      // Allow single-value native paste inside cell editors, but intercept multi-cell TSV/multiline paste.
+      const isMultiCell = /[\t\r\n]/.test(text);
+      if (!inInlineEditor || !isMultiCell) return;
+      event.preventDefault();
+      grid?.stopEditing(true);
+      executeClipboardText(text);
+      return;
     }
-  });
+
+    event.preventDefault();
+    executeClipboardText(text);
+  };
+
+  const handlePasteClipboard = async () => {
+    if (preview || readOnly) return;
+    if (navigator.clipboard?.readText) {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text.trim()) {
+          useWorkbenchStore.getState().notify('Clipboard is empty.', 'info');
+          return;
+        }
+        executeClipboardText(text);
+        return;
+      } catch {
+        // Fallback dialog when clipboard-read permission is unavailable or denied.
+      }
+    }
+    setPasteDraft('');
+    setPasteDialogOpen(true);
+  };
+
+  const handlePasteDialogSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = pasteDraft;
+    setPasteDialogOpen(false);
+    setPasteDraft('');
+    if (text.trim()) {
+      executeClipboardText(text);
+    }
+  };
   const handleSampleCountChange = (target: number) => {
     if (!Number.isInteger(target) || target < 1 || target > sampleCountInputMax || target === sampleOnlyCount) return;
     changeRows(items => {
@@ -223,9 +331,9 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
             <Button variant="outlined" color="inherit" startIcon={<Copy size={13} />} disabled={locked || selected < 0} onClick={handleDuplicate}>
               Duplicate
             </Button>
-            <Tooltip title="Simulate pasting multiple rows from Excel">
+            <Tooltip title="Paste TSV/CSV from clipboard (Ctrl+V)">
               <span>
-                <Button variant="outlined" color="inherit" startIcon={<ClipboardPaste size={13} />} disabled={locked || f.replicates > 1} onClick={handlePasteExcelDemo}>
+                <Button variant="outlined" color="inherit" startIcon={<ClipboardPaste size={13} />} disabled={readOnly} onClick={() => { void handlePasteClipboard(); }}>
                   Paste Excel
                 </Button>
               </span>
@@ -276,10 +384,13 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
       <Paper
         variant="outlined"
         className="wb-grid"
+        onPaste={handleGridPaste}
         sx={{
           flex: 1,
           minHeight: preview ? 0 : 300,
           '& .wb-selected-column': { bgcolor: 'var(--wb-selection)', color: 'var(--wb-accent)', boxShadow: 'inset 0 -2px var(--wb-accent)' },
+          '& .wb-protected-column': { boxShadow: 'inset 0 -2px var(--wb-info)' },
+          '& .wb-protected-cell': { boxShadow: 'inset 2px 0 0 var(--wb-info)' },
           '& .ag-header-cell[col-id]': { cursor: preview ? 'pointer' : undefined },
           overflow: 'hidden',
           borderColor: 'var(--wb-rule)',
@@ -305,12 +416,50 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
             const key = preview?.selected;
             if (key && e.api.getColumn(key)?.isVisible()) e.api.ensureColumnVisible(key);
           }}
+          onCellFocused={(e: CellFocusedEvent<SampleRow>) => {
+            if (preview || e.rowIndex === null || e.rowIndex === undefined) return;
+            const colKey = typeof e.column === 'string' ? e.column : e.column?.getColId() ?? null;
+            focusedCellRef.current = { rowIndex: e.rowIndex, colKey };
+          }}
           rowSelection={{ mode: 'singleRow', checkboxes: false }}
           onRowClicked={(e) => !preview && e.data && setSelectedSampleId(e.data.id)}
           onCellEditRequest={edit}
           onRowDragEnd={handleRowDragEnd}
         />
       </Paper>
+
+      <Dialog open={pasteDialogOpen} onClose={() => setPasteDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <ClipboardPaste size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
+            <Typography variant="h6" component="span">Paste from Excel / CSV</Typography>
+          </Stack>
+          <IconButton onClick={() => setPasteDialogOpen(false)} aria-label="Close">
+            <X size={16} />
+          </IconButton>
+        </DialogTitle>
+        <Box component="form" onSubmit={handlePasteDialogSubmit}>
+          <DialogContent sx={{ p: 2.5 }}>
+            <FormInput
+              label="Tabular Data (TSV or CSV)"
+              multiline
+              rows={6}
+              autoFocus
+              placeholder={'e.g., Sample_1\tSample\tBuffer\t10.0\t2.0'}
+              value={pasteDraft}
+              onChange={(event) => setPasteDraft(event.target.value)}
+            />
+          </DialogContent>
+          <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
+            <Button type="button" variant="outlined" color="inherit" onClick={() => setPasteDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="contained" disabled={!pasteDraft.trim()}>
+              Paste
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
     </Box>
   );
 }

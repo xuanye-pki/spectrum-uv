@@ -3,7 +3,7 @@ import { Box, Button, Checkbox, FormControlLabel, IconButton, Menu, MenuItem, St
 import { ArrowDown, ArrowUp, GripVertical, Lock, Plus, Star, Trash2 } from 'lucide-react';
 import { ColumnSchema, type SampleColumn, type TableFormat } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
-import { activeColumns, columnsError, formatValue } from '@/utils/sampleTable';
+import { activeColumns, columnsError, formatValue, isColumnProtected } from '@/utils/sampleTable';
 import { FormInput, FormSelect } from '@/components/form';
 
 const storageKey = 'sample-column-favorites';
@@ -129,8 +129,8 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
         <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap' }}>
           <FormControlLabel label="Numbers only" control={<Checkbox disabled={readOnly} checked={!!c.numeric}
             onChange={(_, numeric) => update({ numeric, precision: undefined, digits: undefined })} />} />
-          <FormControlLabel label="Data protection" control={<Checkbox disabled={readOnly} checked={!!c.protected}
-            onChange={(_, value) => update({ protected: value })} />} />
+          <FormControlLabel label="Data protection" control={<Checkbox disabled={readOnly} checked={isColumnProtected(c)}
+            onChange={(_, value) => update({ protected: value, isDataProtection: value })} />} />
         </Stack>
       </>}
       {custom && c.choices && <FormInput label="Choices (one per line)" multiline rows={4} disabled={readOnly}

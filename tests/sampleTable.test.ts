@@ -1,6 +1,26 @@
 import { expect, test } from 'vitest';
 import { TableFormatSchema, type SampleRow } from '../src/schemas/methodSchema';
-import { activeColumns, arrange, cellValue, defaultFormat, formatError, formatValue, groups, newSample, prepOptions, sampleIssues, updateCell } from '../src/utils/sampleTable';
+import {
+  activeColumns,
+  arrange,
+  cellValue,
+  defaultFormat,
+  formatError,
+  formatValue,
+  groups,
+  isColumnProtected,
+  newSample,
+  prepOptions,
+  sampleIssues,
+  updateCell,
+} from '../src/utils/sampleTable';
+import {
+  applySampleTablePaste,
+  parseClipboardTable,
+  planSampleTablePaste,
+} from '../src/utils/samplePaste';
+import { createMethodSeed, useWorkbenchStore } from '../src/store/useWorkbenchStore';
+import { commitSampleCell, commitSamplePaste } from '../src/components/workbench/sampleEditing';
 
 const f = defaultFormat('Scan');
 const a = newSample([], f, 4);
@@ -135,4 +155,188 @@ test('hidden choices still validate and controls count blank and replicate rows'
   expect(sampleIssues({ tableFormat, samples, accessories: { cellChanger: false } })[0].sampleCell?.column).toBe('lot');
   const rows = arrange([{ ...a, type: 'Blank' }, b], { ...f, ctrlStart: true, ctrlEvery: 2, replicates: 2 });
   expect(rows.map(row => row.type)).toEqual(['Control', 'Blank', 'Sample', 'Control', 'Sample']);
+});
+
+test('parseClipboardTable parses Excel TSV, quoted CSV, and strips trailing blank lines', () => {
+  expect(parseClipboardTable('S1\tSample\t2.5\r\nS2\tControl\t1\r\n')).toEqual([
+    ['S1', 'Sample', '2.5'],
+    ['S2', 'Control', '1'],
+  ]);
+  expect(parseClipboardTable('Sample ID,Comments\nS1,"Lot A, ""verified"""\nS2,"Line 1\nLine 2"\n')).toEqual([
+    ['Sample ID', 'Comments'],
+    ['S1', 'Lot A, "verified"'],
+    ['S2', 'Line 1\nLine 2'],
+  ]);
+  expect(parseClipboardTable('Alpha\nBeta\r\n')).toEqual([['Alpha'], ['Beta']]);
+  expect(parseClipboardTable('\r\n')).toEqual([]);
+});
+
+test('planSampleTablePaste maps visible columns, validates cells, skips read-only/hidden, and appends overflow rows', () => {
+  const method = createMethodSeed({ id: 901, methodType: 'Scan', name: 'Paste_Scan' });
+  // Hide Description so visible columns are: sampleId, type, factor, cell, status, comments
+  method.tableFormat.columns = method.tableFormat.columns.map((c) =>
+    c.key === 'description' ? { ...c, hidden: true } : c
+  );
+
+  const tsv = [
+    'Row6_Edit\tsample\t3.5\t4\tCompleted\tFirst pasted',
+    'Row7_Edit\tcontrol\tbad_num\t99\tPending\tSecond pasted',
+    'Row8_New\tSample\t2.25\t2\tPending\tAppended row',
+  ].join('\r\n') + '\r\n';
+
+  const plan = planSampleTablePaste(method, tsv, {
+    startRowIndex: 5,
+    startColKey: 'sampleId',
+    readOnly: false,
+  });
+
+  expect(plan.headerMatched).toBe(false);
+  expect(plan.newRowCount).toBe(1);
+  // status column is skipped as read-only across all 3 rows
+  expect(plan.skippedReadOnly).toBe(3);
+  // Row 7 has invalid factor ('bad_num') and invalid cell ('99')
+  expect(plan.errors.map((e) => [e.row, e.column])).toEqual([
+    [7, 'Factor'],
+    [7, 'Cell'],
+  ]);
+
+  applySampleTablePaste(method, plan);
+  expect(method.samples).toHaveLength(8);
+  expect(method.samples[5]).toMatchObject({
+    sampleId: 'Row6_Edit',
+    type: 'Sample',
+    factor: 3.5,
+    cell: '4',
+    status: 'Pending',
+    comments: 'First pasted',
+  });
+  expect(method.samples[6]).toMatchObject({
+    sampleId: 'Row7_Edit',
+    type: 'Control',
+    factor: 1, // invalid paste rejected; original preserved
+    cell: '7', // invalid paste rejected; original preserved
+    comments: 'Second pasted',
+  });
+  expect(method.samples[7]).toMatchObject({
+    sampleId: 'Row8_New',
+    type: 'Sample',
+    factor: 2.25,
+    cell: '2',
+    comments: 'Appended row',
+  });
+});
+
+test('planSampleTablePaste detects CSV header rows and protected columns (protected and isDataProtection)', () => {
+  const method = createMethodSeed({ id: 902, methodType: 'ScanningQuant', name: 'Protected_Quant' });
+  method.tableFormat.columns.push(
+    { key: 'batch', name: 'Batch', kind: 'Data Entry', isDataProtection: true },
+    { key: 'lot', name: 'Lot', kind: 'Data Entry', protected: true }
+  );
+  expect(isColumnProtected(method.tableFormat.columns.find((c) => c.key === 'batch')!)).toBe(true);
+  expect(isColumnProtected(method.tableFormat.columns.find((c) => c.key === 'lot')!)).toBe(true);
+  expect(isColumnProtected(method.tableFormat.columns.find((c) => c.key === 'comments')!)).toBe(false);
+
+  const csv = [
+    'Sample ID *,Batch,Comments',
+    'New_CSV_1,B-01,"Note, A"',
+    'New_CSV_2,B-02,"Note, B"',
+  ].join('\n');
+
+  const plan = planSampleTablePaste(method, csv, {
+    startRowIndex: null,
+    startColKey: null,
+    readOnly: false,
+  });
+
+  expect(plan.headerMatched).toBe(true);
+  expect(plan.newRowCount).toBe(2);
+  expect(plan.protectedEdits).toHaveLength(2);
+  expect(plan.protectedEdits.map((e) => e.nextValue)).toEqual(['B-01', 'B-02']);
+});
+
+test('ES Data Protection intercepts single-cell edit and batch paste with ESign, Audit Trail, and single Undo', () => {
+  const initialState = useWorkbenchStore.getState();
+  const baseMethod = createMethodSeed({ id: 950, methodType: 'ScanningQuant', name: 'ES_Sample_Method' });
+  baseMethod.tableFormat.columns.push({
+    key: 'batch',
+    name: 'Batch',
+    kind: 'Data Entry',
+    isDataProtection: true,
+  });
+
+  useWorkbenchStore.setState({
+    methods: [baseMethod, ...initialState.methods.filter((m) => m.id !== 950)],
+    openTabs: [...initialState.openTabs.filter((t) => t !== 950), 950],
+    activeTab: 950,
+    history: { ...initialState.history, 950: { undo: [], redo: [] } },
+    eSignRequest: null,
+  });
+
+  try {
+    const protectedCol = baseMethod.tableFormat.columns.find((c) => c.key === 'batch')!;
+    const auditBefore = useWorkbenchStore.getState().auditLogs.length;
+
+    // 1. Single-cell edit on protected column -> Cancel keeps original value and writes no audit entry
+    commitSampleCell(baseMethod, baseMethod.samples[0], protectedCol, 'B-100');
+    expect(useWorkbenchStore.getState().eSignRequest?.actionLabel).toBe('Edit protected data');
+    expect(useWorkbenchStore.getState().methods.find((m) => m.id === 950)?.samples[0].values?.batch).toBeUndefined();
+    useWorkbenchStore.getState().closeESign();
+    expect(useWorkbenchStore.getState().methods.find((m) => m.id === 950)?.samples[0].values?.batch).toBeUndefined();
+    expect(useWorkbenchStore.getState().auditLogs.length).toBe(auditBefore);
+
+    // 2. Single-cell edit -> Confirm commits change and records signer + reason in Audit Trail
+    commitSampleCell(baseMethod, baseMethod.samples[0], protectedCol, 'B-101');
+    const req1 = useWorkbenchStore.getState().eSignRequest;
+    expect(req1).not.toBeNull();
+    useWorkbenchStore.getState().closeESign();
+    req1!.onConfirm('QA batch update', 'qa_lead_01');
+
+    const afterSingle = useWorkbenchStore.getState().methods.find((m) => m.id === 950)!;
+    expect(afterSingle.samples[0].values?.batch).toBe('B-101');
+    expect(useWorkbenchStore.getState().auditLogs[0]).toMatchObject({
+      action: 'EDIT_SAMPLE',
+      target: 'ES_Sample_Method',
+      user: 'qa_lead_01',
+    });
+    expect(useWorkbenchStore.getState().auditLogs[0].detail).toContain('B-101');
+    expect(useWorkbenchStore.getState().auditLogs[0].detail).toContain('QA batch update');
+    expect(useWorkbenchStore.getState().history[950].undo).toHaveLength(1);
+
+    // 3. Batch paste touching protected column -> Cancel leaves table unchanged; Confirm commits in ONE Undo step
+    const plan = planSampleTablePaste(afterSingle, 'Batch\nB-201\nB-202', {
+      startRowIndex: 1,
+      startColKey: 'batch',
+      readOnly: false,
+    });
+    commitSamplePaste(afterSingle, plan);
+    const req2 = useWorkbenchStore.getState().eSignRequest;
+    expect(req2?.actionLabel).toBe('Edit protected data');
+    expect(useWorkbenchStore.getState().methods.find((m) => m.id === 950)?.samples[1].values?.batch).toBeUndefined();
+
+    useWorkbenchStore.getState().closeESign();
+    req2!.onConfirm('Batch paste sign-off', 'supervisor_lab01');
+
+    const afterPaste = useWorkbenchStore.getState().methods.find((m) => m.id === 950)!;
+    expect(afterPaste.samples[1].values?.batch).toBe('B-201');
+    expect(afterPaste.samples[2].values?.batch).toBe('B-202');
+    expect(useWorkbenchStore.getState().history[950].undo).toHaveLength(2);
+    expect(useWorkbenchStore.getState().auditLogs[0].detail).toContain('Batch paste sign-off');
+
+    // Single Undo reverts BOTH pasted rows atomically
+    useWorkbenchStore.getState().undo();
+    const afterUndo = useWorkbenchStore.getState().methods.find((m) => m.id === 950)!;
+    expect(afterUndo.samples[1].values?.batch).toBeUndefined();
+    expect(afterUndo.samples[2].values?.batch).toBeUndefined();
+    expect(afterUndo.samples[0].values?.batch).toBe('B-101');
+  } finally {
+    useWorkbenchStore.setState({
+      methods: initialState.methods,
+      openTabs: initialState.openTabs,
+      activeTab: initialState.activeTab,
+      history: initialState.history,
+      auditLogs: initialState.auditLogs,
+      eSignRequest: null,
+      toast: null,
+    });
+  }
 });

@@ -93,7 +93,7 @@ export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
 export interface ESignRequest {
   actionLabel: string;
   description: string;
-  onConfirm: (reason: string) => void;
+  onConfirm: (reason: string, signer: string) => void;
 }
 
 function deepClone<T>(v: T): T {
@@ -993,7 +993,7 @@ interface WorkbenchStoreState {
   setAuditDialogOpen: (open: boolean) => void;
   requestESign: (req: ESignRequest) => void;
   closeESign: () => void;
-  addAuditLog: (action: string, target: string, detail: string) => void;
+  addAuditLog: (action: string, target: string, detail: string, user?: string) => void;
   updateActiveMethodStatus: (status: MethodRecord['status'], incrementVersion?: boolean) => void;
 
   notify: (
@@ -1957,13 +1957,13 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   requestESign: (req) => set({ eSignRequest: req }),
   closeESign: () => set({ eSignRequest: null }),
 
-  addAuditLog: (action, target, detail) =>
+  addAuditLog: (action, target, detail, user) =>
     set((state) => ({
       auditLogs: [
         {
-          id: `aud_${Date.now()}`,
+          id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           time: nowTimeStr(),
-          user: 'Supervisor',
+          user: user?.trim() || 'Supervisor',
           action,
           target,
           detail,

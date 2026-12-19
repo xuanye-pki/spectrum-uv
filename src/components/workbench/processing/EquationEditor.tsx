@@ -5,6 +5,7 @@ import {
   Button,
   Checkbox,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
@@ -13,6 +14,7 @@ import {
   List,
   ListItemButton,
   Paper,
+  Popover,
   Stack,
   Tab,
   Tabs,
@@ -21,16 +23,25 @@ import {
   Typography,
 } from '@mui/material';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Crosshair,
   FolderSearch,
   HelpCircle,
+  Info,
   Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Star,
   Unlink,
   X,
+  XCircle,
 } from 'lucide-react';
 import type { MethodRecord } from '@/schemas/methodSchema';
 import type {
@@ -43,7 +54,7 @@ import type {
   FavoriteEquation,
   ProcessChainKey,
 } from '@/schemas/processingSchema';
-import { colors, typography } from '@/theme/designTokens';
+import { colors, typography, type ThemeMode } from '@/theme/designTokens';
 import { makeEquationVarDraftKey, useWorkbenchStore } from '@/store/useWorkbenchStore';
 import {
   ABSCISSA_SHORT_UNIT,
@@ -63,6 +74,8 @@ import {
   normalizeConditionTone,
   sampleCoordinate,
   validateEquationSyntax,
+  type EquationFunctionCategory,
+  type EquationVariableDef,
   type TextRange,
 } from '@/utils/equationEngine';
 import { computeEquationPreviewRows } from '@/utils/spectrumEngine';
@@ -77,6 +90,10 @@ interface EquationEditorProps {
   stepIndex: number;
   ctx: StepChainContext;
   readOnly: boolean;
+  autoFocusFormula?: boolean;
+  pristineEmpty?: boolean;
+  onConsumedAutoFocus?: () => void;
+  onMarkInteracted?: () => void;
 }
 
 const CONDITION_OPERATORS: Array<{ value: ConditionOperator; label: string }> = [
@@ -118,6 +135,27 @@ const FILL_TONE_SWATCHES: Array<{ label: string; tone: ConditionFillTone }> = [
 const SIG_FIG_OPTIONS = Array.from({ length: 9 }, (_, i) => ({ value: i + 1, label: String(i + 1) }));
 const DEC_PLACE_OPTIONS = Array.from({ length: 10 }, (_, i) => ({ value: i, label: String(i) }));
 const QUICK_OPERATORS = ['+', '-', '*', '/', '^', '(', ')'];
+const FUNCTION_CATEGORIES: Array<'All' | EquationFunctionCategory> = ['All', 'Spectroscopy', 'Statistics', 'Math & Trig'];
+const VARIABLE_GROUP_ORDER = [
+  'Spectra',
+  'Sample Columns',
+  'Equations',
+  'Quant Results',
+  'Rate Results',
+  'Sample Tags',
+  'Individual Samples',
+  'Replicates',
+];
+
+function ResultToneIcon({ tone, mode }: { tone: ConditionFillTone; mode: ThemeMode }) {
+  if (!tone || tone === 'neutral') return null;
+  const color = resolveConditionAccent(tone, mode);
+  const style = { color, flexShrink: 0 };
+  if (tone === 'positive') return <CheckCircle2 size={12} style={style} aria-hidden="true" />;
+  if (tone === 'caution') return <AlertTriangle size={12} style={style} aria-hidden="true" />;
+  if (tone === 'negative') return <XCircle size={12} style={style} aria-hidden="true" />;
+  return <Info size={12} style={style} aria-hidden="true" />;
+}
 
 interface ConditionOperandFieldProps {
   id: string;
@@ -173,6 +211,10 @@ export function EquationEditor({
   stepIndex,
   ctx,
   readOnly,
+  autoFocusFormula = false,
+  pristineEmpty = false,
+  onConsumedAutoFocus,
+  onMarkInteracted,
 }: EquationEditorProps) {
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
@@ -189,13 +231,24 @@ export function EquationEditor({
 
   const [activeTab, setActiveTab] = useState<'formula' | 'column' | 'conditional'>('formula');
   const [studioOpen, setStudioOpen] = useState(false);
-  const [studioRightTab, setStudioRightTab] = useState<'column' | 'conditional' | 'preview'>('column');
-  const [tokenTab, setTokenTab] = useState<'variables' | 'functions' | 'operators'>('variables');
-  const [inlineCatalogOpen, setInlineCatalogOpen] = useState(false);
+  const [studioMaximized, setStudioMaximized] = useState(false);
+  const [studioLeftOpen, setStudioLeftOpen] = useState(true);
+  const [studioRightOpen, setStudioRightOpen] = useState(true);
+  const [studioRightTab, setStudioRightTab] = useState<'column' | 'conditional'>('column');
+  const [studioResultsExpanded, setStudioResultsExpanded] = useState(false);
+
+  const [insertAnchor, setInsertAnchor] = useState<HTMLElement | null>(null);
+  const [insertTab, setInsertTab] = useState<'variables' | 'functions' | 'operators' | 'favorites'>('variables');
   const [variableSearch, setVariableSearch] = useState('');
   const [functionSearch, setFunctionSearch] = useState('');
+  const [functionCategory, setFunctionCategory] = useState<'All' | EquationFunctionCategory>('All');
+  const [collapsedVarGroups, setCollapsedVarGroups] = useState<Set<string>>(
+    () => new Set(['Individual Samples', 'Replicates'])
+  );
+  const [pendingFavorite, setPendingFavorite] = useState<FavoriteEquation | null>(null);
   const [refDialogOpen, setRefDialogOpen] = useState(false);
   const [renameNotice, setRenameNotice] = useState('');
+  const [checkFeedback, setCheckFeedback] = useState<{ tone: 'success' | 'warning' | 'error'; text: string } | null>(null);
 
   const p = step.params;
   const formulaLocked = readOnly || Boolean(p.favoriteId);
@@ -217,7 +270,8 @@ export function EquationEditor({
 
   const inlineTextareaRef = useRef<HTMLTextAreaElement>(null);
   const studioTextareaRef = useRef<HTMLTextAreaElement>(null);
-  const pendingCaretRef = useRef<number | null>(null);
+  const expandBtnRef = useRef<HTMLButtonElement>(null);
+  const pendingSelectionRef = useRef<TextRange | null>(null);
   const [range, setRange] = useState<TextRange>({ start: 0, end: 0 });
   const [completing, setCompleting] = useState(false);
   const [choiceIdx, setChoiceIdx] = useState(0);
@@ -239,6 +293,22 @@ export function EquationEditor({
       }
     }
   }, [equationSubTabRequest, step.id, studioOpen]);
+
+  // Auto-focus formula expression immediately when a fresh Equation step is added
+  useEffect(() => {
+    if (!autoFocusFormula || studioOpen || formulaLocked) return;
+    setActiveTab('formula');
+    requestAnimationFrame(() => {
+      const el = inlineTextareaRef.current;
+      if (el) {
+        const end = el.value.length;
+        el.focus();
+        el.setSelectionRange(end, end);
+        setRange({ start: end, end });
+      }
+      onConsumedAutoFocus?.();
+    });
+  }, [autoFocusFormula, studioOpen, formulaLocked, onConsumedAutoFocus]);
 
   const variables = useMemo(
     () => buildEquationVariables(method, chain, stepIndex),
@@ -281,13 +351,14 @@ export function EquationEditor({
   );
 
   useLayoutEffect(() => {
-    if (pendingCaretRef.current === null) return;
+    if (pendingSelectionRef.current === null) return;
+    const { start, end } = pendingSelectionRef.current;
     const el = activeTextarea.current;
     if (el) {
       el.focus();
-      el.setSelectionRange(pendingCaretRef.current, pendingCaretRef.current);
+      el.setSelectionRange(start, end);
     }
-    pendingCaretRef.current = null;
+    pendingSelectionRef.current = null;
   });
 
   const updateEquation = (mutator: (eq: EquationStep) => void, recordUndo = true) => {
@@ -309,7 +380,11 @@ export function EquationEditor({
     }
   };
 
-  const applyFavorite = (fav: FavoriteEquation) => {
+  const applyFavoriteImmediate = (fav: FavoriteEquation) => {
+    setPendingFavorite(null);
+    setInsertAnchor(null);
+    onMarkInteracted?.();
+    setCheckFeedback(null);
     updateEquation((eq) => {
       eq.name = fav.name;
       eq.params.favoriteId = fav.id;
@@ -328,6 +403,14 @@ export function EquationEditor({
       };
     });
     notify(`Loaded favorite template "${fav.name}" (click Detach to customize)`, 'info');
+  };
+
+  const requestApplyFavorite = (fav: FavoriteEquation) => {
+    if (p.content.trim().length > 0 && !p.favoriteId) {
+      setPendingFavorite(fav);
+      return;
+    }
+    applyFavoriteImmediate(fav);
   };
 
   const detachFavorite = () => {
@@ -358,9 +441,11 @@ export function EquationEditor({
   const replaceExpressionRange = (next: { start: number; end: number; text: string; caret?: number }) => {
     if (formulaLocked) return;
     const caret = next.caret ?? next.start + next.text.length;
-    pendingCaretRef.current = caret;
+    pendingSelectionRef.current = { start: caret, end: caret };
     setRange({ start: caret, end: caret });
     setCompleting(false);
+    setCheckFeedback(null);
+    onMarkInteracted?.();
     updateEquation((eq) => {
       const updated =
         eq.params.content.slice(0, next.start) + next.text + eq.params.content.slice(next.end);
@@ -369,8 +454,12 @@ export function EquationEditor({
     });
   };
 
-  const insertToken = (text: string, caretOffsetFromEnd = 0) => {
-    const cur = getCurrentRange();
+  const insertToken = (text: string, caretOffsetFromEnd = 0, closeInsertMenu = false) => {
+    const cur = closeInsertMenu ? range : getCurrentRange();
+    if (closeInsertMenu) {
+      setInsertAnchor(null);
+      setPendingFavorite(null);
+    }
     replaceExpressionRange({
       ...cur,
       text,
@@ -378,14 +467,22 @@ export function EquationEditor({
     });
   };
 
-  const handleOperatorClick = (token: string) => {
-    const cur = getCurrentRange();
+  const handleOperatorClick = (token: string, closeInsertMenu = false) => {
+    const cur = closeInsertMenu ? range : getCurrentRange();
+    if (closeInsertMenu) {
+      setInsertAnchor(null);
+      setPendingFavorite(null);
+    }
     const pair = bracketEdit(token, p.content, cur);
     if (pair) {
       replaceExpressionRange(pair);
     } else {
       const spaced = ['And', 'Or', 'Not'].includes(token) ? ` ${token} ` : token;
-      insertToken(spaced);
+      replaceExpressionRange({
+        ...cur,
+        text: spaced,
+        caret: cur.start + spaced.length,
+      });
     }
   };
 
@@ -442,15 +539,30 @@ export function EquationEditor({
     setYvalOpen(false);
   };
 
+  const selectDiagnosticSpan = (start?: number, length?: number) => {
+    const el = activeTextarea.current;
+    if (!el) return;
+    const s = Math.max(0, Math.min(el.value.length, start ?? 0));
+    const e = Math.max(s, Math.min(el.value.length, s + Math.max(1, length ?? 1)));
+    el.focus();
+    el.setSelectionRange(s, e);
+    setRange({ start: s, end: e });
+  };
+
   const handleCheckSyntax = () => {
+    onMarkInteracted?.();
     if (!p.content.trim()) {
-      notify('Enter a formula expression to validate', 'warning');
+      setCheckFeedback({ tone: 'warning', text: 'Enter a formula expression to validate' });
+      const el = activeTextarea.current;
+      el?.focus();
       return;
     }
     if (diagnostics.length === 0) {
-      notify('Equation syntax is valid', 'success');
+      setCheckFeedback({ tone: 'success', text: 'Syntax valid' });
     } else {
-      notify(diagnostics[0].message, 'error');
+      const first = diagnostics[0];
+      setCheckFeedback({ tone: 'error', text: first.message });
+      selectDiagnosticSpan(first.start, first.length);
     }
   };
 
@@ -469,6 +581,28 @@ export function EquationEditor({
     }
   };
 
+  const handleOpenStudio = () => {
+    const cur = getCurrentRange();
+    setRange(cur);
+    setInsertAnchor(null);
+    setPendingFavorite(null);
+    if (activeTab === 'conditional') {
+      setStudioRightTab('conditional');
+    } else {
+      setStudioRightTab('column');
+    }
+    pendingSelectionRef.current = cur;
+    setStudioOpen(true);
+  };
+
+  const handleCloseStudio = () => {
+    setPendingFavorite(null);
+    setStudioOpen(false);
+    requestAnimationFrame(() => {
+      expandBtnRef.current?.focus();
+    });
+  };
+
   const varQuery = variableSearch.trim().toLowerCase();
   const fnQuery = functionSearch.trim().toLowerCase();
   const filteredVariables = useMemo(
@@ -482,20 +616,53 @@ export function EquationEditor({
       ),
     [variables, varQuery]
   );
+
+  const groupedVariables = useMemo(() => {
+    const byGroup = new Map<string, EquationVariableDef[]>();
+    for (const v of filteredVariables) {
+      const list = byGroup.get(v.group);
+      if (list) list.push(v);
+      else byGroup.set(v.group, [v]);
+    }
+    const groups = Array.from(byGroup.entries());
+    groups.sort(([a], [b]) => {
+      const ia = VARIABLE_GROUP_ORDER.indexOf(a);
+      const ib = VARIABLE_GROUP_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+    return groups;
+  }, [filteredVariables]);
+
   const filteredFunctions = useMemo(
     () =>
-      EQUATION_FUNCTIONS.filter(
-        (fn) =>
-          !fnQuery ||
+      EQUATION_FUNCTIONS.filter((fn) => {
+        if (functionCategory !== 'All' && fn.category !== functionCategory) return false;
+        if (!fnQuery) return true;
+        return (
           fn.name.toLowerCase().includes(fnQuery) ||
           fn.category.toLowerCase().includes(fnQuery) ||
           fn.description.toLowerCase().includes(fnQuery)
-      ),
-    [fnQuery]
+        );
+      }),
+    [fnQuery, functionCategory]
   );
 
   const firstDiag = diagnostics[0];
+  const hasEmptyError = !pristineEmpty && !p.content.trim() && !p.condition.condition.trim();
+  const showFormulaError = Boolean(firstDiag) || hasEmptyError;
   const xShort = ABSCISSA_SHORT_UNIT[ctx.xUnit];
+
+  const toggleVarGroup = (group: string) => {
+    setCollapsedVarGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
+  };
 
   const renderIdentityFields = (idPrefix: string) => (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
@@ -523,7 +690,7 @@ export function EquationEditor({
                 const str = typeof val === 'string' ? val : '';
                 const fav = favoriteEquations.find((f) => f.name === str);
                 if (fav) {
-                  applyFavorite(fav);
+                  applyFavoriteImmediate(fav);
                 } else {
                   updateEquation((eq) => {
                     eq.name = str || eq.params.variableName || 'Equation';
@@ -606,7 +773,6 @@ export function EquationEditor({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              // Blur delegates commit cleanly to onBlur so Enter always records a single Undo entry
               (e.currentTarget as HTMLInputElement).blur();
             } else if (e.key === 'Escape') {
               e.preventDefault();
@@ -642,6 +808,238 @@ export function EquationEditor({
     </Box>
   );
 
+  const renderVariableGroups = (maxHeight: number, closeInsertMenu = false) => (
+    <Box sx={{ maxHeight, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+      {groupedVariables.map(([group, items]) => {
+        const isCollapsed = !varQuery && collapsedVarGroups.has(group);
+        return (
+          <Box key={group} sx={{ display: 'flex', flexDirection: 'column', gap: 0.35 }}>
+            <Box
+              component="button"
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => toggleVarGroup(group)}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                px: 0.5,
+                py: 0.25,
+                border: 'none',
+                borderRadius: 'var(--wb-radius)',
+                bgcolor: 'transparent',
+                color: 'var(--wb-muted)',
+                cursor: 'pointer',
+                textAlign: 'left',
+                '&:hover': { bgcolor: 'var(--wb-subtle)', color: 'var(--wb-text)' },
+              }}
+            >
+              <Stack direction="row" spacing={0.4} sx={{ alignItems: 'center' }}>
+                {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>
+                  {group}
+                </Typography>
+              </Stack>
+              <Typography variant="caption" className="tabular-nums" sx={{ color: 'inherit', fontSize: 11 }}>
+                {items.length}
+              </Typography>
+            </Box>
+
+            {!isCollapsed &&
+              items.map((v) => {
+                const unavailTag =
+                  v.unavailableReason === 'disabled'
+                    ? 'Disabled'
+                    : v.unavailableReason === 'later'
+                      ? 'Defined later'
+                      : null;
+                return (
+                  <Box
+                    key={v.name}
+                    component="button"
+                    type="button"
+                    disabled={formulaLocked || !v.available}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => insertToken(`[${v.name}]`, 0, closeInsertMenu)}
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(0, 1fr) auto',
+                      gap: '1px 6px',
+                      alignItems: 'center',
+                      textAlign: 'left',
+                      px: 0.75,
+                      py: 0.45,
+                      border: '1px solid var(--wb-rule)',
+                      borderRadius: 'var(--wb-radius)',
+                      bgcolor: 'var(--wb-surface)',
+                      color: 'var(--wb-text)',
+                      cursor: formulaLocked || !v.available ? 'default' : 'pointer',
+                      opacity: v.available ? 1 : 0.48,
+                      '&:hover:not(:disabled)': {
+                        bgcolor: 'var(--wb-selection)',
+                        borderColor: 'var(--wb-selection-border)',
+                      },
+                    }}
+                  >
+                    <Box
+                      component="code"
+                      sx={{
+                        fontFamily: 'var(--wb-mono-font)',
+                        fontSize: typography.code.fontSize,
+                        fontWeight: 600,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={`[${v.name}]`}
+                    >
+                      [{v.name}]
+                    </Box>
+                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                      {v.available && v.previewSupported === false && (
+                        <Tooltip title="Supported for method configuration; preview requires replicate runs in Results Workspace.">
+                          <Box
+                            component="span"
+                            sx={{
+                              px: 0.5,
+                              border: '1px solid var(--wb-rule-strong)',
+                              borderRadius: '2px',
+                              fontSize: typography.badgeSm.fontSize,
+                              color: 'var(--wb-muted)',
+                              bgcolor: 'var(--wb-subtle)',
+                            }}
+                          >
+                            Preview N/A
+                          </Box>
+                        </Tooltip>
+                      )}
+                      <Box
+                        component="span"
+                        sx={{
+                          px: 0.5,
+                          border: '1px solid',
+                          borderColor: v.kind === 'Spectrum' ? 'var(--wb-info)' : 'var(--wb-rule-strong)',
+                          borderRadius: '2px',
+                          fontSize: typography.badgeSm.fontSize,
+                          color: v.kind === 'Spectrum' ? 'var(--wb-info)' : 'var(--wb-muted)',
+                        }}
+                      >
+                        {v.kind}
+                      </Box>
+                    </Stack>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      noWrap
+                      sx={{ gridColumn: '1 / -1', fontSize: typography.bodySm.fontSize }}
+                      title={unavailTag ? `${v.description} (${unavailTag})` : v.description}
+                    >
+                      {unavailTag ? `${v.description} · ${unavailTag}` : v.description}
+                    </Typography>
+                  </Box>
+                );
+              })}
+          </Box>
+        );
+      })}
+      {groupedVariables.length === 0 && (
+        <Typography variant="caption" color="text.secondary">
+          No matching variables
+        </Typography>
+      )}
+    </Box>
+  );
+
+  const renderFunctionCategoryBar = () => (
+    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+      {FUNCTION_CATEGORIES.map((cat) => {
+        const active = functionCategory === cat;
+        return (
+          <Button
+            key={cat}
+            size="small"
+            variant={active ? 'contained' : 'outlined'}
+            color={active ? 'primary' : 'inherit'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setFunctionCategory(cat)}
+            sx={{ minHeight: 22, px: 0.75, py: 0, fontSize: typography.labelSm.fontSize }}
+          >
+            {cat}
+          </Button>
+        );
+      })}
+    </Stack>
+  );
+
+  const renderFunctionList = (maxHeight: number, closeInsertMenu = false) => (
+    <Box
+      sx={{
+        maxHeight,
+        overflowY: 'auto',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
+        gap: 0.5,
+      }}
+    >
+      {filteredFunctions.map((fn) => (
+        <Tooltip key={fn.name} title={`${fn.name}(${fn.signatures[0]?.join(', ') ?? ''}) — ${fn.description}`}>
+          <span>
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              fullWidth
+              disabled={formulaLocked}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertToken(fn.insertTemplate, fn.caretOffsetFromEnd, closeInsertMenu)}
+              sx={{
+                justifyContent: 'flex-start',
+                fontFamily: 'var(--wb-mono-font)',
+                fontSize: typography.code.fontSize,
+                py: 0.3,
+                px: 0.75,
+              }}
+            >
+              {fn.name}
+            </Button>
+          </span>
+        </Tooltip>
+      ))}
+      {filteredFunctions.length === 0 && (
+        <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
+          No matching functions
+        </Typography>
+      )}
+    </Box>
+  );
+
+  const renderFavoriteConfirmBanner = () =>
+    pendingFavorite && (
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 0.75,
+          borderColor: 'var(--wb-warn)',
+          bgcolor: 'var(--wb-warn-bg)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 0.5,
+        }}
+      >
+        <Typography variant="caption" sx={{ color: 'var(--wb-warn)', fontWeight: 600 }}>
+          Replace current formula with &ldquo;{pendingFavorite.name}&rdquo;?
+        </Typography>
+        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+          <Button size="small" variant="outlined" color="inherit" onClick={() => setPendingFavorite(null)} sx={{ minHeight: 22, py: 0 }}>
+            Cancel
+          </Button>
+          <Button size="small" variant="contained" onClick={() => applyFavoriteImmediate(pendingFavorite)} sx={{ minHeight: 22, py: 0 }}>
+            Replace
+          </Button>
+        </Stack>
+      </Paper>
+    );
+
   const renderFormulaEditorCore = (
     rows: number,
     refObj: React.RefObject<HTMLTextAreaElement | null>,
@@ -661,8 +1059,9 @@ export function EquationEditor({
             setYvalOpen((v) => !v);
             setYvalError(null);
           }}
+          sx={{ px: 0.75, minWidth: 0 }}
         >
-          YVal…
+          Yval…
         </Button>
         <Button
           size="small"
@@ -671,33 +1070,57 @@ export function EquationEditor({
           disabled={formulaLocked}
           startIcon={<FolderSearch size={13} />}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => setRefDialogOpen(true)}
+          onClick={() => {
+            setRange(getCurrentRange());
+            setRefDialogOpen(true);
+          }}
+          sx={{ px: 0.75, minWidth: 0 }}
         >
           Spectrum
         </Button>
 
-        <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
-
-        {QUICK_OPERATORS.map((tok) => (
+        {!isStudioMode ? (
           <Button
-            key={tok}
             size="small"
-            variant="outlined"
-            color="inherit"
+            variant={insertAnchor ? 'contained' : 'outlined'}
+            color={insertAnchor ? 'primary' : 'inherit'}
             disabled={formulaLocked}
-            aria-label={`Insert ${tok}`}
+            endIcon={<ChevronDown size={13} />}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => handleOperatorClick(tok)}
-            sx={{ minWidth: 26, px: 0.5, fontFamily: 'var(--wb-mono-font)' }}
+            onClick={(e) => {
+              setRange(getCurrentRange());
+              setPendingFavorite(null);
+              setInsertAnchor(insertAnchor ? null : e.currentTarget);
+            }}
+            sx={{ px: 0.75, minWidth: 0 }}
           >
-            {tok === '-' ? '−' : tok === '*' ? '×' : tok === '/' ? '÷' : tok}
+            Insert
           </Button>
-        ))}
+        ) : (
+          <>
+            <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
+            {QUICK_OPERATORS.map((tok) => (
+              <Button
+                key={tok}
+                size="small"
+                variant="outlined"
+                color="inherit"
+                disabled={formulaLocked}
+                aria-label={`Insert ${tok}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => handleOperatorClick(tok)}
+                sx={{ minWidth: 26, px: 0.5, fontFamily: 'var(--wb-mono-font)' }}
+              >
+                {tok === '-' ? '−' : tok === '*' ? '×' : tok === '/' ? '÷' : tok}
+              </Button>
+            ))}
+          </>
+        )}
 
-        <Box sx={{ flex: 1 }} />
+        <Box sx={{ flex: 1, minWidth: 4 }} />
 
         <Tooltip title="Type [ for variables or a function name; use ↑↓ and Tab to complete">
-          <IconButton size="small" aria-label="Formula keyboard shortcuts" sx={{ p: 0.4, color: 'var(--wb-muted)' }}>
+          <IconButton size="small" aria-label="Formula keyboard shortcuts" sx={{ p: 0.35, color: 'var(--wb-muted)' }}>
             <HelpCircle size={14} />
           </IconButton>
         </Tooltip>
@@ -712,6 +1135,7 @@ export function EquationEditor({
               startIcon={<CheckCircle2 size={13} />}
               onMouseDown={(e) => e.preventDefault()}
               onClick={handleCheckSyntax}
+              sx={{ px: 0.75, minWidth: 0 }}
             >
               Check
             </Button>
@@ -810,13 +1234,18 @@ export function EquationEditor({
         aria-label="Formula expression"
         aria-expanded={formulaLocked ? undefined : completions.length > 0}
         aria-controls={completions.length > 0 ? `${idPrefix}${listboxId}` : undefined}
-        aria-invalid={diagnostics.length > 0}
+        aria-invalid={showFormulaError}
         placeholder="e.g., Yval([Sample], 260) - Yval([Blank], 260)"
         onSelect={() => setRange(getCurrentRange())}
         onKeyDown={handleTextareaKeyDown}
-        onBlur={() => setCompleting(false)}
+        onBlur={() => {
+          setCompleting(false);
+          onMarkInteracted?.();
+        }}
         onChange={(e) => {
           const val = e.target.value;
+          setCheckFeedback(null);
+          onMarkInteracted?.();
           updateEquation((eq) => {
             eq.params.content = val;
             eq.params.spectra = pruneUnusedBindings(val, eq.params.spectra);
@@ -835,11 +1264,11 @@ export function EquationEditor({
           color: 'var(--wb-text)',
           bgcolor: formulaLocked ? 'var(--wb-subtle)' : 'var(--wb-surface)',
           border: '1px solid',
-          borderColor: diagnostics.length > 0 ? 'var(--wb-danger)' : 'var(--wb-rule-strong)',
+          borderColor: showFormulaError ? 'var(--wb-danger)' : 'var(--wb-rule-strong)',
           borderRadius: 'var(--wb-radius)',
           outline: 'none',
           '&:focus': {
-            borderColor: diagnostics.length > 0 ? 'var(--wb-danger)' : 'var(--wb-accent)',
+            borderColor: showFormulaError ? 'var(--wb-danger)' : 'var(--wb-accent)',
             boxShadow: '0 0 0 2px color-mix(in srgb, var(--wb-accent) 18%, transparent)',
           },
         }}
@@ -952,182 +1381,67 @@ export function EquationEditor({
         </Box>
       )}
 
+      {/* Single concise inline diagnostic line (never duplicates the whole formula in a second box) */}
       {firstDiag ? (
-        <Box sx={{ p: 0.75, borderRadius: 'var(--wb-radius)', bgcolor: 'var(--wb-danger-bg)', border: '1px solid var(--wb-danger)' }}>
-          <Typography variant="caption" sx={{ color: 'var(--wb-danger)', fontWeight: 600, display: 'block' }}>
+        <Stack
+          direction="row"
+          spacing={0.75}
+          sx={{
+            px: 1,
+            py: 0.55,
+            borderRadius: 'var(--wb-radius)',
+            bgcolor: 'var(--wb-danger-bg)',
+            border: '1px solid var(--wb-danger)',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Typography variant="caption" sx={{ color: 'var(--wb-danger)', fontWeight: 600 }}>
             {firstDiag.message}
           </Typography>
-          {firstDiag.start !== undefined && firstDiag.length !== undefined && (
-            <Box
-              component="code"
+          {firstDiag.start !== undefined && (
+            <Button
+              size="small"
+              variant="text"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => selectDiagnosticSpan(firstDiag.start, firstDiag.length)}
               sx={{
-                display: 'block',
-                mt: 0.25,
-                fontFamily: 'var(--wb-mono-font)',
-                fontSize: typography.code.fontSize,
-                whiteSpace: 'pre-wrap',
-                overflowWrap: 'anywhere',
-                color: 'var(--wb-text)',
-                '& mark': {
-                  bgcolor: 'transparent',
-                  color: 'var(--wb-danger)',
-                  textDecoration: 'underline wavy',
-                  textUnderlineOffset: '3px',
-                  fontWeight: 600,
-                },
+                minHeight: 20,
+                py: 0,
+                px: 0.5,
+                flexShrink: 0,
+                color: 'var(--wb-danger)',
+                fontSize: typography.labelSm.fontSize,
               }}
             >
-              {p.content.slice(0, firstDiag.start)}
-              <mark>{p.content.slice(firstDiag.start, firstDiag.start + firstDiag.length) || ' '}</mark>
-              {p.content.slice(firstDiag.start + firstDiag.length)}
-            </Box>
+              Locate
+            </Button>
           )}
-        </Box>
+        </Stack>
+      ) : hasEmptyError ? (
+        <Typography variant="caption" sx={{ color: 'var(--wb-danger)', fontWeight: 500 }}>
+          Enter a formula expression or configure a conditional rule.
+        </Typography>
+      ) : checkFeedback ? (
+        <Typography
+          variant="caption"
+          sx={{
+            color:
+              checkFeedback.tone === 'success'
+                ? 'var(--wb-good)'
+                : checkFeedback.tone === 'warning'
+                  ? 'var(--wb-warn)'
+                  : 'var(--wb-danger)',
+            fontWeight: 500,
+          }}
+        >
+          {checkFeedback.text}
+        </Typography>
       ) : p.content.trim() ? (
         <Typography variant="caption" sx={{ color: 'var(--wb-good)', fontWeight: 500 }}>
           Syntax valid
         </Typography>
       ) : null}
-    </Box>
-  );
-
-  const renderVariableList = (maxHeight: number) => (
-    <Box sx={{ maxHeight, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 0.4 }}>
-      {filteredVariables.map((v) => {
-        const unavailTag =
-          v.unavailableReason === 'disabled'
-            ? 'Disabled'
-            : v.unavailableReason === 'later'
-              ? 'Defined later'
-              : null;
-        return (
-          <Box
-            key={v.name}
-            component="button"
-            type="button"
-            disabled={formulaLocked || !v.available}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => insertToken(`[${v.name}]`)}
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) auto',
-              gap: '1px 6px',
-              alignItems: 'center',
-              textAlign: 'left',
-              px: 0.75,
-              py: 0.5,
-              border: '1px solid var(--wb-rule)',
-              borderRadius: 'var(--wb-radius)',
-              bgcolor: 'var(--wb-surface)',
-              color: 'var(--wb-text)',
-              cursor: formulaLocked || !v.available ? 'default' : 'pointer',
-              opacity: v.available ? 1 : 0.48,
-              '&:hover:not(:disabled)': {
-                bgcolor: 'var(--wb-selection)',
-                borderColor: 'var(--wb-selection-border)',
-              },
-            }}
-          >
-            <Box
-              component="code"
-              sx={{
-                fontFamily: 'var(--wb-mono-font)',
-                fontSize: typography.code.fontSize,
-                fontWeight: 600,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-              title={`[${v.name}]`}
-            >
-              [{v.name}]
-            </Box>
-            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              {v.available && v.previewSupported === false && (
-                <Tooltip title="Supported for method configuration; preview requires replicate runs in Results Workspace.">
-                  <Box
-                    component="span"
-                    sx={{
-                      px: 0.5,
-                      border: '1px solid var(--wb-rule-strong)',
-                      borderRadius: '2px',
-                      fontSize: typography.badgeSm.fontSize,
-                      color: 'var(--wb-muted)',
-                      bgcolor: 'var(--wb-subtle)',
-                    }}
-                  >
-                    Preview N/A
-                  </Box>
-                </Tooltip>
-              )}
-              <Box
-                component="span"
-                sx={{
-                  px: 0.5,
-                  border: '1px solid',
-                  borderColor: v.kind === 'Spectrum' ? 'var(--wb-info)' : 'var(--wb-rule-strong)',
-                  borderRadius: '2px',
-                  fontSize: typography.badgeSm.fontSize,
-                  color: v.kind === 'Spectrum' ? 'var(--wb-info)' : 'var(--wb-muted)',
-                }}
-              >
-                {v.kind}
-              </Box>
-            </Stack>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              noWrap
-              sx={{ gridColumn: '1 / -1', fontSize: typography.bodySm.fontSize }}
-              title={unavailTag ? `${v.description} (${unavailTag})` : v.description}
-            >
-              {unavailTag ? `${v.description} · ${unavailTag}` : v.description}
-            </Typography>
-          </Box>
-        );
-      })}
-      {filteredVariables.length === 0 && (
-        <Typography variant="caption" color="text.secondary">
-          No matching variables
-        </Typography>
-      )}
-    </Box>
-  );
-
-  const renderFunctionList = (maxHeight: number) => (
-    <Box
-      sx={{
-        maxHeight,
-        overflowY: 'auto',
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
-        gap: 0.5,
-      }}
-    >
-      {filteredFunctions.map((fn) => (
-        <Tooltip key={fn.name} title={`${fn.name}(${fn.signatures[0]?.join(', ') ?? ''}) — ${fn.description}`}>
-          <span>
-            <Button
-              size="small"
-              variant="outlined"
-              color="inherit"
-              fullWidth
-              disabled={formulaLocked}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => insertToken(fn.insertTemplate, fn.caretOffsetFromEnd)}
-              sx={{
-                justifyContent: 'flex-start',
-                fontFamily: 'var(--wb-mono-font)',
-                fontSize: typography.code.fontSize,
-                py: 0.3,
-                px: 0.75,
-              }}
-            >
-              {fn.name}
-            </Button>
-          </span>
-        </Tooltip>
-      ))}
     </Box>
   );
 
@@ -1441,6 +1755,144 @@ export function EquationEditor({
     );
   };
 
+  const renderStudioLiveResults = () => {
+    const unitLabel = p.equationResult.unit.trim();
+    const userColor =
+      themeMode === 'dark' && p.equationResult.color.toLowerCase() === colors.light.onSurface.toLowerCase()
+        ? 'var(--wb-text)'
+        : p.equationResult.color || 'var(--wb-text)';
+
+    return (
+      <Box
+        sx={{
+          borderTop: '1px solid var(--wb-rule)',
+          bgcolor: 'var(--wb-subtle)',
+          display: 'flex',
+          flexDirection: 'column',
+          flex: studioResultsExpanded ? '1 1 auto' : '0 0 auto',
+          maxHeight: studioResultsExpanded ? '100%' : 220,
+          minHeight: 132,
+          overflow: 'hidden',
+        }}
+      >
+        <Stack
+          direction="row"
+          sx={{
+            px: 1.5,
+            py: 0.6,
+            borderBottom: '1px solid var(--wb-rule)',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 0.75,
+          }}
+        >
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+            <Typography variant="caption" sx={{ fontWeight: 600 }} noWrap>
+              Live Results{unitLabel ? ` (${unitLabel})` : ''}
+            </Typography>
+            <span className="wb-pill">Synthetic</span>
+          </Stack>
+          <Tooltip title={studioResultsExpanded ? 'Restore results height' : 'Expand live results'}>
+            <IconButton
+              size="small"
+              aria-label={studioResultsExpanded ? 'Restore live results height' : 'Expand live results'}
+              onClick={() => setStudioResultsExpanded((v) => !v)}
+              sx={{ p: 0.25, color: 'var(--wb-muted)' }}
+            >
+              {studioResultsExpanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+            </IconButton>
+          </Tooltip>
+        </Stack>
+
+        <Box sx={{ p: 1, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+          {!step.enabled ? (
+            <Typography variant="caption" color="text.secondary">
+              Step is disabled. Enable it to preview results.
+            </Typography>
+          ) : firstDiag ? (
+            <Typography variant="caption" sx={{ color: 'var(--wb-danger)' }}>
+              Invalid formula: {firstDiag.message}
+            </Typography>
+          ) : previewRows.length === 0 ? (
+            <Typography variant="caption" color="text.secondary">
+              No sample rows configured.
+            </Typography>
+          ) : (
+            <>
+              {previewRows.slice(0, 8).map((row) => {
+                const cell = row.equations.find((e) => e.stepId === step.id);
+                const tone = cell?.format.fillTone ?? '';
+                const toneAccent = resolveConditionAccent(tone, themeMode);
+                const valColor = cell?.format.active && toneAccent ? toneAccent : userColor;
+                return (
+                  <Paper
+                    key={row.sampleId}
+                    variant="outlined"
+                    sx={{
+                      px: 1,
+                      py: 0.45,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 1,
+                      borderColor: 'var(--wb-rule)',
+                      bgcolor: resolveConditionSurface(tone, themeMode) || 'var(--wb-surface)',
+                    }}
+                  >
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 500, fontSize: typography.bodySm.fontSize }}>
+                      {row.sampleId}
+                    </Typography>
+                    <Tooltip
+                      title={cell?.rawNumber === null && cell.errorReason ? cell.errorReason : ''}
+                      disableHoverListener={!(cell?.rawNumber === null && cell.errorReason)}
+                    >
+                      <Stack
+                        direction="row"
+                        spacing={0.4}
+                        sx={{
+                          alignItems: 'center',
+                          flexShrink: 0,
+                          cursor: cell?.rawNumber === null && cell.errorReason ? 'help' : undefined,
+                        }}
+                      >
+                        {cell?.format.active && <ResultToneIcon tone={tone} mode={themeMode} />}
+                        <Typography
+                          variant="body2"
+                          className="tabular-nums"
+                          sx={{
+                            fontWeight: 600,
+                            fontSize: typography.bodySm.fontSize,
+                            color: valColor,
+                          }}
+                        >
+                          {cell?.displayText ?? 'N/A'}
+                        </Typography>
+                      </Stack>
+                    </Tooltip>
+                  </Paper>
+                );
+              })}
+              {previewRows.length > 8 && (
+                <Typography variant="caption" color="text.secondary" className="tabular-nums">
+                  Showing 8 of {previewRows.length} samples
+                </Typography>
+              )}
+            </>
+          )}
+        </Box>
+      </Box>
+    );
+  };
+
+  const studioGridColumns =
+    studioLeftOpen && studioRightOpen
+      ? 'minmax(185px, 235px) minmax(280px, 1.35fr) minmax(250px, 320px)'
+      : studioLeftOpen && !studioRightOpen
+        ? 'minmax(185px, 235px) minmax(0, 1fr)'
+        : !studioLeftOpen && studioRightOpen
+          ? 'minmax(0, 1fr) minmax(250px, 320px)'
+          : 'minmax(0, 1fr)';
+
   return (
     <Box sx={{ containerType: 'inline-size', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
       <Stack
@@ -1478,11 +1930,12 @@ export function EquationEditor({
 
         <Tooltip title="Expand Equation Studio">
           <Button
+            ref={expandBtnRef}
             size="small"
             variant="text"
             color="inherit"
             startIcon={<Maximize2 size={12} />}
-            onClick={() => setStudioOpen(true)}
+            onClick={handleOpenStudio}
             sx={{
               fontSize: typography.labelSm.fontSize,
               minHeight: 24,
@@ -1502,105 +1955,7 @@ export function EquationEditor({
           {activeTab === 'formula' && (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
               {renderIdentityFields('')}
-              {renderFormulaEditorCore(3, inlineTextareaRef, '', false)}
-
-              <Paper variant="outlined" sx={{ borderColor: 'var(--wb-rule)', overflow: 'hidden' }}>
-                <Stack
-                  direction="row"
-                  spacing={0.5}
-                  sx={{
-                    px: 1,
-                    py: 0.5,
-                    bgcolor: 'var(--wb-subtle)',
-                    borderBottom: inlineCatalogOpen ? '1px solid var(--wb-rule)' : 'none',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <Button
-                    size="small"
-                    variant="text"
-                    color="inherit"
-                    startIcon={inlineCatalogOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                    onClick={() => setInlineCatalogOpen((open) => !open)}
-                    sx={{ minHeight: 24, px: 0.5, fontSize: typography.labelSm.fontSize, fontWeight: 600 }}
-                  >
-                    Reference Catalog
-                  </Button>
-                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                    {(
-                      [
-                        ['variables', `Vars (${variables.filter((v) => v.available).length})`],
-                        ['functions', `Funcs (${EQUATION_FUNCTIONS.length})`],
-                        ['operators', 'Ops'],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <Button
-                        key={key}
-                        size="small"
-                        variant={inlineCatalogOpen && tokenTab === key ? 'contained' : 'text'}
-                        color={inlineCatalogOpen && tokenTab === key ? 'primary' : 'inherit'}
-                        onClick={() => {
-                          if (inlineCatalogOpen && tokenTab === key) {
-                            setInlineCatalogOpen(false);
-                          } else {
-                            setTokenTab(key);
-                            setInlineCatalogOpen(true);
-                          }
-                        }}
-                        sx={{ minHeight: 22, px: 0.75, py: 0, fontSize: typography.labelSm.fontSize }}
-                      >
-                        {label}
-                      </Button>
-                    ))}
-                  </Stack>
-                </Stack>
-
-                {inlineCatalogOpen && (
-                  <Box sx={{ p: 1, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    {tokenTab === 'variables' && (
-                      <FormInput
-                        ariaLabel="Search variables"
-                        placeholder="e.g., Sample, Concentration"
-                        value={variableSearch}
-                        onChange={(e) => setVariableSearch(e.target.value)}
-                      />
-                    )}
-                    {tokenTab === 'functions' && (
-                      <FormInput
-                        ariaLabel="Search functions"
-                        placeholder="e.g., Yval, Area"
-                        value={functionSearch}
-                        onChange={(e) => setFunctionSearch(e.target.value)}
-                      />
-                    )}
-                    {tokenTab === 'variables' && renderVariableList(160)}
-                    {tokenTab === 'functions' && renderFunctionList(160)}
-                    {tokenTab === 'operators' && (
-                      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                        {EQUATION_OPERATORS.map((op) => (
-                          <Tooltip key={op.token} title={op.description}>
-                            <span>
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                color="inherit"
-                                disabled={formulaLocked}
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => handleOperatorClick(op.token)}
-                                sx={{ minWidth: 34, px: 0.75, fontFamily: 'var(--wb-mono-font)', fontSize: typography.code.fontSize }}
-                              >
-                                {op.display}
-                              </Button>
-                            </span>
-                          </Tooltip>
-                        ))}
-                      </Stack>
-                    )}
-                  </Box>
-                )}
-              </Paper>
+              {renderFormulaEditorCore(4, inlineTextareaRef, '', false)}
             </Box>
           )}
 
@@ -1613,22 +1968,148 @@ export function EquationEditor({
         </Typography>
       )}
 
-      {/* Expanded 3-Column Equation Studio Dialog */}
-      <Dialog
-        open={studioOpen}
-        onClose={() => setStudioOpen(false)}
-        maxWidth={false}
+      {/* Inline On-Demand Insert Popover (Variables, Functions, Operators, Favorites) */}
+      <Popover
+        open={Boolean(insertAnchor) && !studioOpen}
+        anchorEl={insertAnchor}
+        onClose={() => {
+          setInsertAnchor(null);
+          setPendingFavorite(null);
+          requestAnimationFrame(() => inlineTextareaRef.current?.focus());
+        }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
         slotProps={{
           paper: {
             sx: {
-              width: 'min(1180px, 96vw)',
-              height: 'min(760px, 92vh)',
-              maxHeight: '92vh',
-              m: 0,
+              width: 'min(360px, 90vw)',
+              p: 1,
               display: 'flex',
               flexDirection: 'column',
+              gap: 0.75,
               border: '1px solid var(--wb-rule-strong)',
             },
+          },
+        }}
+      >
+        <Tabs
+          value={insertTab}
+          variant="fullWidth"
+          onChange={(_, v: 'variables' | 'functions' | 'operators' | 'favorites') => {
+            setInsertTab(v);
+            setPendingFavorite(null);
+          }}
+          sx={{
+            minHeight: 28,
+            borderBottom: '1px solid var(--wb-rule)',
+            '& .MuiTab-root': { minHeight: 28, minWidth: 0, py: 0.25, px: 0.5, fontSize: typography.labelSm.fontSize },
+          }}
+        >
+          <Tab value="variables" label="Variables" />
+          <Tab value="functions" label="Functions" />
+          <Tab value="operators" label="Operators" />
+          <Tab value="favorites" label="Favorites" />
+        </Tabs>
+
+        {insertTab === 'variables' && (
+          <>
+            <FormInput
+              ariaLabel="Search variables"
+              placeholder="e.g., Sample, Concentration"
+              value={variableSearch}
+              onChange={(e) => setVariableSearch(e.target.value)}
+            />
+            {renderVariableGroups(240, true)}
+          </>
+        )}
+
+        {insertTab === 'functions' && (
+          <>
+            <FormInput
+              ariaLabel="Search functions"
+              placeholder="e.g., Yval, Area"
+              value={functionSearch}
+              onChange={(e) => setFunctionSearch(e.target.value)}
+            />
+            {renderFunctionCategoryBar()}
+            {renderFunctionList(210, true)}
+          </>
+        )}
+
+        {insertTab === 'operators' && (
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            {EQUATION_OPERATORS.map((op) => (
+              <Tooltip key={op.token} title={op.description}>
+                <span>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="inherit"
+                    disabled={formulaLocked}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleOperatorClick(op.token, true)}
+                    sx={{ minWidth: 34, px: 0.75, fontFamily: 'var(--wb-mono-font)', fontSize: typography.code.fontSize }}
+                  >
+                    {op.display}
+                  </Button>
+                </span>
+              </Tooltip>
+            ))}
+          </Stack>
+        )}
+
+        {insertTab === 'favorites' && (
+          <Stack spacing={0.5} sx={{ maxHeight: 240, overflowY: 'auto' }}>
+            {renderFavoriteConfirmBanner()}
+            {favoriteEquations.length === 0 ? (
+              <Typography variant="caption" color="text.secondary">
+                No favorite templates saved.
+              </Typography>
+            ) : (
+              favoriteEquations.map((fav) => (
+                <Button
+                  key={fav.id}
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  disabled={readOnly}
+                  onClick={() => requestApplyFavorite(fav)}
+                  sx={{ justifyContent: 'flex-start', textAlign: 'left', fontSize: typography.labelSm.fontSize }}
+                >
+                  {fav.name}
+                </Button>
+              ))
+            )}
+          </Stack>
+        )}
+      </Popover>
+
+      {/* Expanded 3-Column Equation Studio Dialog */}
+      <Dialog
+        open={studioOpen}
+        onClose={handleCloseStudio}
+        maxWidth={false}
+        slotProps={{
+          paper: {
+            sx: studioMaximized
+              ? {
+                  width: '100vw',
+                  height: '100vh',
+                  maxHeight: '100vh',
+                  m: 0,
+                  borderRadius: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                }
+              : {
+                  width: 'min(1200px, 96vw)',
+                  height: 'min(780px, 92vh)',
+                  maxHeight: '92vh',
+                  m: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  border: '1px solid var(--wb-rule-strong)',
+                },
           },
         }}
       >
@@ -1641,15 +2122,47 @@ export function EquationEditor({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: 1,
           }}
         >
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Typography variant="h3" component="span">Equation Studio · {p.name || p.variableName}</Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+            <Typography variant="h3" component="span" noWrap>
+              Equation Studio · {p.name || p.variableName}
+            </Typography>
             <span className="wb-pill">{chain === 'preProcessChain' ? 'Pre-Processing' : 'Post-Processing'}</span>
           </Stack>
-          <IconButton size="small" aria-label="Close Equation Studio" onClick={() => setStudioOpen(false)}>
-            <X size={16} />
-          </IconButton>
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+            <Tooltip title={studioLeftOpen ? 'Hide Variables panel' : 'Show Variables panel'}>
+              <IconButton
+                size="small"
+                aria-label={studioLeftOpen ? 'Hide Variables panel' : 'Show Variables panel'}
+                onClick={() => setStudioLeftOpen((v) => !v)}
+              >
+                {studioLeftOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+              </IconButton>
+            </Tooltip>
+            <Tooltip title={studioRightOpen ? 'Hide Output & Results panel' : 'Show Output & Results panel'}>
+              <IconButton
+                size="small"
+                aria-label={studioRightOpen ? 'Hide Output & Results panel' : 'Show Output & Results panel'}
+                onClick={() => setStudioRightOpen((v) => !v)}
+              >
+                {studioRightOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+              </IconButton>
+            </Tooltip>
+            <Tooltip title={studioMaximized ? 'Restore window size' : 'Maximize Equation Studio'}>
+              <IconButton
+                size="small"
+                aria-label={studioMaximized ? 'Restore Equation Studio' : 'Maximize Equation Studio'}
+                onClick={() => setStudioMaximized((v) => !v)}
+              >
+                {studioMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </IconButton>
+            </Tooltip>
+            <IconButton size="small" aria-label="Close Equation Studio" onClick={handleCloseStudio}>
+              <X size={16} />
+            </IconButton>
+          </Stack>
         </DialogTitle>
 
         <DialogContent
@@ -1658,62 +2171,66 @@ export function EquationEditor({
             flex: 1,
             minHeight: 0,
             display: 'grid',
-            gridTemplateColumns: 'minmax(185px, 230px) minmax(280px, 1.35fr) minmax(240px, 310px)',
+            gridTemplateColumns: studioGridColumns,
             overflow: 'hidden',
           }}
         >
-          <Box
-            sx={{
-              p: 1.5,
-              borderRight: '1px solid var(--wb-rule)',
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 1.25,
-            }}
-          >
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-              Available Variables
-            </Typography>
-            <FormInput
-              ariaLabel="Search variables"
-              placeholder="e.g., Sample, Concentration"
-              value={variableSearch}
-              onChange={(e) => setVariableSearch(e.target.value)}
-            />
-            {renderVariableList(360)}
+          {studioLeftOpen && (
+            <Box
+              sx={{
+                p: 1.5,
+                borderRight: '1px solid var(--wb-rule)',
+                overflowY: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1,
+                minHeight: 0,
+              }}
+            >
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                Variables
+              </Typography>
+              <FormInput
+                ariaLabel="Search variables"
+                placeholder="e.g., Sample, Concentration"
+                value={variableSearch}
+                onChange={(e) => setVariableSearch(e.target.value)}
+              />
+              {renderVariableGroups(380)}
 
-            <Divider />
+              <Divider />
 
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-              Favorite Equations ({favoriteEquations.length})
-            </Typography>
-            <Stack spacing={0.5}>
-              {favoriteEquations.map((fav) => (
-                <Button
-                  key={fav.id}
-                  size="small"
-                  variant="outlined"
-                  color="inherit"
-                  disabled={readOnly}
-                  onClick={() => applyFavorite(fav)}
-                  sx={{ justifyContent: 'flex-start', textAlign: 'left', fontSize: typography.labelSm.fontSize }}
-                >
-                  {fav.name}
-                </Button>
-              ))}
-            </Stack>
-          </Box>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                Favorites ({favoriteEquations.length})
+              </Typography>
+              {renderFavoriteConfirmBanner()}
+              <Stack spacing={0.5}>
+                {favoriteEquations.map((fav) => (
+                  <Button
+                    key={fav.id}
+                    size="small"
+                    variant="outlined"
+                    color="inherit"
+                    disabled={readOnly}
+                    onClick={() => requestApplyFavorite(fav)}
+                    sx={{ justifyContent: 'flex-start', textAlign: 'left', fontSize: typography.labelSm.fontSize }}
+                  >
+                    {fav.name}
+                  </Button>
+                ))}
+              </Stack>
+            </Box>
+          )}
 
-          <Box sx={{ containerType: 'inline-size', p: 1.5, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+          <Box sx={{ containerType: 'inline-size', p: 1.5, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1.25, minHeight: 0 }}>
             {renderIdentityFields('studio-')}
             {renderFormulaEditorCore(6, studioTextareaRef, 'studio-', true)}
             <Divider />
-            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                 Function Library ({filteredFunctions.length} / {EQUATION_FUNCTIONS.length})
               </Typography>
-              <Box sx={{ width: 150 }}>
+              <Box sx={{ width: 165 }}>
                 <FormInput
                   ariaLabel="Search functions"
                   placeholder="e.g., Yval, Area"
@@ -1722,83 +2239,59 @@ export function EquationEditor({
                 />
               </Box>
             </Stack>
+            {renderFunctionCategoryBar()}
             {renderFunctionList(210)}
           </Box>
 
-          <Box
-            sx={{
-              containerType: 'inline-size',
-              p: 1.5,
-              borderLeft: '1px solid var(--wb-rule)',
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 1.25,
-            }}
-          >
-            <FormSegmented<'column' | 'conditional' | 'preview'>
-              label="Output Configuration"
-              value={studioRightTab}
-              options={[
-                { value: 'column', label: 'Column' },
-                { value: 'conditional', label: 'Conditional' },
-                { value: 'preview', label: 'Preview' },
-              ]}
-              onChange={setStudioRightTab}
-            />
+          {studioRightOpen && (
+            <Box
+              sx={{
+                containerType: 'inline-size',
+                borderLeft: '1px solid var(--wb-rule)',
+                display: 'flex',
+                flexDirection: 'column',
+                minHeight: 0,
+                overflow: 'hidden',
+              }}
+            >
+              {!studioResultsExpanded && (
+                <Box sx={{ p: 1.5, flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+                  <FormSegmented<'column' | 'conditional'>
+                    label="Output Settings"
+                    value={studioRightTab}
+                    options={[
+                      { value: 'column', label: 'Column' },
+                      { value: 'conditional', label: 'Conditional' },
+                    ]}
+                    onChange={setStudioRightTab}
+                  />
 
-            {studioRightTab === 'column' && renderColumnTab('studio-')}
-            {studioRightTab === 'conditional' && renderConditionalTab('studio-')}
-            {studioRightTab === 'preview' && (
-              <Stack spacing={0.75}>
-                <Typography variant="caption" color="text.secondary">
-                  {previewRows.length > 8
-                    ? `Showing 8 of ${previewRows.length} rows (all included in calculations)`
-                    : 'Evaluated on synthetic sample spectra'}
-                </Typography>
-                {previewRows.slice(0, 8).map((row) => {
-                  const cell = row.equations.find((e) => e.stepId === step.id);
-                  const tone = cell?.format.fillTone ?? '';
-                  return (
-                    <Paper
-                      key={row.sampleId}
-                      variant="outlined"
-                      sx={{
-                        px: 1,
-                        py: 0.6,
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        borderColor: 'var(--wb-rule)',
-                        bgcolor: resolveConditionSurface(tone, themeMode) || 'var(--wb-surface)',
-                      }}
-                    >
-                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                        {row.sampleId}
-                      </Typography>
-                      <Tooltip
-                        title={cell?.rawNumber === null && cell.errorReason ? cell.errorReason : ''}
-                        disableHoverListener={!(cell?.rawNumber === null && cell.errorReason)}
-                      >
-                        <Typography
-                          variant="body2"
-                          className="tabular-nums"
-                          sx={{
-                            fontWeight: 600,
-                            color: resolveConditionAccent(tone, themeMode) || 'var(--wb-text)',
-                            cursor: cell?.rawNumber === null && cell.errorReason ? 'help' : undefined,
-                          }}
-                        >
-                          {cell?.displayText ?? '—'}
-                        </Typography>
-                      </Tooltip>
-                    </Paper>
-                  );
-                })}
-              </Stack>
-            )}
-          </Box>
+                  {studioRightTab === 'column' && renderColumnTab('studio-')}
+                  {studioRightTab === 'conditional' && renderConditionalTab('studio-')}
+                </Box>
+              )}
+
+              {renderStudioLiveResults()}
+            </Box>
+          )}
         </DialogContent>
+
+        <DialogActions
+          sx={{
+            px: 2,
+            py: 1,
+            borderTop: '1px solid var(--wb-rule)',
+            bgcolor: 'var(--wb-subtle)',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Typography variant="caption" color="text.secondary">
+            {readOnly ? 'Read-only method' : 'Changes apply immediately to method draft'}
+          </Typography>
+          <Button variant="contained" onClick={handleCloseStudio}>
+            Close
+          </Button>
+        </DialogActions>
       </Dialog>
 
       <ReferenceSpectrumDialog
@@ -1810,11 +2303,13 @@ export function EquationEditor({
         onSelect={(records) => {
           if (records.length === 0 || formulaLocked) return;
           const names = records.map((r) => `"${r.name}"`).join(', ');
-          const cur = getCurrentRange();
+          const cur = range;
           const caret = cur.start + names.length;
-          pendingCaretRef.current = caret;
+          pendingSelectionRef.current = { start: caret, end: caret };
           setRange({ start: caret, end: caret });
           setCompleting(false);
+          setCheckFeedback(null);
+          onMarkInteracted?.();
           // Atomic single mutation so one Undo reverts both formula text and spectrumId bindings together
           updateEquation((eq) => {
             const updatedContent =

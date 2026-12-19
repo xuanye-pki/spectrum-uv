@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Processing configuration E2E workflows', () => {
-  test('equation authoring workflow: create, insert variable, condition, studio search isolation, rename, save, undo/redo', async ({
+  test('equation authoring workflow: create with auto-focus, Insert popover, condition, Studio maximize/categories/live results, rename, save, undo/redo', async ({
     page,
   }) => {
     await page.goto('/');
@@ -13,9 +13,10 @@ test.describe('Processing configuration E2E workflows', () => {
     const exprBox = page.getByRole('combobox', { name: 'Formula expression' });
     await expect(varInput).toHaveValue('Purity_260_280');
 
-    // Verify baseline conditional badges in docked Preview (7 Pass/Check badges)
+    // Verify baseline conditional badges in docked Preview (focused Current view, 7 Pass/Check badges, no duplicate heading)
     const previewTab = page.getByRole('tab', { name: 'Preview' });
     await previewTab.click();
+    await expect(page.getByText('Equation Results Preview')).toHaveCount(0);
     const badgeRows = page.locator('table tbody tr').filter({ hasText: /\(Pass\)|\(Check\)/ });
     await expect(badgeRows).toHaveCount(7);
 
@@ -35,32 +36,56 @@ test.describe('Processing configuration E2E workflows', () => {
     await expect(varInput).toHaveValue('Beta');
     await expect(badgeRows).toHaveCount(7);
 
-    // Add a new Equation step, insert variable via Reference Catalog, configure condition, and verify Studio independent search
+    // T01: Add Equation auto-focuses formula textarea immediately -> type "1+2", select "2", replace via Insert popover
     await page.getByRole('button', { name: 'Add Equation' }).click();
     await expect(varInput).toHaveValue(/Equation/);
+    await expect(exprBox).toBeFocused();
+    await page.keyboard.type('1+2');
+    await expect(exprBox).toHaveValue('1+2');
 
-    await page.getByRole('button', { name: 'Reference Catalog' }).click();
+    // Select "2" and replace with [Sample] via Insert popover
+    await exprBox.evaluate((el: HTMLTextAreaElement) => {
+      el.focus();
+      el.setSelectionRange(2, 3);
+    });
+    await page.getByRole('button', { name: 'Insert', exact: true }).click();
     await page.getByLabel('Search variables').fill('Sample');
     await page.getByRole('button', { name: /\[Sample\]/ }).first().click();
-    await expect(exprBox).toHaveValue('[Sample]');
+    await expect(exprBox).toHaveValue('1+[Sample]');
+    await expect(exprBox).toBeFocused();
+
     await exprBox.fill('Yval([Sample], 260)');
 
     // Configure Conditional formatting on the new equation
     await page.getByRole('tab', { name: 'Conditional' }).click();
     await page.getByLabel('Criterion', { exact: true }).fill('0.5');
 
-    // Expand Equation Studio and verify left Variable search & right Function search stay independent (UI-610)
+    // Expand Equation Studio: inherits Conditional tab, independent search, category filter, maximize, continuous Live Results
     await page.getByRole('button', { name: 'Expand' }).click();
     const studioDialog = page.getByRole('dialog');
     await expect(studioDialog).toBeVisible();
+    await expect(studioDialog.getByText(/Live Results/)).toBeVisible();
+
     const studioVarSearch = studioDialog.getByLabel('Search variables');
     const studioFnSearch = studioDialog.getByLabel('Search functions');
     await studioVarSearch.fill('Sample');
     await studioFnSearch.fill('Yval');
     await expect(studioVarSearch).toHaveValue('Sample');
     await expect(studioFnSearch).toHaveValue('Yval');
-    await studioDialog.getByRole('button', { name: 'Close Equation Studio' }).click();
+
+    // Filter function library by category
+    await studioFnSearch.fill('');
+    await studioDialog.getByRole('button', { name: 'Statistics', exact: true }).click();
+    await expect(studioDialog.getByRole('button', { name: 'Mean', exact: true })).toBeVisible();
+
+    // Maximize & Restore Equation Studio
+    await studioDialog.getByRole('button', { name: 'Maximize Equation Studio' }).click();
+    await expect(studioDialog.getByRole('button', { name: 'Restore Equation Studio' })).toBeVisible();
+    await studioDialog.getByRole('button', { name: 'Restore Equation Studio' }).click();
+
+    await studioDialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(studioDialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Expand' })).toBeFocused();
   });
 
   test('error recovery workflow: isolated invalid drafts across equations & methods, blocked saves, jump & fix', async ({
@@ -127,6 +152,19 @@ test.describe('Processing configuration E2E workflows', () => {
     await expect(page.getByText('Method "DNA_Purity_260_280" saved')).toBeVisible();
     await expect(openWorkspaces.getByRole('button', { name: 'DNA_Purity_260_280 Unsaved changes' })).toHaveCount(0);
 
+    // T02: Syntax error jump switches sub-tab back to Formula and highlights error span
+    const exprBox = page.getByRole('combobox', { name: 'Formula expression' });
+    await exprBox.fill('1+');
+    await page.getByRole('button', { name: 'Check', exact: true }).click();
+    await expect(exprBox).toBeFocused();
+    await page.getByRole('tab', { name: 'Column' }).click();
+    await page.getByRole('tab', { name: 'Issues (1)' }).click();
+    await page.locator('button').filter({ hasText: /Jump to field/ }).first().click();
+    await expect(exprBox).toBeVisible();
+    await expect(exprBox).toBeFocused();
+    await exprBox.fill('Yval([All], 260) / Yval([All], 280)');
+    await expect(page.getByRole('tab', { name: 'Issues (0)' })).toBeVisible();
+
     // Disable Eq1, rename it to Disabled_Renamed, save, close tab, and reopen -> persisted name is restored (UI-701)
     await options.nth(0).locator('input[type="checkbox"]').uncheck();
     await varInput.fill('Disabled_Renamed');
@@ -154,6 +192,7 @@ test.describe('Processing configuration E2E workflows', () => {
 
     const refDialog = page.getByRole('dialog');
     await expect(refDialog).toBeVisible();
+    await expect(refDialog.getByRole('button', { name: 'Import file' })).toBeVisible();
     const methanolRow = refDialog.locator('.ag-row').filter({ hasText: 'Methanol_HPLC_Solvent_Ref' }).first();
     await methanolRow.click();
     await expect(methanolRow).toHaveAttribute('aria-selected', 'true');
@@ -214,31 +253,44 @@ test.describe('Processing configuration E2E workflows', () => {
     await expect(exprBox).toHaveValue('Yval("ref_a.csv", 260) - Yval(, 260)');
   });
 
-  test('pipeline keyboard navigation keeps focus in sync and Light/Dark x Standard/Compact remain functional', async ({
+  test('pipeline keyboard navigation, More menu Duplicate & dependency delete confirmation, focused preview, and Light/Dark x Standard/Compact', async ({
     page,
   }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Post-Processing/ }).click();
 
-    // Add 2 more equations (3 total)
-    await page.getByRole('button', { name: 'Add Equation' }).click();
-    await page.getByRole('button', { name: 'Add Equation' }).click();
-
     const listbox = page.getByRole('listbox', { name: /Post-Processing pipeline steps/ });
     const options = listbox.getByRole('option');
+    await expect(options).toHaveCount(1);
+
+    // PL-02: Duplicate via More menu creates a non-conflicting copy and selects it
+    await options.nth(0).getByRole('button', { name: /More actions/ }).click();
+    await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+    await expect(options).toHaveCount(2);
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Issues (0)' })).toBeVisible();
+
+    // Make step 2 reference step 1 so deleting step 1 triggers dependency confirmation dialog
+    const exprBox = page.getByRole('combobox', { name: 'Formula expression' });
+    await exprBox.fill('[Purity_260_280] * 2');
+
+    // Add a 3rd equation for keyboard nav & T06 preview scope verification
+    await page.getByRole('button', { name: 'Add Equation' }).click();
     await expect(options).toHaveCount(3);
+    await exprBox.fill('10');
 
-    // Click step 1, ArrowDown -> step 2 selected AND focused, Enter stays on step 2 (UI-606)
-    await options.nth(0).click();
-    await options.nth(0).focus();
-    await page.keyboard.press('ArrowDown');
-    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
-    await expect(options.nth(1)).toBeFocused();
+    // T03: Click step 2, ArrowUp -> step 1 selected AND focused, Enter moves focus into Step Parameters
+    await options.nth(1).click();
+    await options.nth(1).focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await expect(options.nth(0)).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
-    await expect(options.nth(1)).toBeFocused();
+    await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await expect(options.nth(0)).not.toBeFocused();
 
-    // End -> step 3 selected AND focused; Home -> step 1 selected AND focused (UI-607)
+    // Re-focus step 1 -> End selects & focuses step 3; Home selects & focuses step 1
+    await options.nth(0).focus();
     await page.keyboard.press('End');
     await expect(options.nth(2)).toHaveAttribute('aria-selected', 'true');
     await expect(options.nth(2)).toBeFocused();
@@ -247,11 +299,29 @@ test.describe('Processing configuration E2E workflows', () => {
     await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
     await expect(options.nth(0)).toBeFocused();
 
+    // T06: Focused preview shows only active equation column by default; All results shows all; Up to Step persists
+    await page.getByRole('tab', { name: 'Preview' }).click();
+    await options.nth(1).click();
+    await expect(page.getByRole('tab', { name: 'Current', exact: true })).toBeVisible();
+    await expect(page.locator('table thead th')).toHaveCount(2); // Sample ID + current equation column only
+    await page.getByRole('tab', { name: /All results/ }).click();
+    await expect(page.locator('table thead th')).toHaveCount(4); // Sample ID + 3 equations
+    await page.getByRole('button', { name: 'Up to Step', exact: true }).click();
+    await expect(page.locator('table thead th')).toHaveCount(3); // Sample ID + Eq1 + Eq2
+
+    // Deleting step 1 with downstream dependent opens confirmation dialog; Cancel preserves it
+    await options.nth(0).getByRole('button', { name: /More actions/ }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    const confirmDialog = page.getByRole('dialog');
+    await expect(confirmDialog).toBeVisible();
+    await expect(confirmDialog.getByText('Delete Referenced Equation')).toBeVisible();
+    await confirmDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(options).toHaveCount(3);
+
     // Light/Dark x Standard/Compact basic regression (UI-611)
     for (const toggleName of ['Switch to compact density', 'Switch to dark theme', 'Switch to standard density', 'Switch to light theme']) {
       await page.getByRole('button', { name: toggleName, exact: true }).click();
       await expect(page.getByLabel('Variable Name')).toBeVisible();
-      await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
     }
   });
 });

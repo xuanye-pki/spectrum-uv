@@ -11,6 +11,7 @@ import {
   analyzeEquationTargetTable,
   buildEquationVariables,
   createDefaultProcessStep,
+  duplicateProcessStep,
   findDownstreamEquationDependents,
   getAllowedProcessTypes,
   getProcessingTabsForMethod,
@@ -1888,5 +1889,49 @@ describe('Round 5 acceptance regressions (EQ-501..EQ-509 & unified draft save)',
     // Clean up temporary method
     useWorkbenchStore.getState().closeMethodTab(chainMethod.id);
     useWorkbenchStore.getState().deleteMethod(chainMethod.id);
+  });
+
+  it('PL-02 & UX-01: duplicateProcessStep generates non-conflicting identifiers, forbids PeakTable duplication, and issues carry selection spans', () => {
+    const m = createMethodSeed({ methodType: 'ScanningQuant' });
+    const origEq = m.postProcessChain[0];
+    expect(origEq.type).toBe('Equation');
+
+    const copy1 = duplicateProcessStep(origEq, m);
+    expect(copy1).not.toBeNull();
+    expect(copy1!.id).not.toBe(origEq.id);
+    if (origEq.type === 'Equation' && copy1 && copy1.type === 'Equation') {
+      expect(copy1.params.name).not.toBe(origEq.params.name);
+      expect(copy1.params.variableName).not.toBe(origEq.params.variableName);
+      expect(copy1.params.columnKey).not.toBe(origEq.params.columnKey);
+      expect(copy1.params.equationResult.columnName).not.toBe(origEq.params.equationResult.columnName);
+      expect(copy1.params.favoriteId).toBeNull();
+      // Self-referencing conditional target updates to the cloned variableName
+      expect(copy1.params.condition.condition).toBe(copy1.params.variableName);
+
+      m.postProcessChain.push(copy1);
+      syncEquationColumns(m);
+      expect(processingIssues(m)).toEqual([]);
+
+      // Second duplicate produces distinct non-conflicting identifiers again
+      const copy2 = duplicateProcessStep(origEq, m);
+      expect(copy2).not.toBeNull();
+      if (copy2 && copy2.type === 'Equation') {
+        expect(copy2.params.variableName).not.toBe(copy1.params.variableName);
+        m.postProcessChain.push(copy2);
+        syncEquationColumns(m);
+        expect(processingIssues(m)).toEqual([]);
+      }
+
+      // Syntax error issue carries character selection offsets for jump-to-error highlighting
+      copy1.params.content = '1+';
+      const syntaxIssues = processingIssues(m).filter((i) => i.fieldId === `proc-${copy1.id}-content`);
+      expect(syntaxIssues.length).toBeGreaterThan(0);
+      expect(syntaxIssues[0].selectionStart).toBeDefined();
+      expect(syntaxIssues[0].selectionLength).toBeDefined();
+    }
+
+    // Singleton PeakTable must never be duplicated
+    const peakStep = createDefaultProcessStep('PeakTable', m, 'preProcessChain', 0);
+    expect(duplicateProcessStep(peakStep, m)).toBeNull();
   });
 });

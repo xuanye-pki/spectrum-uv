@@ -351,7 +351,7 @@ export function ReferenceSpectrumDialog({
               startIcon={<Upload size={14} />}
               onClick={() => fileInputRef.current?.click()}
             >
-              {importing ? 'Importing…' : 'Import Spectrum'}
+              {importing ? 'Importing…' : 'Import file'}
             </Button>
           </Stack>
         </Stack>

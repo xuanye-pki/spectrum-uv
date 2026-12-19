@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Paper,
   Stack,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableRow,
+  Tabs,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
@@ -16,7 +18,7 @@ import {
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import type { MethodRecord } from '@/schemas/methodSchema';
 import type { ConditionFillTone, ProcessChainKey } from '@/schemas/processingSchema';
-import { colors, type ThemeMode } from '@/theme/designTokens';
+import { colors, typography, type ThemeMode } from '@/theme/designTokens';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import {
   buildSpectrumChartOption,
@@ -61,6 +63,15 @@ function ToneIcon({ tone, mode }: { tone: ConditionFillTone; mode: ThemeMode }) 
   return <Info size={12} style={style} aria-hidden="true" />;
 }
 
+function classifyCellErrorStatus(errorReason?: string): string {
+  if (!errorReason) return 'Unavailable';
+  const lower = errorReason.toLowerCase();
+  if (lower.includes('reference') || lower.includes('spectrum')) return 'Missing ref';
+  if (lower.includes('replicate') || lower.includes('preview')) return 'Preview N/A';
+  if (lower.includes('empty')) return 'Empty formula';
+  return 'Invalid';
+}
+
 export function ProcessingPreviewPane({
   method,
   chain,
@@ -70,10 +81,16 @@ export function ProcessingPreviewPane({
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
   const [scope, setScope] = useState<'final' | 'selected'>('final');
+  const [eqView, setEqView] = useState<'current' | 'all' | 'spectrum'>('current');
+
+  const activeColHeaderRef = useRef<HTMLTableCellElement | null>(null);
 
   const isDiscrete = method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
   const isPostOnly = chain === 'postProcessChain';
   const activeStep = method[chain].find((s) => s.id === selectedStepId) ?? method[chain][0] ?? null;
+  const isEquationSelected = activeStep?.type === 'Equation';
+  const effectiveEqView: 'current' | 'all' | 'spectrum' =
+    isDiscrete && eqView === 'spectrum' ? 'current' : eqView;
   const upToStepId = scope === 'selected' && activeStep ? activeStep.id : undefined;
 
   const pipeline = useMemo(
@@ -90,103 +107,297 @@ export function ProcessingPreviewPane({
     [method, chain, themeMode, upToStepId, referenceSpectra]
   );
 
+  // Auto-scroll the active equation column into view when viewing the full results table
+  useEffect(() => {
+    if (effectiveEqView === 'all' && activeColHeaderRef.current) {
+      activeColHeaderRef.current.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+  }, [effectiveEqView, activeStep?.id, scope]);
+
   const equationRows = pipeline.equationRows;
   const visibleEquationRows = equationRows.slice(0, 8);
-  const hasEquationColumns = (equationRows[0]?.equations.length ?? 0) > 0;
+  const allEquationCols = equationRows[0]?.equations ?? [];
+  const hasEquationColumns = allEquationCols.length > 0;
   const showScopeToggle = method[chain].length > 1;
   const xShort = ABSCISSA_SHORT_UNIT[pipeline.xUnit];
 
-  const equationTableNode = (isDiscrete || hasEquationColumns) && (
-    <Box sx={{ overflowX: 'auto' }}>
-      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-        {isDiscrete ? 'Sample Data & Equation Results' : 'Equation Results Preview'}
-      </Typography>
-      {equationRows.length === 0 ? (
+  const activeStepError = activeStep
+    ? pipeline.stepErrors.find((e) => e.stepId === activeStep.id) ?? null
+    : null;
+
+  const activeEquationMeta = useMemo(() => {
+    if (!isEquationSelected || !activeStep) return null;
+    return allEquationCols.find((eq) => eq.stepId === activeStep.id) ?? null;
+  }, [isEquationSelected, activeStep, allEquationCols]);
+
+  const renderEquationValueCell = (
+    eq: (typeof allEquationCols)[number],
+    rowBg: string | undefined,
+    isActiveCol: boolean
+  ) => {
+    const cellTone = eq.format.fillTone;
+    const cellBg = !rowBg ? resolveConditionSurface(cellTone, themeMode) : undefined;
+    const toneAccent = resolveConditionAccent(cellTone, themeMode);
+    const hasError = eq.rawNumber === null && Boolean(eq.errorReason);
+    const textColor = hasError
+      ? 'var(--wb-danger)'
+      : eq.format.active && toneAccent
+        ? toneAccent
+        : resolveUserTextColor(eq.textColor, themeMode);
+    const shownText = hasError ? classifyCellErrorStatus(eq.errorReason) : eq.displayText;
+
+    const valueContent = (
+      <Stack
+        direction="row"
+        spacing={0.4}
+        sx={{
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          cursor: hasError ? 'help' : undefined,
+        }}
+      >
+        {eq.format.active && !hasError && <ToneIcon tone={cellTone} mode={themeMode} />}
+        <span>{shownText}</span>
+      </Stack>
+    );
+
+    return (
+      <TableCell
+        key={eq.stepId}
+        align="right"
+        sx={{
+          py: 0.5,
+          fontWeight: 600,
+          bgcolor: cellBg ?? (isActiveCol && !rowBg ? 'var(--wb-selection)' : undefined),
+          color: textColor,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {hasError ? (
+          <Tooltip title={eq.errorReason ?? ''} arrow placement="top">
+            <span>{valueContent}</span>
+          </Tooltip>
+        ) : (
+          valueContent
+        )}
+      </TableCell>
+    );
+  };
+
+  // Focused current-equation table (Sample ID + currently selected equation column only)
+  const renderFocusedEquationNode = () => {
+    if (!activeStep || activeStep.type !== 'Equation') return null;
+    const colTitle =
+      activeEquationMeta?.columnName ??
+      (activeStep.params.equationResult.columnName.trim() ||
+        activeStep.params.name.trim() ||
+        activeStep.params.variableName.trim() ||
+        'Equation');
+    const unitText = activeEquationMeta?.unit ?? activeStep.params.equationResult.unit.trim();
+    const headerLabel = unitText ? `${colTitle} (${unitText})` : colTitle;
+
+    if (!activeStep.enabled) {
+      return (
+        <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
+          <Typography variant="body2" color="text.secondary">
+            Step <strong>{activeStep.name}</strong> is disabled. Enable it in Pipeline to preview results.
+          </Typography>
+        </Paper>
+      );
+    }
+
+    if (equationRows.length === 0) {
+      return (
         <Typography variant="body2" color="text.secondary">
-          No sample rows configured
+          No sample rows configured.
         </Typography>
-      ) : (
+      );
+    }
+
+    if (!activeStep.params.content.trim() && !activeStep.params.condition.condition.trim()) {
+      return (
+        <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
+          <Typography variant="body2" color="text.secondary">
+            Enter a formula expression to calculate <strong>{colTitle}</strong>.
+          </Typography>
+        </Paper>
+      );
+    }
+
+    if (!activeEquationMeta) {
+      return (
+        <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
+          <Typography variant="body2" color="text.secondary">
+            {activeStepError
+              ? activeStepError.message
+              : 'Preview unavailable for this equation in the current scope.'}
+          </Typography>
+        </Paper>
+      );
+    }
+
+    return (
+      <Box sx={{ overflowX: 'auto' }}>
         <Table size="small" className="tabular-nums">
           <TableHead>
             <TableRow>
-              <TableCell sx={{ py: 0.5 }}>Sample ID</TableCell>
-              {isDiscrete &&
-                method.dataCollection.wavelengths.map((wl) => (
-                  <TableCell key={wl} align="right" sx={{ py: 0.5 }}>
-                    {wl} nm
-                  </TableCell>
-                ))}
-              {equationRows[0]?.equations.map((eq) => (
-                <TableCell key={eq.stepId} align="right" sx={{ py: 0.5 }}>
-                  {eq.columnName}
-                  {eq.unit ? ` (${eq.unit})` : ''}
-                </TableCell>
-              ))}
+              <TableCell sx={{ py: 0.5, whiteSpace: 'nowrap' }}>Sample ID</TableCell>
+              <TableCell align="right" sx={{ py: 0.5, maxWidth: 180 }}>
+                <Tooltip title={headerLabel} enterDelay={350}>
+                  <Typography variant="caption" component="span" noWrap sx={{ fontWeight: 600, display: 'block' }}>
+                    {headerLabel}
+                  </Typography>
+                </Tooltip>
+              </TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {visibleEquationRows.map((row) => {
+              const eqCell = row.equations.find((e) => e.stepId === activeStep.id);
               const rowBg = resolveConditionSurface(row.rowFillTone, themeMode);
               return (
                 <TableRow key={row.sampleId} sx={{ bgcolor: rowBg }}>
-                  <TableCell sx={{ py: 0.5, fontWeight: 500 }}>{row.sampleId}</TableCell>
-                  {isDiscrete &&
-                    method.dataCollection.wavelengths.map((wl) => (
-                      <TableCell key={wl} align="right" sx={{ py: 0.5 }}>
-                        {(row.wavelengthValues[wl] ?? 0).toFixed(4)}
-                      </TableCell>
-                    ))}
-                  {row.equations.map((eq) => {
-                    const cellTone = eq.format.fillTone;
-                    const cellBg = !rowBg ? resolveConditionSurface(cellTone, themeMode) : undefined;
-                    const toneAccent = resolveConditionAccent(cellTone, themeMode);
-                    const textColor =
-                      eq.format.active && toneAccent
-                        ? toneAccent
-                        : resolveUserTextColor(eq.textColor, themeMode);
-                    const valueContent = (
-                      <Stack
-                        direction="row"
-                        spacing={0.4}
-                        sx={{
-                          alignItems: 'center',
-                          justifyContent: 'flex-end',
-                          cursor: eq.rawNumber === null && eq.errorReason ? 'help' : undefined,
-                        }}
-                      >
-                        {eq.format.active && <ToneIcon tone={cellTone} mode={themeMode} />}
-                        <span>{eq.displayText}</span>
-                      </Stack>
-                    );
-                    return (
-                      <TableCell
-                        key={eq.stepId}
-                        align="right"
-                        sx={{ py: 0.5, fontWeight: 600, bgcolor: cellBg, color: textColor }}
-                      >
-                        {eq.rawNumber === null && eq.errorReason ? (
-                          <Tooltip title={eq.errorReason} arrow placement="top">
-                            <span>{valueContent}</span>
-                          </Tooltip>
-                        ) : (
-                          valueContent
-                        )}
-                      </TableCell>
-                    );
-                  })}
+                  <TableCell sx={{ py: 0.5, fontWeight: 500, whiteSpace: 'nowrap' }}>{row.sampleId}</TableCell>
+                  {eqCell ? (
+                    renderEquationValueCell(eqCell, rowBg, false)
+                  ) : (
+                    <TableCell align="right" sx={{ py: 0.5, color: 'var(--wb-muted)' }}>
+                      Preview N/A
+                    </TableCell>
+                  )}
                 </TableRow>
               );
             })}
           </TableBody>
         </Table>
-      )}
-      {equationRows.length > 8 && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          Showing 8 of {equationRows.length} rows (all {equationRows.length} rows included in calculations)
-        </Typography>
-      )}
-    </Box>
-  );
+        {equationRows.length > 8 && (
+          <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ display: 'block', mt: 0.5 }}>
+            Showing 8 of {equationRows.length} samples (all {equationRows.length} included in calculations)
+          </Typography>
+        )}
+      </Box>
+    );
+  };
+
+  // Full results table with sticky Sample ID column and auto-scroll to active equation column
+  const renderAllEquationsTableNode = (showSubHeading: boolean) =>
+    (isDiscrete || hasEquationColumns) && (
+      <Box sx={{ overflowX: 'auto' }}>
+        {showSubHeading && (
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
+            {isDiscrete ? 'Sample Data & Equation Results' : 'Equation Results'}
+          </Typography>
+        )}
+        {equationRows.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            No sample rows configured.
+          </Typography>
+        ) : (
+          <Table size="small" className="tabular-nums">
+            <TableHead>
+              <TableRow>
+                <TableCell
+                  sx={{
+                    py: 0.5,
+                    position: 'sticky',
+                    left: 0,
+                    zIndex: 2,
+                    bgcolor: 'var(--wb-surface)',
+                    borderRight: '1px solid var(--wb-rule)',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Sample ID
+                </TableCell>
+                {isDiscrete &&
+                  method.dataCollection.wavelengths.map((wl) => (
+                    <TableCell key={wl} align="right" sx={{ py: 0.5, whiteSpace: 'nowrap' }}>
+                      {wl} nm
+                    </TableCell>
+                  ))}
+                {allEquationCols.map((eq) => {
+                  const isActiveCol = Boolean(activeStep && eq.stepId === activeStep.id);
+                  const fullLabel = `${eq.columnName}${eq.unit ? ` (${eq.unit})` : ''}`;
+                  return (
+                    <TableCell
+                      key={eq.stepId}
+                      ref={isActiveCol ? activeColHeaderRef : undefined}
+                      align="right"
+                      sx={{
+                        py: 0.5,
+                        maxWidth: 160,
+                        bgcolor: isActiveCol ? 'var(--wb-selection)' : undefined,
+                        borderBottom: isActiveCol ? '2px solid var(--wb-accent)' : undefined,
+                      }}
+                    >
+                      <Tooltip title={fullLabel} enterDelay={350}>
+                        <Typography
+                          variant="caption"
+                          component="span"
+                          noWrap
+                          sx={{
+                            fontWeight: isActiveCol ? 700 : 600,
+                            color: isActiveCol ? 'var(--wb-accent)' : 'inherit',
+                            display: 'block',
+                          }}
+                        >
+                          {fullLabel}
+                        </Typography>
+                      </Tooltip>
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {visibleEquationRows.map((row) => {
+                const rowBg = resolveConditionSurface(row.rowFillTone, themeMode);
+                return (
+                  <TableRow key={row.sampleId} sx={{ bgcolor: rowBg }}>
+                    <TableCell
+                      sx={{
+                        py: 0.5,
+                        fontWeight: 500,
+                        position: 'sticky',
+                        left: 0,
+                        zIndex: 1,
+                        bgcolor: rowBg ?? 'var(--wb-surface)',
+                        borderRight: '1px solid var(--wb-rule)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {row.sampleId}
+                    </TableCell>
+                    {isDiscrete &&
+                      method.dataCollection.wavelengths.map((wl) => (
+                        <TableCell key={wl} align="right" sx={{ py: 0.5, whiteSpace: 'nowrap' }}>
+                          {(row.wavelengthValues[wl] ?? 0).toFixed(4)}
+                        </TableCell>
+                      ))}
+                    {row.equations.map((eq) =>
+                      renderEquationValueCell(eq, rowBg, Boolean(activeStep && eq.stepId === activeStep.id))
+                    )}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+        {equationRows.length > 8 && (
+          <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ display: 'block', mt: 0.5 }}>
+            Showing 8 of {equationRows.length} samples (all {equationRows.length} included in calculations)
+          </Typography>
+        )}
+      </Box>
+    );
+
+  const headerTitle = isEquationSelected
+    ? 'Equation Results'
+    : isDiscrete
+      ? 'Wavelength & Equation Preview'
+      : isPostOnly
+        ? 'Equation Results'
+        : 'Live Spectrum Preview';
 
   const headerContent = (
     <Box
@@ -204,13 +415,7 @@ export function ProcessingPreviewPane({
         gap: 0.75,
       }}
     >
-      <Typography variant="h3">
-        {isDiscrete
-          ? 'Wavelength & Equation Preview'
-          : isPostOnly
-            ? 'Equation Results Preview'
-            : 'Live Spectrum Preview'}
-      </Typography>
+      <Typography variant="h3">{headerTitle}</Typography>
       <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         {showScopeToggle && (
           <ToggleButtonGroup
@@ -251,7 +456,7 @@ export function ProcessingPreviewPane({
         overflowY: docked ? 'visible' : 'auto',
         display: 'flex',
         flexDirection: 'column',
-        gap: 1.5,
+        gap: 1.25,
       }}
     >
       {pipeline.stepErrors.length > 0 && (
@@ -274,52 +479,104 @@ export function ProcessingPreviewPane({
           ))}
         </Box>
       )}
-      {isPostOnly && equationTableNode}
-      {!isDiscrete && <SpectrumChart option={chartOption} height={docked ? 200 : isPostOnly ? 190 : 225} />}
 
-      {!isDiscrete && pipeline.peakParams && (
-        <Box>
-          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-            Detected Features ({pipeline.peaks.length})
-          </Typography>
-          {pipeline.peaks.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">
-              No peaks or bases matched current threshold
-            </Typography>
-          ) : (
-            <Table size="small" className="tabular-nums">
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ py: 0.5 }}>#</TableCell>
-                  <TableCell sx={{ py: 0.5 }}>Type</TableCell>
-                  <TableCell align="right" sx={{ py: 0.5 }}>
-                    Abscissa ({xShort})
-                  </TableCell>
-                  <TableCell align="right" sx={{ py: 0.5 }}>
-                    Ordinate ({pipeline.yUnit})
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {pipeline.peaks.map((pk, idx) => (
-                  <TableRow key={`${pk.kind}_${pk.x}_${idx}`}>
-                    <TableCell sx={{ py: 0.5 }}>{idx + 1}</TableCell>
-                    <TableCell sx={{ py: 0.5 }}>{pk.kind}</TableCell>
-                    <TableCell align="right" sx={{ py: 0.5, fontWeight: 600 }}>
-                      {formatDecimalNumber(pk.x, pipeline.peakParams!.abscissaDS)}
-                    </TableCell>
-                    <TableCell align="right" sx={{ py: 0.5 }}>
-                      {formatDecimalNumber(pk.y, pipeline.peakParams!.ordinateDS)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+      {isEquationSelected ? (
+        <>
+          <Stack
+            direction="row"
+            spacing={0.5}
+            sx={{
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderBottom: '1px solid var(--wb-rule)',
+              minWidth: 0,
+            }}
+          >
+            <Tabs
+              value={effectiveEqView}
+              aria-label="Equation preview mode"
+              variant="scrollable"
+              scrollButtons={false}
+              onChange={(_, v: 'current' | 'all' | 'spectrum') => setEqView(v)}
+              sx={{
+                minHeight: 28,
+                minWidth: 0,
+                '& .MuiTab-root': {
+                  minHeight: 28,
+                  minWidth: 0,
+                  py: 0.25,
+                  px: 0.85,
+                  fontSize: typography.labelSm.fontSize,
+                },
+              }}
+            >
+              <Tab value="current" label="Current" />
+              <Tab value="all" label={`All results (${allEquationCols.length})`} />
+              {!isDiscrete && <Tab value="spectrum" label="Spectrum" />}
+            </Tabs>
+            {scope === 'selected' && activeStep && (
+              <Typography variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 0 }}>
+                Through {activeStep.name}
+              </Typography>
+            )}
+          </Stack>
+
+          {effectiveEqView === 'current' && renderFocusedEquationNode()}
+          {effectiveEqView === 'all' && renderAllEquationsTableNode(false)}
+          {effectiveEqView === 'spectrum' && !isDiscrete && (
+            <SpectrumChart option={chartOption} height={docked ? 210 : 225} />
           )}
-        </Box>
-      )}
+        </>
+      ) : (
+        <>
+          {isPostOnly && renderAllEquationsTableNode(false)}
+          {!isDiscrete && <SpectrumChart option={chartOption} height={docked ? 200 : isPostOnly ? 190 : 225} />}
 
-      {!isPostOnly && equationTableNode}
+          {!isDiscrete && pipeline.peakParams && (
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
+                Detected Features ({pipeline.peaks.length})
+              </Typography>
+              {pipeline.peaks.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  No peaks or bases matched current threshold
+                </Typography>
+              ) : (
+                <Table size="small" className="tabular-nums">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ py: 0.5 }}>#</TableCell>
+                      <TableCell sx={{ py: 0.5 }}>Type</TableCell>
+                      <TableCell align="right" sx={{ py: 0.5 }}>
+                        Abscissa ({xShort})
+                      </TableCell>
+                      <TableCell align="right" sx={{ py: 0.5 }}>
+                        Ordinate ({pipeline.yUnit})
+                      </TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {pipeline.peaks.map((pk, idx) => (
+                      <TableRow key={`${pk.kind}_${pk.x}_${idx}`}>
+                        <TableCell sx={{ py: 0.5 }}>{idx + 1}</TableCell>
+                        <TableCell sx={{ py: 0.5 }}>{pk.kind}</TableCell>
+                        <TableCell align="right" sx={{ py: 0.5, fontWeight: 600 }}>
+                          {formatDecimalNumber(pk.x, pipeline.peakParams!.abscissaDS)}
+                        </TableCell>
+                        <TableCell align="right" sx={{ py: 0.5 }}>
+                          {formatDecimalNumber(pk.y, pipeline.peakParams!.ordinateDS)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Box>
+          )}
+
+          {!isPostOnly && renderAllEquationsTableNode(true)}
+        </>
+      )}
     </Box>
   );
 

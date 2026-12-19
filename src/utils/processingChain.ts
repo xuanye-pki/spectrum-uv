@@ -838,6 +838,66 @@ export function createDefaultProcessStep(
   }
 }
 
+function makeUniqueSuffixName(base: string, usedLower: Set<string>, separator = ' '): string {
+  const clean = base.trim() || 'Copy';
+  const stripped = clean.replace(/(?:[\s_-]+Copy(?:\s+\d+)?|\d+)$/i, '').trim() || clean;
+  let candidate = `${stripped}${separator}Copy`;
+  let counter = 2;
+  while (usedLower.has(candidate.toLowerCase())) {
+    candidate = `${stripped}${separator}Copy${separator === '_' ? '_' : ' '}${counter}`;
+    counter++;
+  }
+  return candidate;
+}
+
+/**
+ * Clones a processing step with a fresh immutable ID.
+ * Returns null for singleton PeakTable steps.
+ * For Equation steps, guarantees unique name, variableName, columnKey, and columnName.
+ */
+export function duplicateProcessStep(step: ProcessStep, method: MethodRecord): ProcessStep | null {
+  if (step.type === 'PeakTable') return null;
+  const id = `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const cloned = JSON.parse(JSON.stringify(step)) as ProcessStep;
+  cloned.id = id;
+
+  if (cloned.type === 'Equation') {
+    const allEqs = [...method.preProcessChain, ...method.postProcessChain].filter(
+      (s): s is EquationStep => s.type === 'Equation'
+    );
+    const usedEqNames = new Set(allEqs.map((s) => s.params.name.trim().toLowerCase()).filter(Boolean));
+    const usedVarNames = new Set<string>([
+      ...collectReservedVariableNames(method),
+      ...allEqs.map((s) => s.params.variableName.trim().toLowerCase()).filter(Boolean),
+    ]);
+    const usedColNames = new Set<string>([
+      ...method.tableFormat.columns.map((c) => c.name.trim().toLowerCase()).filter(Boolean),
+      ...allEqs.map((s) => s.params.equationResult.columnName.trim().toLowerCase()).filter(Boolean),
+    ]);
+
+    const origVar = cloned.params.variableName.trim();
+    const nextEqName = makeUniqueSuffixName(cloned.params.name || origVar || 'Equation', usedEqNames, ' ');
+    const nextVarName = makeUniqueSuffixName(origVar || 'Equation', usedVarNames, '_');
+    const nextColName = makeUniqueSuffixName(
+      cloned.params.equationResult.columnName || nextEqName,
+      usedColNames,
+      ' '
+    );
+
+    cloned.name = nextEqName;
+    cloned.params.favoriteId = null;
+    cloned.params.name = nextEqName;
+    cloned.params.variableName = nextVarName;
+    cloned.params.columnKey = `eq_${id}`;
+    cloned.params.equationResult.columnName = nextColName;
+    if (origVar && cloned.params.condition.condition.trim().toLowerCase() === origVar.toLowerCase()) {
+      cloned.params.condition.condition = nextVarName;
+    }
+  }
+
+  return cloned;
+}
+
 export function formatDecimalNumber(value: number, fmt: DecimalFormat): string {
   if (!Number.isFinite(value)) return '—';
   if (fmt.mode === 'DecimalPlace') {
@@ -1841,12 +1901,15 @@ export function processingIssues(
       const push = (
         field: string,
         message: string,
-        equationSubTab?: 'formula' | 'column' | 'conditional'
+        equationSubTab?: 'formula' | 'column' | 'conditional',
+        selection?: { selectionStart?: number; selectionLength?: number }
       ) => {
         issues.push({
           section: tab.section,
           fieldId: `proc-${step.id}-${field}`,
           equationSubTab,
+          selectionStart: selection?.selectionStart,
+          selectionLength: selection?.selectionLength,
           message: `${tab.label} #${idx + 1} (${step.name}): ${message}`,
         });
       };
@@ -2092,7 +2155,10 @@ export function processingIssues(
               referenceSpectra,
             });
             for (const diag of syntaxIssues) {
-              push('content', diag.message, 'formula');
+              push('content', diag.message, 'formula', {
+                selectionStart: diag.start,
+                selectionLength: diag.length,
+              });
             }
             if (syntaxIssues.length === 0) {
               const targetAnalysis = analyzeEquationTargetTable(step.params.content, vars);

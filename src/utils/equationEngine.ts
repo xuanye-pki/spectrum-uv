@@ -214,11 +214,11 @@ export const EQUATION_FUNCTIONS: EquationFunctionDef[] = [
     firstArgKind: 'spectrum',
   },
   {
-    name: 'XVal',
+    name: 'Xval',
     category: 'Spectroscopy',
     signatures: [['Spectrum', 'Y Value', 'Range Start?', 'Range End?', 'Direction?', 'Interpolation?']],
     description: 'Abscissa where spectrum crosses a target Y value',
-    insertTemplate: 'XVal([All], )',
+    insertTemplate: 'Xval([All], )',
     caretOffsetFromEnd: 1,
     minArgs: 2,
     maxArgs: 6,
@@ -2636,7 +2636,7 @@ export function evaluateEquationDetailed(
                 const x2 = nums[2];
                 const revVal = hasRev ? nums[3] : 0;
                 if (!Number.isFinite(targetY) || (hasRev && !Number.isFinite(revVal))) {
-                  if (recErr) noteReason('XVal parameter is invalid.');
+                  if (recErr) noteReason('Xval parameter is invalid.');
                   return NaN;
                 }
                 const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);

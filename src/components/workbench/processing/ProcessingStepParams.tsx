@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Box,
   Button,
@@ -12,6 +12,7 @@ import {
   Typography,
 } from '@mui/material';
 import { FolderSearch, HelpCircle } from 'lucide-react';
+import type { ValidationIssue } from '@/schemas/methodSchema';
 import {
   DISCRETE_FILTER_WIDTHS,
   type AbscissaUnit,
@@ -42,6 +43,7 @@ interface ProcessingStepParamsProps {
   step: Exclude<ProcessStep, { type: 'Equation' }>;
   ctx: StepChainContext;
   readOnly: boolean;
+  issues?: ValidationIssue[];
   onUpdate: (mutator: (step: ProcessStep) => void, recordUndo?: boolean) => void;
 }
 
@@ -70,17 +72,151 @@ const PEAK_PRECISION_OPTIONS = Array.from({ length: 15 }, (_, idx) => ({
   label: String(idx + 1),
 }));
 
-function parseNum(raw: string, fallback: number): number {
-  const n = Number(raw);
-  return raw.trim() !== '' && Number.isFinite(n) ? n : fallback;
+interface DraftNumberInputProps {
+  id: string;
+  label: string;
+  value: number | null;
+  disabled: boolean;
+  unit?: string;
+  hint?: string;
+  externalError?: string;
+  nullable?: boolean;
+  integer?: boolean;
+  min?: number;
+  max?: number;
+  onCommit: (next: number | null) => void;
 }
 
-export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: ProcessingStepParamsProps) {
+/**
+ * Numeric input that permits intermediate typing states ("", "-", ".", "0.") without
+ * snapping back mid-edit, validating and committing cleanly on blur or Enter.
+ */
+function DraftNumberInput({
+  id,
+  label,
+  value,
+  disabled,
+  unit,
+  hint,
+  externalError,
+  nullable = false,
+  integer = false,
+  min,
+  max,
+  onCommit,
+}: DraftNumberInputProps) {
+  const formatted = value === null || !Number.isFinite(value) ? '' : String(value);
+  const [draft, setDraft] = useState<string>(formatted);
+  const [editing, setEditing] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editing) {
+      setDraft(formatted);
+      setDraftError(null);
+    }
+  }, [formatted, editing]);
+
+  const commitDraft = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      if (nullable) {
+        setDraftError(null);
+        onCommit(null);
+        return;
+      }
+      setDraftError('Value is required');
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setDraftError('Enter a valid number');
+      return;
+    }
+    const finalVal = integer ? Math.round(parsed) : parsed;
+    if (integer && !Number.isInteger(parsed)) {
+      setDraftError('Enter a whole number');
+      return;
+    }
+    if (min !== undefined && finalVal < min) {
+      setDraftError(`Must be at least ${min}`);
+      onCommit(finalVal);
+      return;
+    }
+    if (max !== undefined && finalVal > max) {
+      setDraftError(`Must be at most ${max}`);
+      onCommit(finalVal);
+      return;
+    }
+    setDraftError(null);
+    onCommit(finalVal);
+  };
+
+  return (
+    <FormInput
+      id={id}
+      label={label}
+      numeric
+      type="text"
+      unit={unit}
+      hint={hint}
+      disabled={disabled}
+      value={editing ? draft : formatted}
+      error={draftError || externalError || false}
+      onFocus={() => {
+        setEditing(true);
+        setDraft(formatted);
+      }}
+      onChange={(e) => {
+        const next = e.target.value;
+        // Permit intermediate numeric characters while typing
+        if (next === '' || /^[+-]?(?:\d+\.?\d*|\.\d*)(?:[eE][+-]?\d*)?$/.test(next) || /^[+-]?\.?$/.test(next)) {
+          setDraft(next);
+          setDraftError(null);
+        }
+      }}
+      onBlur={() => {
+        commitDraft(draft);
+        setEditing(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          (e.currentTarget as HTMLInputElement).blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          setDraft(formatted);
+          setDraftError(null);
+          setEditing(false);
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+}
+
+function stripStepPrefix(msg: string): string {
+  const idx = msg.indexOf('): ');
+  return idx >= 0 ? msg.slice(idx + 3) : msg;
+}
+
+export function ProcessingStepParams({
+  step,
+  ctx,
+  readOnly,
+  issues = [],
+  onUpdate,
+}: ProcessingStepParamsProps) {
   const [peakTab, setPeakTab] = useState<'detection' | 'formatting'>('detection');
   const [refDialogOpen, setRefDialogOpen] = useState(false);
 
   const xShort = ABSCISSA_SHORT_UNIT[ctx.xUnit];
   const [minX, maxX] = ctx.xRange;
+
+  const issueFor = (field: string): string | undefined => {
+    const found = issues.find((iss) => iss.fieldId === `proc-${step.id}-${field}`);
+    return found ? stripStepPrefix(found.message) : undefined;
+  };
 
   if (step.type === 'Smooth') {
     const p = step.params;
@@ -125,33 +261,35 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
 
         {p.overRange && (
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
-            <FormInput
+            <DraftNumberInput
               id={`proc-${step.id}-start`}
               label="Start"
-              type="number"
-              step="any"
               unit={xShort}
+              hint={`${minX} – ${maxX}`}
               disabled={readOnly}
               value={p.start}
-              onChange={(e) =>
+              externalError={issueFor('start')}
+              onCommit={(val) => {
+                if (val === null) return;
                 onUpdate((s) => {
-                  if (s.type === 'Smooth') s.params.start = parseNum(e.target.value, s.params.start);
-                })
-              }
+                  if (s.type === 'Smooth') s.params.start = val;
+                });
+              }}
             />
-            <FormInput
+            <DraftNumberInput
               id={`proc-${step.id}-end`}
               label="End"
-              type="number"
-              step="any"
               unit={xShort}
+              hint={`${minX} – ${maxX}`}
               disabled={readOnly}
               value={p.end}
-              onChange={(e) =>
+              externalError={issueFor('end')}
+              onCommit={(val) => {
+                if (val === null) return;
                 onUpdate((s) => {
-                  if (s.type === 'Smooth') s.params.end = parseNum(e.target.value, s.params.end);
-                })
-              }
+                  if (s.type === 'Smooth') s.params.end = val;
+                });
+              }}
             />
           </Box>
         )}
@@ -200,22 +338,22 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
     const p = step.params;
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
-        <FormInput
+        <DraftNumberInput
           id={`proc-${step.id}-value`}
           label="Normalize To"
-          type="number"
-          step={0.01}
           min={0.001}
           max={100}
           unit={ctx.yUnit}
           hint="0.001 – 100"
           disabled={readOnly}
           value={p.value}
-          onChange={(e) =>
+          externalError={issueFor('value')}
+          onCommit={(val) => {
+            if (val === null) return;
             onUpdate((s) => {
-              if (s.type === 'Normalize') s.params.value = parseNum(e.target.value, s.params.value);
-            })
-          }
+              if (s.type === 'Normalize') s.params.value = val;
+            });
+          }}
         />
 
         <FormSegmented<NormalizeFlag>
@@ -235,52 +373,52 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
 
         {p.flag === 'MaximumOrdinate' ? (
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
-            <FormInput
+            <DraftNumberInput
               id={`proc-${step.id}-start`}
               label="Range Start"
-              type="number"
-              step="any"
               unit={xShort}
               hint={`${minX} – ${maxX}`}
               disabled={readOnly}
               value={p.start}
-              onChange={(e) =>
+              externalError={issueFor('start')}
+              onCommit={(val) => {
+                if (val === null) return;
                 onUpdate((s) => {
-                  if (s.type === 'Normalize') s.params.start = parseNum(e.target.value, s.params.start);
-                })
-              }
+                  if (s.type === 'Normalize') s.params.start = val;
+                });
+              }}
             />
-            <FormInput
+            <DraftNumberInput
               id={`proc-${step.id}-end`}
               label="Range End"
-              type="number"
-              step="any"
               unit={xShort}
               hint={`${minX} – ${maxX}`}
               disabled={readOnly}
               value={p.end}
-              onChange={(e) =>
+              externalError={issueFor('end')}
+              onCommit={(val) => {
+                if (val === null) return;
                 onUpdate((s) => {
-                  if (s.type === 'Normalize') s.params.end = parseNum(e.target.value, s.params.end);
-                })
-              }
+                  if (s.type === 'Normalize') s.params.end = val;
+                });
+              }}
             />
           </Box>
         ) : (
-          <FormInput
+          <DraftNumberInput
             id={`proc-${step.id}-abscissaPoint`}
             label="Abscissa Position"
-            type="number"
-            step="any"
             unit={xShort}
             hint={`${minX} – ${maxX}`}
             disabled={readOnly}
             value={p.abscissaPoint}
-            onChange={(e) =>
+            externalError={issueFor('abscissaPoint')}
+            onCommit={(val) => {
+              if (val === null) return;
               onUpdate((s) => {
-                if (s.type === 'Normalize') s.params.abscissaPoint = parseNum(e.target.value, s.params.abscissaPoint);
-              })
-            }
+                if (s.type === 'Normalize') s.params.abscissaPoint = val;
+              });
+            }}
           />
         )}
 
@@ -301,20 +439,20 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
         />
 
         {p.zeroPoint === 'Manualzero' && (
-          <FormInput
+          <DraftNumberInput
             id={`proc-${step.id}-manualVal`}
             label="Manual Zero Position"
-            type="number"
-            step="any"
             unit={xShort}
             hint={`${minX} – ${maxX}`}
             disabled={readOnly}
             value={p.manualVal}
-            onChange={(e) =>
+            externalError={issueFor('manualVal')}
+            onCommit={(val) => {
+              if (val === null) return;
               onUpdate((s) => {
-                if (s.type === 'Normalize') s.params.manualVal = parseNum(e.target.value, s.params.manualVal);
-              })
-            }
+                if (s.type === 'Normalize') s.params.manualVal = val;
+              });
+            }}
           />
         )}
       </Box>
@@ -324,6 +462,7 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
   if (step.type === 'Arithmetic') {
     const p = step.params;
     const isUnary = ['log', 'ln', 'sqr', 'sqrt'].includes(p.operator);
+    const refError = issueFor('reference');
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <FormSelect<ArithmeticOperator>
@@ -376,43 +515,42 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
             />
 
             {p.hasParameter ? (
-              <FormInput
+              <DraftNumberInput
                 id={`proc-${step.id}-parameter`}
                 label="Constant Value"
-                type="number"
-                step="any"
+                nullable
                 hint="±0.000001 to ±10000 (non-zero)"
                 disabled={readOnly}
-                value={p.parameter ?? ''}
-                onChange={(e) =>
+                value={p.parameter}
+                externalError={issueFor('parameter')}
+                onCommit={(val) =>
                   onUpdate((s) => {
-                    if (s.type === 'Arithmetic') {
-                      s.params.parameter = e.target.value.trim() === '' ? null : parseNum(e.target.value, 1);
-                    }
+                    if (s.type === 'Arithmetic') s.params.parameter = val;
                   })
                 }
               />
             ) : (
-              <FormField label="Reference Spectrum" disabled={readOnly}>
+              <FormField label="Reference Spectrum" disabled={readOnly} error={refError ?? false}>
                 <Stack direction="row" spacing={0.75}>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <FormInput
                       id={`proc-${step.id}-reference`}
                       ariaLabel="Reference spectrum"
                       disabled
+                      error={Boolean(refError)}
                       value={p.referenceName}
                       onChange={() => {}}
                       placeholder="No spectrum selected"
                     />
                   </Box>
                   <Button
-                    variant="outlined"
-                    color="inherit"
+                    variant={refError ? 'contained' : 'outlined'}
+                    color={refError ? 'primary' : 'inherit'}
                     disabled={readOnly}
                     startIcon={<FolderSearch size={14} />}
                     onClick={() => setRefDialogOpen(true)}
                   >
-                    Browse
+                    {refError && p.referenceName ? 'Re-select' : 'Browse'}
                   </Button>
                 </Stack>
               </FormField>
@@ -442,28 +580,30 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
 
   if (step.type === 'Difference') {
     const p = step.params;
+    const refError = issueFor('reference');
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
-        <FormField label="Spectrum to Subtract" required disabled={readOnly}>
+        <FormField label="Spectrum to Subtract" required disabled={readOnly} error={refError ?? false}>
           <Stack direction="row" spacing={0.75}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <FormInput
                 id={`proc-${step.id}-reference`}
                 ariaLabel="Spectrum to subtract"
                 disabled
+                error={Boolean(refError)}
                 value={p.referenceName}
                 onChange={() => {}}
                 placeholder="No spectrum selected"
               />
             </Box>
             <Button
-              variant="outlined"
-              color="inherit"
+              variant={refError ? 'contained' : 'outlined'}
+              color={refError ? 'primary' : 'inherit'}
               disabled={readOnly}
               startIcon={<FolderSearch size={14} />}
               onClick={() => setRefDialogOpen(true)}
             >
-              Browse
+              {refError && p.referenceName ? 'Re-select' : 'Browse'}
             </Button>
           </Stack>
         </FormField>
@@ -488,21 +628,19 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
         />
 
         {!p.autoFactor && (
-          <FormInput
+          <DraftNumberInput
             id={`proc-${step.id}-factor`}
             label="Manual Factor"
-            type="number"
-            step={0.01}
+            nullable
             min={0.0001}
             max={10000}
             hint="0.0001 – 10000"
             disabled={readOnly}
-            value={p.factor ?? ''}
-            onChange={(e) =>
+            value={p.factor}
+            externalError={issueFor('factor')}
+            onCommit={(val) =>
               onUpdate((s) => {
-                if (s.type === 'Difference') {
-                  s.params.factor = e.target.value.trim() === '' ? null : parseNum(e.target.value, 1);
-                }
+                if (s.type === 'Difference') s.params.factor = val;
               })
             }
           />
@@ -536,6 +674,7 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
           label="Target Abscissa Unit"
           disabled={readOnly}
           value={p.abscissa}
+          error={issueFor('abscissa') ?? false}
           options={allowedUnits.map((u) => ({ value: u, label: ABSCISSA_UNIT_LABELS[u] }))}
           onChange={(val) =>
             onUpdate((s) => {
@@ -547,22 +686,22 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
           }
         />
 
-        <FormInput
+        <DraftNumberInput
           id={`proc-${step.id}-delta`}
           label="Data Interval"
-          type="number"
-          step="any"
           min={0.0001}
           max={10000}
           unit={ABSCISSA_SHORT_UNIT[p.abscissa]}
           hint="0.0001 – 10000"
           disabled={readOnly}
           value={p.delta}
-          onChange={(e) =>
+          externalError={issueFor('delta')}
+          onCommit={(val) => {
+            if (val === null) return;
             onUpdate((s) => {
-              if (s.type === 'ConvertX') s.params.delta = parseNum(e.target.value, s.params.delta);
-            })
-          }
+              if (s.type === 'ConvertX') s.params.delta = val;
+            });
+          }}
         />
       </Box>
     );
@@ -589,6 +728,7 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
           label="Target Ordinate Unit"
           disabled={readOnly}
           value={p.ordinate}
+          error={issueFor('ordinate') ?? false}
           options={CONVERT_Y_TARGETS.map((u) => ({
             value: u,
             label: ORDINATE_UNIT_LABELS[u],
@@ -609,52 +749,54 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
-          <FormInput
+          <DraftNumberInput
             id={`proc-${step.id}-start`}
             label="Start"
-            type="number"
-            step="any"
             unit={xShort}
+            hint={`${minX} – ${maxX}`}
             disabled={readOnly}
             value={p.start}
-            onChange={(e) =>
+            externalError={issueFor('start')}
+            onCommit={(val) => {
+              if (val === null) return;
               onUpdate((s) => {
-                if (s.type === 'Interpolate') s.params.start = parseNum(e.target.value, s.params.start);
-              })
-            }
+                if (s.type === 'Interpolate') s.params.start = val;
+              });
+            }}
           />
-          <FormInput
+          <DraftNumberInput
             id={`proc-${step.id}-end`}
             label="End"
-            type="number"
-            step="any"
             unit={xShort}
+            hint={`${minX} – ${maxX}`}
             disabled={readOnly}
             value={p.end}
-            onChange={(e) =>
+            externalError={issueFor('end')}
+            onCommit={(val) => {
+              if (val === null) return;
               onUpdate((s) => {
-                if (s.type === 'Interpolate') s.params.end = parseNum(e.target.value, s.params.end);
-              })
-            }
+                if (s.type === 'Interpolate') s.params.end = val;
+              });
+            }}
           />
         </Box>
 
-        <FormInput
+        <DraftNumberInput
           id={`proc-${step.id}-delta`}
           label="Data Interval"
-          type="number"
-          step={0.01}
           min={0.01}
           max={1000}
           unit={xShort}
           hint="0.01 – 1000"
           disabled={readOnly}
           value={p.delta}
-          onChange={(e) =>
+          externalError={issueFor('delta')}
+          onCommit={(val) => {
+            if (val === null) return;
             onUpdate((s) => {
-              if (s.type === 'Interpolate') s.params.delta = parseNum(e.target.value, s.params.delta);
-            })
-          }
+              if (s.type === 'Interpolate') s.params.delta = val;
+            });
+          }}
         />
       </Box>
     );
@@ -691,59 +833,60 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
 
       {peakTab === 'detection' ? (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
-          <FormInput
+          <DraftNumberInput
             id={`proc-${step.id}-threshold`}
             label="Threshold"
-            type="number"
-            step="any"
             min={thMin}
             max={thMax}
             unit={ctx.yUnit}
             hint={`${thMin} – ${thMax} ${ctx.yUnit}`}
             disabled={readOnly}
             value={thresholdValue}
-            onChange={(e) =>
+            externalError={issueFor('threshold')}
+            onCommit={(val) => {
+              if (val === null) return;
               onUpdate((s) => {
                 if (s.type !== 'PeakTable') return;
-                const val = parseNum(e.target.value, thresholdValue);
                 if (useThresholdA) s.params.thresholdA = val;
                 else s.params.thresholdT = val;
-              })
-            }
+              });
+            }}
           />
 
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
-            <FormInput
+            <DraftNumberInput
               id={`proc-${step.id}-start`}
               label="Start"
-              type="number"
-              step="any"
               unit={xShort}
+              hint={`${minX} – ${maxX}`}
               disabled={readOnly}
               value={p.start}
-              onChange={(e) =>
+              externalError={issueFor('start')}
+              onCommit={(val) => {
+                if (val === null) return;
                 onUpdate((s) => {
-                  if (s.type === 'PeakTable') s.params.start = parseNum(e.target.value, s.params.start);
-                })
-              }
+                  if (s.type === 'PeakTable') s.params.start = val;
+                });
+              }}
             />
-            <FormInput
+            <DraftNumberInput
               id={`proc-${step.id}-end`}
               label="End"
-              type="number"
-              step="any"
               unit={xShort}
+              hint={`${minX} – ${maxX}`}
               disabled={readOnly}
               value={p.end}
-              onChange={(e) =>
+              externalError={issueFor('end')}
+              onCommit={(val) => {
+                if (val === null) return;
                 onUpdate((s) => {
-                  if (s.type === 'PeakTable') s.params.end = parseNum(e.target.value, s.params.end);
-                })
-              }
+                  if (s.type === 'PeakTable') s.params.end = val;
+                });
+              }}
             />
           </Box>
 
-          <FormField label="Find Features" disabled={readOnly}>
+          <FormField label="Find Features" disabled={readOnly} error={issueFor('peaks') ?? false}>
             <Stack direction="row" spacing={2}>
               <FormControlLabel
                 control={
@@ -808,20 +951,22 @@ export function ProcessingStepParams({ step, ctx, readOnly, onUpdate }: Processi
           />
 
           {p.displayType === 'TopX' && (
-            <FormInput
+            <DraftNumberInput
               id={`proc-${step.id}-topXPeaks`}
               label="Top X Count"
-              type="number"
+              integer
               min={1}
               max={199}
               hint="1 – 199"
               disabled={readOnly}
               value={p.topXPeaks}
-              onChange={(e) =>
+              externalError={issueFor('topXPeaks')}
+              onCommit={(val) => {
+                if (val === null) return;
                 onUpdate((s) => {
-                  if (s.type === 'PeakTable') s.params.topXPeaks = Math.max(1, Math.round(parseNum(e.target.value, 10)));
-                })
-              }
+                  if (s.type === 'PeakTable') s.params.topXPeaks = val;
+                });
+              }}
             />
           )}
         </Box>

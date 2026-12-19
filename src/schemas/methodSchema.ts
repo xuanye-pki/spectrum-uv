@@ -269,6 +269,8 @@ export type WorkbenchSection =
 export interface ValidationIssue {
   sampleCell?: { rowId: string; column: string };
   equationSubTab?: 'formula' | 'column' | 'conditional';
+  selectionStart?: number;
+  selectionLength?: number;
   runOnly?: boolean;
   section: WorkbenchSection;
   fieldId: string;

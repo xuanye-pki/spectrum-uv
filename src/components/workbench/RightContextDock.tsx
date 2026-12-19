@@ -77,6 +77,17 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
         if (issue.section === 'accessories') target.click();
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
         target.focus?.();
+        if (
+          issue.selectionStart !== undefined &&
+          (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement)
+        ) {
+          const start = Math.max(0, Math.min(target.value.length, issue.selectionStart));
+          const end = Math.max(
+            start,
+            Math.min(target.value.length, start + Math.max(1, issue.selectionLength ?? 1))
+          );
+          target.setSelectionRange(start, end);
+        }
         target.classList.add('pulse-error');
         setTimeout(() => target.classList.remove('pulse-error'), 1700);
       }

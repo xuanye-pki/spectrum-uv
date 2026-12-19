@@ -24,6 +24,7 @@ import {
 } from '@/schemas/methodSchema';
 import { formatDateTimeTooltip, formatDateTimeWithTz } from '@/utils/dateTime';
 import { MethodStatusBadge } from '@/components/common/StatusBadge';
+import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 interface MethodInspectorPanelProps {
   method: MethodRecord | null;
@@ -141,7 +142,11 @@ export function MethodInspectorPanel({
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const recentlyMoved = Boolean(recentlyMovedLabel);
 
-  const issues = useMemo(() => validateMethodRecord(method), [method]);
+  const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
+  const issues = useMemo(
+    () => validateMethodRecord(method, referenceSpectra),
+    [method, referenceSpectra]
+  );
   const folderPath = useMemo(() => (method ? getFolderPath(method.folderId, folders) : ''), [method, folders]);
   const methodTypeLabel = useMemo(
     () => (method ? METHOD_TYPES.find((t) => t.key === method.methodType)?.label ?? method.methodType : ''),
@@ -163,7 +168,9 @@ export function MethodInspectorPanel({
   const isTimeDrive = method?.methodType === 'TimeDrive';
   const isThermal = method?.methodType === 'ThermalDenaturation';
 
-  const activeProcessSteps = method ? method.processSteps.filter((s) => s.enabled) : [];
+  const activeProcessSteps = method
+    ? [...method.preProcessChain, ...method.postProcessChain].filter((s) => s.enabled)
+    : [];
 
   return (
     <Box

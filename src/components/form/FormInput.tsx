@@ -10,6 +10,7 @@ export interface FormInputProps {
   type?: string;
   value: string | number;
   onChange: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>;
+  onFocus?: FocusEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   onBlur?: FocusEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   placeholder?: string;
@@ -53,6 +54,7 @@ export function FormInput({
   type = 'text',
   value,
   onChange,
+  onFocus,
   onBlur,
   onKeyDown,
   placeholder,
@@ -130,6 +132,7 @@ export function FormInput({
       fullWidth={fullWidth}
       value={value}
       onChange={onChange}
+      onFocus={onFocus}
       onBlur={onBlur}
       onKeyDown={onKeyDown}
       placeholder={placeholder}

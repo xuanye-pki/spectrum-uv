@@ -12,7 +12,7 @@ export function sampleChoices(column: SampleColumn, cellCount: number) {
 
 export function editableSampleCell(method: MethodRecord, row: SampleRow, column: SampleColumn, readOnly: boolean, measured: boolean) {
   const key = column.key;
-  if (readOnly || finished(row) || computed(key, method.tableFormat) || key === 'status') return false;
+  if (readOnly || finished(row) || computed(key, method.tableFormat) || key === 'status' || column.kind === 'Equation') return false;
   if (key === 'asReturnCell' && method.accessories.settings.autoSampler.flush) return false;
   if (key === 'type') return !measured && !row.generated;
   return key !== 'sampleId' || !measured;

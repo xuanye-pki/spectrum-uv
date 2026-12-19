@@ -28,11 +28,10 @@ import {
 } from 'lucide-react';
 import {
   isMethodReadOnly,
-  validateMethodRecord,
   type MethodRecord,
   type WorkbenchSection,
 } from '@/schemas/methodSchema';
-import { useWorkbenchStore } from '@/store/useWorkbenchStore';
+import { getValidationIssuesWithPendingDraft, useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { MethodStatusBadge, MethodTypeBadge } from '@/components/common/StatusBadge';
 import { ResizeHandle } from '@/components/common/ResizeHandle';
 import { FormatTableWorkspace } from './FormatTableWorkspace';
@@ -44,6 +43,7 @@ import { RateSection } from './sections/TimeDriveSection';
 import { RampSection, CalibrationSection } from './sections/CurveSections';
 import { ProcessingStudioSection } from './sections/ProcessingStudioSection';
 import { AccessoriesSection, CorrectionsSection, OutputOptionsSection } from './sections/SecondarySections';
+import { getProcessingTabsForMethod } from '@/utils/processingChain';
 
 interface MethodWorkbenchProps {
   method: MethodRecord;
@@ -67,8 +67,14 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   const addAuditLog = useWorkbenchStore((s) => s.addAuditLog);
   const notify = useWorkbenchStore((s) => s.notify);
 
+  const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
+  const equationVarDraft = useWorkbenchStore((s) => s.equationVarDraft);
+  const flushEquationVarDraft = useWorkbenchStore((s) => s.flushEquationVarDraft);
   const readOnly = isMethodReadOnly(method);
-  const issues = useMemo(() => validateMethodRecord(method), [method]);
+  const issues = useMemo(
+    () => getValidationIssuesWithPendingDraft(method, referenceSpectra, equationVarDraft),
+    [method, referenceSpectra, equationVarDraft]
+  );
   const draft = useWorkbenchStore(s => s.formatDrafts[method.id]);
   if (draft) return <FormatTableWorkspace key={method.id} method={method} draft={draft} />;
 
@@ -76,7 +82,11 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   const enabledAccessories = (['cellChanger', 'peltier', 'autoSampler', 'sipper', 'stirrer'] as const).filter(
     (k) => method.accessories[k]
   ).length;
-  const enabledSteps = method.processSteps.filter((s) => s.enabled).length;
+  const processingTabs = getProcessingTabsForMethod(method.methodType);
+  const preTab = processingTabs.find((t) => t.chain === 'preProcessChain');
+  const postTab = processingTabs.find((t) => t.chain === 'postProcessChain');
+  const enabledPreSteps = method.preProcessChain.filter((s) => s.enabled).length;
+  const enabledPostSteps = method.postProcessChain.filter((s) => s.enabled).length;
 
   const navGroups: Array<{
     title: string;
@@ -98,10 +108,15 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
     {
       title: 'Analysis & Processing',
       items: [
+        ...(preTab ? [{ id: preTab.section, label: preTab.label, badge: enabledPreSteps }] : []),
         ...(method.methodType === 'TimeDrive' ? [{ id: 'rate' as const, label: 'Rate' }] : []),
-        ...(isQuant ? [{ id: 'beerLawQuant' as const, label: "Beer's Law Quant" },
-          { id: 'calibration' as const, label: 'Calibration' }] : []),
-        { id: 'processing', label: 'Processing Pipeline', badge: enabledSteps },
+        ...(isQuant
+          ? [
+              { id: 'beerLawQuant' as const, label: "Beer's Law Quant" },
+              { id: 'calibration' as const, label: 'Calibration' },
+            ]
+          : []),
+        ...(postTab ? [{ id: postTab.section, label: postTab.label, badge: enabledPostSteps }] : []),
       ],
     },
     {
@@ -166,13 +181,21 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   };
 
   const handleRun = () => {
-    if (issues.length > 0) {
+    const flush = flushEquationVarDraft();
+    const state = useWorkbenchStore.getState();
+    const latestMethod = state.methods.find((m) => m.id === method.id) ?? method;
+    const latestIssues = getValidationIssuesWithPendingDraft(
+      latestMethod,
+      state.referenceSpectra,
+      state.equationVarDraft
+    );
+    if (!flush.ok || latestIssues.length > 0) {
       setRightDockOpen(true);
       setRightDockTab('validation');
-      notify(`Cannot start run: ${issues.length} validation error(s) found`, 'error');
+      notify(`Cannot start run: ${latestIssues.length} validation error(s) found`, 'error');
       return;
     }
-    notify(`Running "${method.name}" on Lambda 365+ (${method.samples.length} samples)`, 'success');
+    notify(`Running "${latestMethod.name}" on Lambda 365+ (${latestMethod.samples.length} samples)`, 'success');
   };
 
   const undoCount = history?.undo.length ?? 0;
@@ -457,7 +480,26 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
               {activeSection === 'rate' && <RateSection method={method} readOnly={readOnly} />}
               {activeSection === 'ramp' && <RampSection method={method} readOnly={readOnly} />}
               {activeSection === 'calibration' && <CalibrationSection method={method} readOnly={readOnly} />}
-              {activeSection === 'processing' && <ProcessingStudioSection method={method} readOnly={readOnly} />}
+              {activeSection === 'processing' && preTab && (
+                <ProcessingStudioSection
+                  key={`${method.id}-pre`}
+                  method={method}
+                  chain="preProcessChain"
+                  title={preTab.label}
+                  issues={issues}
+                  readOnly={readOnly}
+                />
+              )}
+              {activeSection === 'postProcessing' && postTab && (
+                <ProcessingStudioSection
+                  key={`${method.id}-post`}
+                  method={method}
+                  chain="postProcessChain"
+                  title={postTab.label}
+                  issues={issues}
+                  readOnly={readOnly}
+                />
+              )}
               {activeSection === 'accessories' && <AccessoriesSection key={method.id} method={method} readOnly={readOnly} />}
               {activeSection === 'corrections' && <CorrectionsSection method={method} readOnly={readOnly} />}
               {activeSection === 'output' && <OutputOptionsSection method={method} readOnly={readOnly} />}

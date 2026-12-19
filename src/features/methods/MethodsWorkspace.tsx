@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Box } from '@mui/material';
-import { useWorkbenchStore } from '@/store/useWorkbenchStore';
-import { validateMethodRecord } from '@/schemas/methodSchema';
+import { getValidationIssuesWithPendingDraft, useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { MethodsExplorer } from '@/components/explorer/MethodsExplorer';
 import { MethodWorkbench } from '@/components/workbench/MethodWorkbench';
 import { NewMethodDialog } from '@/components/dialogs/NewMethodDialog';
@@ -43,15 +42,17 @@ export default function MethodsWorkspace() {
       } else if (e.key === 'F5') {
         e.preventDefault();
         if (store.activeTab === 'explorer') return;
-        const cur = store.methods.find((m) => m.id === store.activeTab) ?? null;
+        const flush = store.flushEquationVarDraft();
+        const latest = useWorkbenchStore.getState();
+        const cur = latest.methods.find((m) => m.id === latest.activeTab) ?? null;
         if (!cur) return;
-        const issues = validateMethodRecord(cur);
-        if (issues.length > 0) {
-          store.setRightDockOpen(true);
-          store.setRightDockTab('validation');
-          store.notify(`Cannot start run: ${issues.length} validation error(s) found`, 'error');
+        const issues = getValidationIssuesWithPendingDraft(cur, latest.referenceSpectra, latest.equationVarDraft);
+        if (!flush.ok || issues.length > 0) {
+          latest.setRightDockOpen(true);
+          latest.setRightDockTab('validation');
+          latest.notify(`Cannot start run: ${issues.length} validation error(s) found`, 'error');
         } else {
-          store.notify(`Running "${cur.name}" on Lambda 365+`, 'success');
+          latest.notify(`Running "${cur.name}" on Lambda 365+`, 'success');
         }
       }
     };

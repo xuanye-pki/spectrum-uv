@@ -1,6 +1,19 @@
 import { defaultFormat } from '@/utils/sampleTable';
 import { METHODS_PATH, type ModulePath } from '@/workbench/navigation/systemMenu';
 import { defaultSettings, syncAccessories } from '@/utils/accessories';
+import {
+  DEFAULT_FAVORITE_EQUATIONS,
+  REFERENCE_SPECTRUM_LIBRARY,
+  syncEquationColumns,
+  validateEquationVariableName,
+} from '@/utils/processingChain';
+import { renameEquationReferences } from '@/utils/equationEngine';
+import type {
+  FavoriteEquation,
+  ProcessChainKey,
+  ProcessStep,
+  ReferenceSpectrumRecord,
+} from '@/schemas/processingSchema';
 import { create } from 'zustand';
 import {
   canMoveFolder,
@@ -19,6 +32,7 @@ import {
   type MethodRecord,
   type MethodStatus,
   type MethodType,
+  type ValidationIssue,
   type WorkbenchSection,
 } from '@/schemas/methodSchema';
 import type { DensityMode, ThemeMode } from '@/theme/designTokens';
@@ -90,7 +104,215 @@ function nowTimeStr(): string {
   return new Date().toLocaleTimeString('en-US', { hour12: false });
 }
 
+function defaultChainsForType(
+  methodType: MethodType,
+  start: number,
+  end: number
+): { preProcessChain: ProcessStep[]; postProcessChain: ProcessStep[] } {
+  const purityEq = (id: string, name: string, variableName: string, content: string, colName: string, unit: string): ProcessStep => ({
+    id,
+    type: 'Equation',
+    name,
+    enabled: true,
+    params: {
+      favoriteId: null,
+      name,
+      variableName,
+      content,
+      spectra: [],
+      columnKey: `eq_${id}`,
+      targetTable: 'SampleResult',
+      equationResult: {
+        columnName: colName,
+        unit,
+        color: '#167C80',
+        decimalSetting: { mode: 'DecimalPlace', significantFigure: 4, decimalPlace: 2 },
+      },
+      condition: {
+        condition: variableName,
+        operator: 'Between',
+        value1: '1.80',
+        value2: '2.00',
+        trueAction: { actionType: 'AddText', extra: '(Pass)', applyToRow: false, fillColor: 'positive' },
+        falseAction: { actionType: 'AddText', extra: '(Check)', applyToRow: false, fillColor: 'caution' },
+      },
+    },
+  });
+
+  switch (methodType) {
+    case 'Scan':
+      return {
+        preProcessChain: [
+          {
+            id: 'p1',
+            type: 'Smooth',
+            name: 'Smooth',
+            enabled: true,
+            params: { smoothType: 'SavitzkyGolay', width: 9, overRange: false, start, end },
+          },
+          {
+            id: 'p2',
+            type: 'PeakTable',
+            name: 'Peak Table',
+            enabled: true,
+            params: {
+              ordinate: 'A',
+              thresholdA: 0.15,
+              thresholdT: 1,
+              start,
+              end,
+              peaks: true,
+              bases: false,
+              displayType: 'TopX',
+              topXPeaks: 5,
+              actualDataPoint: false,
+              abscissaDS: { mode: 'DecimalPlace', significantFigure: 4, decimalPlace: 1 },
+              ordinateDS: { mode: 'DecimalPlace', significantFigure: 4, decimalPlace: 4 },
+            },
+          },
+        ],
+        postProcessChain: [],
+      };
+    case 'ScanningQuant':
+      return {
+        preProcessChain: [
+          {
+            id: 'p1',
+            type: 'Smooth',
+            name: 'Smooth',
+            enabled: true,
+            params: { smoothType: 'SavitzkyGolay', width: 9, overRange: false, start, end },
+          },
+          {
+            id: 'p2',
+            type: 'Derivative',
+            name: 'Derivative',
+            enabled: false,
+            params: { order: 1, width: 9, method: 'SavitzkyGolay' },
+          },
+        ],
+        postProcessChain: [
+          purityEq(
+            'p_post_1',
+            'Purity Ratio (A260/A280)',
+            'Purity_260_280',
+            'Yval([All], 260) / Yval([All], 280)',
+            'Purity_260_280',
+            'ratio'
+          ),
+        ],
+      };
+    case 'WavelengthQuant':
+      return {
+        preProcessChain: [],
+        postProcessChain: [
+          {
+            id: 'p_post_wq1',
+            type: 'Equation',
+            name: 'Corrected Absorbance',
+            enabled: true,
+            params: {
+              favoriteId: null,
+              name: 'Corrected Absorbance',
+              variableName: 'Abs_Corr',
+              content: 'Yval([All], 562) - Yval([All], 650)',
+              spectra: [],
+              columnKey: 'eq_p_post_wq1',
+              targetTable: 'SampleResult',
+              equationResult: {
+                columnName: 'Abs_Corr',
+                unit: 'A',
+                color: '#167C80',
+                decimalSetting: { mode: 'DecimalPlace', significantFigure: 4, decimalPlace: 4 },
+              },
+              condition: {
+                condition: '',
+                operator: '<>',
+                value1: '',
+                value2: '',
+                trueAction: { actionType: 'None', extra: '', applyToRow: false, fillColor: 'positive' },
+                falseAction: { actionType: 'None', extra: '', applyToRow: false, fillColor: 'negative' },
+              },
+            },
+          },
+        ],
+      };
+    case 'WavelengthProgram':
+      return {
+        preProcessChain: [
+          {
+            id: 'p_wp_1',
+            type: 'Equation',
+            name: 'Absorbance Ratio',
+            enabled: true,
+            params: {
+              favoriteId: null,
+              name: 'Absorbance Ratio',
+              variableName: 'Ratio_260_280',
+              content: 'Yval([All], 260) / Yval([All], 280)',
+              spectra: [],
+              columnKey: 'eq_p_wp_1',
+              targetTable: 'SampleResult',
+              equationResult: {
+                columnName: 'Ratio_260_280',
+                unit: 'ratio',
+                color: '#167C80',
+                decimalSetting: { mode: 'DecimalPlace', significantFigure: 4, decimalPlace: 2 },
+              },
+              condition: {
+                condition: '',
+                operator: '<>',
+                value1: '',
+                value2: '',
+                trueAction: { actionType: 'None', extra: '', applyToRow: false, fillColor: 'positive' },
+                falseAction: { actionType: 'None', extra: '', applyToRow: false, fillColor: 'negative' },
+              },
+            },
+          },
+        ],
+        postProcessChain: [],
+      };
+    case 'TimeDrive':
+      return {
+        preProcessChain: [
+          {
+            id: 'p_td_1',
+            type: 'Smooth',
+            name: 'Smooth',
+            enabled: true,
+            params: { smoothType: 'SavitzkyGolay', width: 9, overRange: false, start: 0, end: 600 },
+          },
+        ],
+        postProcessChain: [],
+      };
+    case 'ThermalDenaturation':
+      return {
+        preProcessChain: [
+          {
+            id: 'p_tm_1',
+            type: 'Smooth',
+            name: 'Smooth',
+            enabled: true,
+            params: { smoothType: 'SavitzkyGolay', width: 9, overRange: false, start: 25, end: 95 },
+          },
+          {
+            id: 'p_tm_2',
+            type: 'Derivative',
+            name: 'Derivative',
+            enabled: true,
+            params: { order: 1, width: 9, method: 'SavitzkyGolay' },
+          },
+        ],
+        postProcessChain: [],
+      };
+  }
+}
+
 export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodRecord {
+  const methodType = overrides.methodType ?? 'ScanningQuant';
+  const dcStart = overrides.dataCollection?.start ?? 200;
+  const dcEnd = overrides.dataCollection?.end ?? 400;
+  const defaultChains = defaultChainsForType(methodType, dcStart, dcEnd);
   const instrumentSubType = overrides.instrumentSubType ?? 'Lambda 365+';
   const capability = INSTRUMENT_CAPABILITIES[instrumentSubType];
   const supportedSlits = capability.slitWidths;
@@ -196,12 +418,8 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
       { id: 's6', sampleId: 'Sample_2', type: 'Sample', concentration: '', factor: 2.0, cell: '6', status: 'Pending', description: '', comments: 'Batch #2026-12B' },
       { id: 's7', sampleId: 'Control_QC', type: 'Control', concentration: '50.0', factor: 1.0, cell: '7', status: 'Pending', description: '', comments: 'Mid-level QC check' },
     ],
-    processSteps: overrides.processSteps ?? [
-      { id: 'p1', type: 'Smooth', name: 'Savitzky-Golay Smooth', enabled: true, params: { points: 9, order: 2 } },
-      { id: 'p2', type: 'Derivative', name: '1st Derivative', enabled: false, params: { order: 1, points: 5 } },
-      { id: 'p3', type: 'PeakTable', name: 'Peak Table Detection', enabled: true, params: { threshold: 0.15, maxPeaks: 5 } },
-      { id: 'p4', type: 'Equation', name: 'Purity Ratio (A260/A280)', enabled: true, params: { columnName: 'Purity_260_280', formula: '@A(260) / @A(280)' } },
-    ],
+    preProcessChain: overrides.preProcessChain ?? defaultChains.preProcessChain,
+    postProcessChain: overrides.postProcessChain ?? defaultChains.postProcessChain,
     options: overrides.options ?? {
       precisionMode: 'Decimal',
       decimalPlaces: 4,
@@ -214,6 +432,7 @@ export function createMethodSeed(overrides: Partial<MethodRecord> = {}): MethodR
     sopTitle: overrides.sopTitle ?? 'SOP-UV-042 Nucleic Acid Concentration & Purity Assay (Rev 3.1)',
   };
   syncAccessories(method);
+  syncEquationColumns(method);
   return method;
 }
 
@@ -419,10 +638,38 @@ const INITIAL_METHODS: MethodRecord[] = [
       cycleTimeUnit: 's',
       wavelengths: [235, 257, 313, 350],
     },
-    processSteps: [
-      { id: 'p1', type: 'Smooth', name: 'Savitzky-Golay Smooth', enabled: false, params: { points: 9, order: 2 } },
-      { id: 'p4', type: 'Equation', name: 'Absorbance Drift Check', enabled: true, params: { columnName: 'Drift_350', formula: '@A(350) - 0.858' } },
+    preProcessChain: [
+      {
+        id: 'p_usp_1',
+        type: 'Equation',
+        name: 'Absorbance Drift Check',
+        enabled: true,
+        params: {
+          favoriteId: null,
+          name: 'Absorbance Drift Check',
+          variableName: 'Drift_350',
+          content: 'Yval([All], 350) - 0.858',
+          spectra: [],
+          columnKey: 'eq_p_usp_1',
+          targetTable: 'SampleResult',
+          equationResult: {
+            columnName: 'Drift_350',
+            unit: 'A',
+            color: '#167C80',
+            decimalSetting: { mode: 'DecimalPlace', significantFigure: 4, decimalPlace: 4 },
+          },
+          condition: {
+            condition: 'Drift_350',
+            operator: 'Between',
+            value1: '-0.01',
+            value2: '0.01',
+            trueAction: { actionType: 'AddText', extra: '(Pass)', applyToRow: false, fillColor: 'positive' },
+            falseAction: { actionType: 'AddText', extra: '(OOS)', applyToRow: true, fillColor: 'negative' },
+          },
+        },
+      },
     ],
+    postProcessChain: [],
   }),
   createMethodSeed({
     id: 107,
@@ -489,6 +736,42 @@ export interface FolderMutationResult {
   error?: string;
 }
 
+export interface PendingEquationVarDraft {
+  methodId: number;
+  chain: ProcessChainKey;
+  stepId: string;
+  draft: string;
+  origin: string;
+  error: string | null;
+}
+
+export function getValidationIssuesWithPendingDraft(
+  method: MethodRecord | null,
+  referenceSpectra: ReferenceSpectrumRecord[],
+  pendingDraft: PendingEquationVarDraft | null
+): ValidationIssue[] {
+  const issues = validateMethodRecord(method, referenceSpectra);
+  if (!method || !pendingDraft || pendingDraft.methodId !== method.id || !pendingDraft.error) {
+    return issues;
+  }
+  const steps = method[pendingDraft.chain];
+  const stepIdx = steps.findIndex((s) => s.id === pendingDraft.stepId);
+  if (stepIdx < 0) return issues;
+  const step = steps[stepIdx];
+  const section: WorkbenchSection = pendingDraft.chain === 'postProcessChain' ? 'postProcessing' : 'processing';
+  const label = pendingDraft.chain === 'postProcessChain' ? 'Post-Processing' : 'Pre-Processing';
+  const fieldId = `proc-${step.id}-variableName`;
+  const message = `${label} #${stepIdx + 1} (${step.name}): ${pendingDraft.error}`;
+  const existingIdx = issues.findIndex((i) => i.fieldId === fieldId);
+  const nextIssue: ValidationIssue = { section, fieldId, equationSubTab: 'formula', message };
+  if (existingIdx >= 0) {
+    const copy = [...issues];
+    copy[existingIdx] = nextIssue;
+    return copy;
+  }
+  return [...issues, nextIssue];
+}
+
 interface WorkbenchStoreState {
   themeMode: ThemeMode;
   density: Extract<DensityMode, 'standard' | 'compact'>;
@@ -514,6 +797,9 @@ interface WorkbenchStoreState {
   selectedSampleId: string | null;
   sampleFocus?: { methodId: number; rowId: string; column: string };
   selectedProcessId: string | null;
+  equationSubTabRequest?: { stepId: string; tab: 'formula' | 'column' | 'conditional'; nonce: number };
+  favoriteEquations: FavoriteEquation[];
+  referenceSpectra: ReferenceSpectrumRecord[];
 
   // Undo/Redo stacks keyed by method id
   history: Record<number, HistoryStack>;
@@ -526,6 +812,9 @@ interface WorkbenchStoreState {
   saveDialogIsSaveAs: boolean;
   wavelengthDrafts: Partial<Record<number, string>>;
   setWavelengthDraft: (id: number, text: string) => void;
+  equationVarDraft: PendingEquationVarDraft | null;
+  setEquationVarDraft: (draft: PendingEquationVarDraft | null) => void;
+  flushEquationVarDraft: () => { ok: boolean; renamedCount: number };
   formatDrafts: Partial<Record<number, MethodRecord['tableFormat']>>;
   auditDialogOpen: boolean;
   eSignRequest: ESignRequest | null;
@@ -576,6 +865,9 @@ interface WorkbenchStoreState {
   setRightDockTab: (tab: RightDockTab) => void;
   setSelectedSampleId: (id: string | null) => void;
   setSelectedProcessId: (id: string | null) => void;
+  requestEquationSubTab: (stepId: string, tab: 'formula' | 'column' | 'conditional') => void;
+  saveFavoriteEquation: (fav: Omit<FavoriteEquation, 'id'>) => FavoriteEquation | null;
+  addReferenceSpectrum: (rec: ReferenceSpectrumRecord) => void;
 
   mutateActiveMethod: (mutator: (m: MethodRecord) => void, options?: { recordUndo?: boolean }) => void;
   undo: () => void;
@@ -618,7 +910,8 @@ interface WorkbenchStoreState {
 const SAVE_BLOCKED = 'Save blocked. Review the Issues list.';
 
 function canSave(state: WorkbenchStoreState, method: MethodRecord) {
-  if (!validateMethodRecord(method).some(issue => !issue.runOnly)) return true;
+  const issues = getValidationIssuesWithPendingDraft(method, state.referenceSpectra, state.equationVarDraft);
+  if (!issues.some(issue => !issue.runOnly)) return true;
   state.closeSaveDialog();
   state.setRightDockOpen(true);
   state.setRightDockTab('validation');
@@ -648,6 +941,8 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   rightDockTab: 'visual',
   selectedSampleId: 's5',
   selectedProcessId: 'p1',
+  favoriteEquations: DEFAULT_FAVORITE_EQUATIONS,
+  referenceSpectra: REFERENCE_SPECTRUM_LIBRARY,
 
   history: {
     101: { undo: [], redo: [] },
@@ -663,6 +958,42 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   setWavelengthDraft: (id, text) => set(state => ({
     wavelengthDrafts: { ...state.wavelengthDrafts, [id]: text },
   })),
+  equationVarDraft: null,
+  setEquationVarDraft: (draft) => set({ equationVarDraft: draft }),
+  flushEquationVarDraft: () => {
+    const state = get();
+    const draft = state.equationVarDraft;
+    if (!draft) return { ok: true, renamedCount: 0 };
+    if (state.activeTab !== draft.methodId) return { ok: true, renamedCount: 0 };
+    const method = state.methods.find((m) => m.id === draft.methodId);
+    if (!method || isMethodReadOnly(method)) {
+      set({ equationVarDraft: null });
+      return { ok: true, renamedCount: 0 };
+    }
+    const targetStep = method[draft.chain].find((s) => s.id === draft.stepId);
+    if (!targetStep || targetStep.type !== 'Equation') {
+      set({ equationVarDraft: null });
+      return { ok: true, renamedCount: 0 };
+    }
+    const clean = draft.draft.trim();
+    const err = validateEquationVariableName(method, draft.stepId, clean);
+    if (err) {
+      set({ equationVarDraft: { ...draft, error: err } });
+      return { ok: false, renamedCount: 0 };
+    }
+    const origin = draft.origin.trim() || targetStep.params.variableName.trim();
+    let renamedCount = 0;
+    if (clean !== targetStep.params.variableName.trim() || clean !== origin) {
+      state.mutateActiveMethod((m) => {
+        const target = m[draft.chain].find((s) => s.id === draft.stepId);
+        if (!target || target.type !== 'Equation') return;
+        target.params.variableName = clean;
+        renamedCount = renameEquationReferences(m, origin, clean, draft.chain, draft.stepId);
+      });
+    }
+    set({ equationVarDraft: null });
+    return { ok: true, renamedCount };
+  },
   formatDrafts: {},
   auditDialogOpen: false,
   eSignRequest: null,
@@ -701,9 +1032,19 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     get().notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
   },
 
-  setActiveTab: (tab) => set({ activeTab: tab }),
+  setActiveTab: (tab) => {
+    const state = get();
+    if (state.activeTab !== tab && state.equationVarDraft?.methodId === state.activeTab) {
+      state.flushEquationVarDraft();
+    }
+    set({ activeTab: tab });
+  },
 
-  openMethodTab: (id) =>
+  openMethodTab: (id) => {
+    const curState = get();
+    if (curState.activeTab !== id && curState.equationVarDraft?.methodId === curState.activeTab) {
+      curState.flushEquationVarDraft();
+    }
     set((state) => {
       const m = state.methods.find((x) => x.id === id);
       const openTabs = state.openTabs.includes(id) ? state.openTabs : [...state.openTabs, id];
@@ -711,9 +1052,10 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
         openTabs,
         activeTab: id,
         selectedSampleId: m?.samples[0]?.id ?? null,
-        selectedProcessId: m?.processSteps[0]?.id ?? null,
+        selectedProcessId: m?.preProcessChain[0]?.id ?? m?.postProcessChain[0]?.id ?? null,
       };
-    }),
+    });
+  },
 
   closeMethodTab: (id) => {
     const state = get();
@@ -1079,11 +1421,45 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     return { ok: true, folder: targetFolder };
   },
 
-  setActiveSection: (sec) => set({ activeSection: sec }),
+  setActiveSection: (sec) => {
+    get().flushEquationVarDraft();
+    set({ activeSection: sec });
+  },
   setRightDockOpen: (v) => set({ rightDockOpen: v }),
   setRightDockTab: (tab) => set({ rightDockTab: tab }),
   setSelectedSampleId: (id) => set({ selectedSampleId: id }),
-  setSelectedProcessId: (id) => set({ selectedProcessId: id }),
+  setSelectedProcessId: (id) => {
+    const state = get();
+    if (state.selectedProcessId !== id) {
+      state.flushEquationVarDraft();
+    }
+    set({ selectedProcessId: id });
+  },
+  requestEquationSubTab: (stepId, tab) =>
+    set({ equationSubTabRequest: { stepId, tab, nonce: Date.now() } }),
+
+  addReferenceSpectrum: (rec) =>
+    set((state) => ({
+      referenceSpectra: [rec, ...state.referenceSpectra.filter((r) => r.id !== rec.id)],
+    })),
+
+  saveFavoriteEquation: (fav) => {
+    const state = get();
+    const trimmed = fav.name.trim();
+    if (!trimmed) return null;
+    if (state.favoriteEquations.some((item) => item.name.trim().toLowerCase() === trimmed.toLowerCase())) {
+      state.notify(`Favorite equation "${trimmed}" already exists`, 'warning');
+      return null;
+    }
+    const created: FavoriteEquation = {
+      ...deepClone(fav),
+      id: `fav_${Date.now()}`,
+      name: trimmed,
+    };
+    set({ favoriteEquations: [...state.favoriteEquations, created] });
+    state.notify(`Saved "${trimmed}" to favorite equations`, 'success');
+    return created;
+  },
 
   mutateActiveMethod: (mutator, options = {}) => {
     const { recordUndo = true } = options;
@@ -1099,6 +1475,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     const { samples, tableFormat } = nextDraft;
     const rowCount = samples.length;
     mutator(nextDraft);
+    syncEquationColumns(nextDraft);
     const a = nextDraft.accessories;
     const rowsChanged = samples !== nextDraft.samples || rowCount !== samples.length || tableFormat !== nextDraft.tableFormat;
     if (rowsChanged || current.instrumentSubType !== nextDraft.instrumentSubType ||
@@ -1141,6 +1518,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
 
     set({
       methods: nextMethods,
+      equationVarDraft: null,
       history: {
         ...state.history,
         [id]: {
@@ -1168,6 +1546,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
 
     set({
       methods: nextMethods,
+      equationVarDraft: null,
       history: {
         ...state.history,
         [id]: {
@@ -1208,7 +1587,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       activeTab: newId,
       activeSection: 'dataCollection',
       selectedSampleId: created.samples[0]?.id ?? null,
-      selectedProcessId: created.processSteps[0]?.id ?? null,
+      selectedProcessId: created.preProcessChain[0]?.id ?? created.postProcessChain[0]?.id ?? null,
       newDialogOpen: false,
     });
     get().notify(`Created and opened "${created.name}"`, 'success');
@@ -1236,7 +1615,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       activeTab: newId,
       activeSection: 'dataCollection',
       selectedSampleId: cloned.samples[0]?.id ?? null,
-      selectedProcessId: cloned.processSteps[0]?.id ?? null,
+      selectedProcessId: cloned.preProcessChain[0]?.id ?? cloned.postProcessChain[0]?.id ?? null,
       newDialogOpen: false,
     });
     get().notify(`Cloned "${cloned.name}" from "${src.name}"`, 'success');
@@ -1269,7 +1648,15 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   },
 
   openSaveDialog: (isSaveAs) => {
+    const flush = get().flushEquationVarDraft();
     const state = get();
+    if (!flush.ok) {
+      state.closeSaveDialog();
+      state.setRightDockOpen(true);
+      state.setRightDockTab('validation');
+      state.notify(SAVE_BLOCKED, 'error');
+      return;
+    }
     const method = state.methods.find(m => m.id === state.activeTab);
     if (!method || !canSave(state, method)) return;
     set({ saveDialogOpen: true, saveDialogIsSaveAs: isSaveAs });
@@ -1277,8 +1664,16 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   closeSaveDialog: () => set({ saveDialogOpen: false }),
 
   saveCurrentMethodDirect: () => {
+    const flush = get().flushEquationVarDraft();
     const state = get();
     if (state.activeTab === 'explorer') return;
+    if (!flush.ok) {
+      state.closeSaveDialog();
+      state.setRightDockOpen(true);
+      state.setRightDockTab('validation');
+      state.notify(SAVE_BLOCKED, 'error');
+      return;
+    }
     const idx = state.methods.findIndex((m) => m.id === state.activeTab);
     if (idx === -1) return;
     const cur = state.methods[idx];

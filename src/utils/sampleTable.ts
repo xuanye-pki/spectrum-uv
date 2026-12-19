@@ -86,7 +86,8 @@ export function requiredCell(column: SampleColumn, row?: SampleRow) {
 
 export function computed(key: string, f: TableFormat) {
   return (key === 'factor' && f.prep !== 'Factor') ||
-    (key === 'concentration' && f.prep.startsWith('Dissolved'));
+    (key === 'concentration' && f.prep.startsWith('Dissolved')) ||
+    f.columns.some(c => c.key === key && c.kind === 'Equation');
 }
 
 // Keep the original manual fields intact when switching preparation modes.

@@ -9,7 +9,7 @@ import { FormInput, FormSelect } from '@/components/form';
 const storageKey = 'sample-column-favorites';
 function favorites(): SampleColumn[] {
   try {
-    return ColumnSchema.array().parse(JSON.parse(localStorage.getItem(storageKey) || '[]')).filter(c => c.kind !== 'System' && !columnsError([c]));
+    return ColumnSchema.array().parse(JSON.parse(localStorage.getItem(storageKey) || '[]')).filter(c => c.kind !== 'System' && c.kind !== 'Equation' && !columnsError([c]));
   } catch {
     return [];
   }
@@ -35,7 +35,7 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
   const list = activeColumns(format, changer);
   const c = list.find(item => item.key === selected) ?? list[0];
   const index = list.indexOf(c);
-  const custom = c.kind !== 'System';
+  const custom = c.kind !== 'System' && c.kind !== 'Equation';
   const tag = c.kind === 'Sample Tag';
   const hasTag = list.some(item => item.kind === 'Sample Tag');
   const update = (patch: Partial<SampleColumn>) =>

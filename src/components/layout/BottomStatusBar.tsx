@@ -2,8 +2,8 @@ import { matchPath, useLocation } from 'react-router';
 import { METHODS_PATH, modules } from '@/workbench/navigation/systemMenu';
 import { Box, Stack, Typography } from '@mui/material';
 import { ScrollText } from 'lucide-react';
-import { isMethodReadOnly, validateMethodRecord } from '@/schemas/methodSchema';
-import { useWorkbenchStore } from '@/store/useWorkbenchStore';
+import { isMethodReadOnly } from '@/schemas/methodSchema';
+import { getValidationIssuesWithPendingDraft, useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function BottomStatusBar() {
   const { pathname } = useLocation();
@@ -16,7 +16,9 @@ export function BottomStatusBar() {
 
   const activeMethod = !inMethods || activeTab === 'explorer' ? null : (methods.find((m) => m.id === activeTab) ?? null);
   const formatting = useWorkbenchStore(s => !!activeMethod && !!s.formatDrafts[activeMethod.id]);
-  const issues = validateMethodRecord(activeMethod);
+  const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
+  const equationVarDraft = useWorkbenchStore((s) => s.equationVarDraft);
+  const issues = getValidationIssuesWithPendingDraft(activeMethod, referenceSpectra, equationVarDraft);
 
   return (
     <Box

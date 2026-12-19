@@ -1,344 +1,222 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import {
   Box,
   Button,
   Checkbox,
-  Chip,
+  Divider,
   IconButton,
+  ListSubheader,
+  Menu,
+  MenuItem,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
   Tooltip,
   Typography,
 } from '@mui/material';
-import { ArrowDown, ArrowUp, HelpCircle, Plus, Trash2 } from 'lucide-react';
-import type { MethodRecord, ProcessStep, ProcessStepType } from '@/schemas/methodSchema';
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Plus, Trash2 } from 'lucide-react';
+import type { MethodRecord, ValidationIssue } from '@/schemas/methodSchema';
+import type { ProcessChainKey, ProcessStep, ProcessStepType } from '@/schemas/processingSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
-import { buildSpectrumChartOption, computeMethodSpectra } from '@/utils/spectrumEngine';
-import { SpectrumChart } from '@/components/common/SpectrumChart';
-import { FormField, FormInput, FormSelect, FormSlider } from '@/components/form';
+import {
+  ABSCISSA_SHORT_UNIT,
+  createDefaultProcessStep,
+  findDownstreamEquationDependents,
+  formatProcessStepSummary,
+  getAllowedProcessTypes,
+  PROCESS_STEP_META,
+  resolveStepContext,
+} from '@/utils/processingChain';
+import { ProcessingStepParams } from '@/components/workbench/processing/ProcessingStepParams';
+import { EquationEditor } from '@/components/workbench/processing/EquationEditor';
+import { ProcessingPreviewPane } from '@/components/workbench/processing/ProcessingPreviewPane';
 
 interface ProcessingStudioSectionProps {
   method: MethodRecord;
+  chain: ProcessChainKey;
+  title: string;
+  issues: ValidationIssue[];
   readOnly: boolean;
 }
 
-const STEP_DEFAULTS: Record<ProcessStepType, { name: string; params: ProcessStep['params'] }> = {
-  Smooth: { name: 'Savitzky-Golay Smooth', params: { points: 9, order: 2 } },
-  Derivative: { name: '1st Derivative', params: { order: 1, points: 5 } },
-  Normalize: { name: 'Max Normalize', params: {} },
-  PeakTable: { name: 'Peak Table Detection', params: { threshold: 0.15, maxPeaks: 5 } },
-  Equation: { name: 'Custom Equation', params: { columnName: 'Result_Calc', formula: '@A(260) - @A(320)' } },
-};
-
-const STEP_TYPE_OPTIONS: Array<{ value: ProcessStepType; label: string }> = [
-  { value: 'Smooth', label: 'Smooth' },
-  { value: 'Derivative', label: 'Derivative' },
-  { value: 'Normalize', label: 'Normalize' },
-  { value: 'PeakTable', label: 'Peak Table' },
-  { value: 'Equation', label: 'Equation' },
-];
-
-export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSectionProps) {
-  const themeMode = useWorkbenchStore((s) => s.themeMode);
+export function ProcessingStudioSection({
+  method,
+  chain,
+  title,
+  issues,
+  readOnly,
+}: ProcessingStudioSectionProps) {
   const selectedProcessId = useWorkbenchStore((s) => s.selectedProcessId);
+  const rightDockOpen = useWorkbenchStore((s) => s.rightDockOpen);
   const setSelectedProcessId = useWorkbenchStore((s) => s.setSelectedProcessId);
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
+  const notify = useWorkbenchStore((s) => s.notify);
 
-  const [newStepType, setNewStepType] = useState<ProcessStepType>('Smooth');
+  const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<number | null>(null);
 
-  const steps = method.processSteps;
-  const activeStep = steps.find((s) => s.id === selectedProcessId) ?? steps[0] ?? null;
-
-  const chartOption = useMemo(
-    () => buildSpectrumChartOption(method, 'processing', themeMode),
-    [method, themeMode]
+  const steps = method[chain];
+  const allowedTypes = useMemo(
+    () => getAllowedProcessTypes(method.methodType, chain),
+    [method.methodType, chain]
   );
-  const { peaks } = useMemo(() => computeMethodSpectra(method), [method]);
+  const hasPeakTable = steps.some((s) => s.type === 'PeakTable');
 
-  const handleAddStep = () => {
-    const def = STEP_DEFAULTS[newStepType];
-    const nextStep: ProcessStep = {
-      id: `p_${Date.now()}`,
-      type: newStepType,
-      name: def.name,
-      enabled: true,
-      params: { ...def.params },
-    };
+  const activeIndex = useMemo(() => {
+    const idx = steps.findIndex((s) => s.id === selectedProcessId);
+    return idx >= 0 ? idx : steps.length > 0 ? 0 : -1;
+  }, [steps, selectedProcessId]);
+
+  const activeStep = activeIndex >= 0 ? steps[activeIndex] : null;
+  const activeContext = useMemo(
+    () => resolveStepContext(method, chain, Math.max(0, activeIndex)),
+    [method, chain, activeIndex]
+  );
+
+  const stepIssueCountById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const iss of issues) {
+      if (!iss.fieldId.startsWith('proc-')) continue;
+      for (const step of steps) {
+        if (iss.fieldId.startsWith(`proc-${step.id}-`)) {
+          map.set(step.id, (map.get(step.id) ?? 0) + 1);
+          break;
+        }
+      }
+    }
+    return map;
+  }, [issues, steps]);
+
+  const handleAddStep = (type: ProcessStepType) => {
+    setAddAnchor(null);
+    if (type === 'PeakTable' && hasPeakTable) {
+      notify('Only one Peak Table step is allowed per processing chain', 'warning');
+      return;
+    }
+    const insertAt = activeIndex >= 0 ? activeIndex + 1 : steps.length;
+    const nextStep = createDefaultProcessStep(type, method, chain, insertAt);
     mutateActiveMethod((m) => {
-      m.processSteps.push(nextStep);
+      m[chain].splice(insertAt, 0, nextStep);
     });
     setSelectedProcessId(nextStep.id);
   };
 
-  const updateActiveStepParam = (key: keyof ProcessStep['params'], value: string | number, recordUndo = true) => {
+  const reorderStep = (from: number, to: number) => {
+    if (readOnly || from === to || from < 0 || to < 0 || from >= steps.length || to >= steps.length) return;
+    mutateActiveMethod((m) => {
+      const [moved] = m[chain].splice(from, 1);
+      m[chain].splice(to, 0, moved);
+    });
+  };
+
+  const handleToggleStep = (step: ProcessStep, enabled: boolean) => {
+    if (!enabled && step.type === 'Equation') {
+      const deps = findDownstreamEquationDependents(method, chain, step.id);
+      if (deps.length > 0) {
+        notify(
+          `Disabled "${step.name}" — downstream equation(s) need updating: ${deps.map((d) => d.name).join(', ')}`,
+          'warning'
+        );
+      }
+    }
+    mutateActiveMethod((m) => {
+      const target = m[chain].find((x) => x.id === step.id);
+      if (target) target.enabled = enabled;
+    });
+  };
+
+  const handleDeleteStep = (step: ProcessStep) => {
+    if (step.type === 'Equation') {
+      const deps = findDownstreamEquationDependents(method, chain, step.id);
+      if (deps.length > 0) {
+        notify(
+          `Removed "${step.name}" — downstream equation(s) reference [${step.params.variableName}]: ${deps.map((d) => d.name).join(', ')}`,
+          'warning'
+        );
+      }
+    }
+    mutateActiveMethod((m) => {
+      m[chain] = m[chain].filter((x) => x.id !== step.id);
+    });
+  };
+
+  const handlePipelineKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (steps.length === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      const next = Math.min(steps.length - 1, activeIndex + 1);
+      setSelectedProcessId(steps[next].id);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      const prev = Math.max(0, activeIndex - 1);
+      setSelectedProcessId(steps[prev].id);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setSelectedProcessId(steps[0].id);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setSelectedProcessId(steps[steps.length - 1].id);
+    }
+  };
+
+  const updateActiveStep = (mutator: (step: ProcessStep) => void, recordUndo = true) => {
     if (!activeStep) return;
     mutateActiveMethod(
       (m) => {
-        const target = m.processSteps.find((x) => x.id === activeStep.id);
-        if (target) {
-          target.params = { ...target.params, [key]: value };
-        }
+        const target = m[chain].find((s) => s.id === activeStep.id);
+        if (target) mutator(target);
       },
       { recordUndo }
     );
   };
 
+  const spectralTypes = allowedTypes.filter((t) => PROCESS_STEP_META[t].group === 'Spectral Transforms');
+  const calcTypes = allowedTypes.filter((t) => PROCESS_STEP_META[t].group === 'Extraction & Calculation');
+  const singleAddType = allowedTypes.length === 1 ? allowedTypes[0] : null;
+  // When RightContextDock is open, the Dock Preview tab displays ProcessingPreviewPane directly,
+  // avoiding duplicate charts and giving Pipeline + Step Parameters comfortable side-by-side space at 1440px.
+  const showInlinePreview = !rightDockOpen;
+
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <Typography variant="h2">Processing Pipeline</Typography>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+        <Typography variant="h2">{title}</Typography>
+        <Typography variant="caption" color="text.secondary" className="tabular-nums">
+          {steps.filter((s) => s.enabled).length} / {steps.length} active
+        </Typography>
+      </Stack>
 
       <Box sx={{ flex: 1, minHeight: 0, containerType: 'inline-size' }}>
         <Box
-          sx={{
-            height: '100%',
-            minHeight: 360,
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr)',
-            gap: 1.5,
-            '@container (min-width: 620px)': {
-              gridTemplateColumns: 'minmax(220px, 260px) minmax(0, 1fr)',
-            },
-            '@container (min-width: 960px)': {
-              gridTemplateColumns: '250px minmax(240px, 1fr) minmax(320px, 1.25fr)',
-            },
-          }}
+          sx={
+            showInlinePreview
+              ? {
+                  minHeight: 400,
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(0, 1fr)',
+                  gap: 1.5,
+                  '@container (min-width: 640px) and (max-width: 959px)': {
+                    gridTemplateColumns: 'minmax(230px, 270px) minmax(0, 1fr)',
+                    '& > :nth-of-type(3)': { gridColumn: '1 / -1' },
+                  },
+                  '@container (min-width: 960px)': {
+                    height: '100%',
+                    gridTemplateColumns: '256px minmax(300px, 1.05fr) minmax(300px, 1.1fr)',
+                  },
+                }
+              : {
+                  minHeight: 400,
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(0, 1fr)',
+                  gap: 1.5,
+                  '@container (min-width: 600px)': {
+                    height: '100%',
+                    gridTemplateColumns: 'minmax(225px, 260px) minmax(0, 1fr)',
+                  },
+                }
+          }
         >
-          {/* Col 1: Ordered Pipeline List */}
-          <Paper variant="outlined" sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderColor: 'var(--wb-rule)' }}>
-            <Box sx={{ p: 'var(--wb-inset)', borderBottom: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)', display: 'flex', alignItems: 'center', gap: 0.75 }}>
-              <FormSelect<ProcessStepType>
-                ariaLabel="Processing step type"
-                disabled={readOnly}
-                value={newStepType}
-                options={STEP_TYPE_OPTIONS}
-                onChange={setNewStepType}
-                sx={{ flex: 1 }}
-              />
-              <Button variant="contained" aria-label="Add processing step" disabled={readOnly} onClick={handleAddStep} sx={{ minWidth: 34, px: 1 }}>
-                <Plus size={15} />
-              </Button>
-            </Box>
-
-            <Stack spacing={0.75} sx={{ p: 'var(--wb-inset)', flex: 1, overflowY: 'auto' }}>
-              {steps.map((step, idx) => {
-                const selected = activeStep?.id === step.id;
-                return (
-                  <Paper
-                    key={step.id}
-                    variant="outlined"
-                    onClick={() => setSelectedProcessId(step.id)}
-                    sx={{
-                      px: 1,
-                      py: 0.75,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 0.5,
-                      borderRadius: 'var(--wb-radius)',
-                      borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule)',
-                      bgcolor: selected ? 'var(--wb-selection)' : 'var(--wb-surface)',
-                    }}
-                  >
-                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-                      <Checkbox
-                        disabled={readOnly}
-                        checked={step.enabled}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) =>
-                          mutateActiveMethod((m) => {
-                            const target = m.processSteps.find((x) => x.id === step.id);
-                            if (target) target.enabled = e.target.checked;
-                          })
-                        }
-                      />
-                      <Typography
-                        variant="body2"
-                        noWrap
-                        sx={{
-                          fontWeight: selected ? 600 : 500,
-                          textDecoration: step.enabled ? 'none' : 'line-through',
-                          opacity: step.enabled ? 1 : 0.55,
-                        }}
-                      >
-                        {idx + 1}. {step.name}
-                      </Typography>
-                    </Stack>
-
-                    <Stack direction="row" spacing={0.25} sx={{ flexShrink: 0 }}>
-                      <IconButton
-                        aria-label={`Move ${step.name} up`}
-                        disabled={readOnly || idx === 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          mutateActiveMethod((m) => {
-                            [m.processSteps[idx - 1], m.processSteps[idx]] = [m.processSteps[idx], m.processSteps[idx - 1]];
-                          });
-                        }}
-                      >
-                        <ArrowUp size={13} />
-                      </IconButton>
-                      <IconButton
-                        aria-label={`Move ${step.name} down`}
-                        disabled={readOnly || idx === steps.length - 1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          mutateActiveMethod((m) => {
-                            [m.processSteps[idx], m.processSteps[idx + 1]] = [m.processSteps[idx + 1], m.processSteps[idx]];
-                          });
-                        }}
-                      >
-                        <ArrowDown size={13} />
-                      </IconButton>
-                      <IconButton
-                        aria-label={`Remove ${step.name}`}
-                        color="error"
-                        disabled={readOnly}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          mutateActiveMethod((m) => {
-                            m.processSteps = m.processSteps.filter((x) => x.id !== step.id);
-                          });
-                        }}
-                      >
-                        <Trash2 size={13} />
-                      </IconButton>
-                    </Stack>
-                  </Paper>
-                );
-              })}
-            </Stack>
-          </Paper>
-
-          {/* Col 2: Selected Step Inline Parameter Editor */}
-          <Paper variant="outlined" sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderColor: 'var(--wb-rule)' }}>
-            <Box sx={{ minHeight: 'var(--wb-panel-header)', px: 'var(--wb-inset)', py: 0.75, borderBottom: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)', display: 'flex', alignItems: 'center' }}>
-              <Typography variant="h3">Step Parameters {activeStep ? `· ${activeStep.type}` : ''}</Typography>
-            </Box>
-            <Box sx={{ p: 'var(--wb-card-pad)', flex: 1, overflowY: 'auto' }}>
-              {!activeStep ? (
-                <Typography variant="body2" color="text.secondary">
-                  No step selected
-                </Typography>
-              ) : (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
-                  {activeStep.type === 'Smooth' && (
-                    <>
-                      <FormSlider
-                        label="Savitzky-Golay Window"
-                        value={activeStep.params.points ?? 9}
-                        valueText={`${activeStep.params.points ?? 9} pts`}
-                        min={3}
-                        max={25}
-                        step={2}
-                        disabled={readOnly}
-                        onChange={(val) => updateActiveStepParam('points', val, false)}
-                      />
-                      <FormSelect
-                        label="Polynomial Order"
-                        numeric
-                        disabled={readOnly}
-                        value={activeStep.params.order ?? 2}
-                        options={[2, 3, 4].map((o) => ({ value: o, label: `Order ${o}` }))}
-                        onChange={(val) => updateActiveStepParam('order', val)}
-                      />
-                    </>
-                  )}
-
-                  {activeStep.type === 'Derivative' && (
-                    <FormSelect
-                      label="Derivative Order"
-                      disabled={readOnly}
-                      value={activeStep.params.order ?? 1}
-                      options={[
-                        { value: 1, label: '1st Derivative' },
-                        { value: 2, label: '2nd Derivative' },
-                      ]}
-                      onChange={(val) => updateActiveStepParam('order', val)}
-                    />
-                  )}
-
-                  {activeStep.type === 'PeakTable' && (
-                    <>
-                      <FormSlider
-                        label="Detection Threshold"
-                        value={activeStep.params.threshold ?? 0.15}
-                        valueText={`${(activeStep.params.threshold ?? 0.15).toFixed(2)} A`}
-                        min={0.05}
-                        max={0.85}
-                        step={0.05}
-                        disabled={readOnly}
-                        onChange={(val) => updateActiveStepParam('threshold', val, false)}
-                      />
-                      <FormInput
-                        label="Maximum Peaks"
-                        type="number"
-                        min={1}
-                        max={20}
-                        disabled={readOnly}
-                        value={activeStep.params.maxPeaks ?? 5}
-                        onChange={(e) => updateActiveStepParam('maxPeaks', Math.max(1, Number(e.target.value) || 1))}
-                      />
-                    </>
-                  )}
-
-                  {activeStep.type === 'Equation' && (
-                    <>
-                      <FormInput
-                        label="Output Sample Table Column"
-                        disabled={readOnly}
-                        value={activeStep.params.columnName ?? ''}
-                        onChange={(e) => updateActiveStepParam('columnName', e.target.value)}
-                      />
-                      <FormInput
-                        label="Formula Expression"
-                        multiline
-                        rows={3}
-                        mono
-                        disabled={readOnly}
-                        value={activeStep.params.formula ?? ''}
-                        onChange={(e) => updateActiveStepParam('formula', e.target.value)}
-                      />
-                      <FormField label="Insert Token" disabled={readOnly}>
-                        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
-                          {['@A(260)', '@A(280)', '@A(230)', '@PeakMax', '@Area(250,270)'].map((tok) => (
-                            <Chip
-                              key={tok}
-                              label={tok}
-                              variant="outlined"
-                              disabled={readOnly}
-                              onClick={() => updateActiveStepParam('formula', `${activeStep.params.formula ?? ''} ${tok}`.trim())}
-                              sx={{ fontFamily: 'var(--wb-mono-font)', cursor: 'pointer' }}
-                            />
-                          ))}
-                        </Stack>
-                      </FormField>
-                    </>
-                  )}
-
-                  {activeStep.type === 'Normalize' && (
-                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">
-                        Max Normalize (1.000)
-                      </Typography>
-                      <Tooltip title="Linearly scales the maximum ordinate of the current spectrum to 1.000.">
-                        <IconButton size="small" aria-label="About Max Normalize" sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
-                          <HelpCircle size={14} />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  )}
-                </Box>
-              )}
-            </Box>
-          </Paper>
-
-          {/* Col 3: Live ECharts Spectrum + Peak Table */}
+          {/* Col 1: Keyboard-Accessible Ordered Pipeline Rail */}
           <Paper
             variant="outlined"
             sx={{
@@ -347,49 +225,361 @@ export function ProcessingStudioSection({ method, readOnly }: ProcessingStudioSe
               flexDirection: 'column',
               overflow: 'hidden',
               borderColor: 'var(--wb-rule)',
-              '@container (min-width: 620px) and (max-width: 959px)': {
-                gridColumn: '1 / -1',
-              },
             }}
           >
-            <Box sx={{ minHeight: 'var(--wb-panel-header)', px: 'var(--wb-inset)', py: 0.75, borderBottom: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 0.75 }}>
-              <Typography variant="h3">Live Spectrum Preview</Typography>
-              <span className="wb-pill">Synthetic preview</span>
+            <Box
+              sx={{
+                minHeight: 'var(--wb-panel-header)',
+                px: 'var(--wb-inset)',
+                py: 0.75,
+                borderBottom: '1px solid var(--wb-rule)',
+                bgcolor: 'var(--wb-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 0.75,
+              }}
+            >
+              <Typography variant="h3">Pipeline</Typography>
+              {singleAddType ? (
+                <Button
+                  size="small"
+                  variant="contained"
+                  disabled={readOnly}
+                  startIcon={<Plus size={14} />}
+                  onClick={() => handleAddStep(singleAddType)}
+                >
+                  Add {PROCESS_STEP_META[singleAddType].label}
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    disabled={readOnly}
+                    startIcon={<Plus size={14} />}
+                    endIcon={<ChevronDown size={13} />}
+                    onClick={(e) => setAddAnchor(e.currentTarget)}
+                  >
+                    Add Step
+                  </Button>
+                  <Menu
+                    anchorEl={addAnchor}
+                    open={Boolean(addAnchor)}
+                    onClose={() => setAddAnchor(null)}
+                    slotProps={{ paper: { sx: { minWidth: 210 } } }}
+                  >
+                    {spectralTypes.length > 0 && [
+                      <ListSubheader key="hdr-spec" sx={{ lineHeight: '26px', fontSize: 11, bgcolor: 'var(--wb-subtle)' }}>
+                        Spectral Transforms
+                      </ListSubheader>,
+                      ...spectralTypes.map((type) => (
+                        <MenuItem key={type} onClick={() => handleAddStep(type)}>
+                          {PROCESS_STEP_META[type].label}
+                        </MenuItem>
+                      )),
+                    ]}
+                    {spectralTypes.length > 0 && calcTypes.length > 0 && <Divider sx={{ my: 0.5 }} />}
+                    {calcTypes.length > 0 && [
+                      <ListSubheader key="hdr-calc" sx={{ lineHeight: '26px', fontSize: 11, bgcolor: 'var(--wb-subtle)' }}>
+                        Extraction &amp; Calculation
+                      </ListSubheader>,
+                      ...calcTypes.map((type) => {
+                        const disabled = type === 'PeakTable' && hasPeakTable;
+                        return (
+                          <MenuItem key={type} disabled={disabled} onClick={() => handleAddStep(type)}>
+                            <Stack direction="row" sx={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span>{PROCESS_STEP_META[type].label}</span>
+                              {disabled && (
+                                <Typography variant="caption" color="text.secondary">
+                                  Max 1
+                                </Typography>
+                              )}
+                            </Stack>
+                          </MenuItem>
+                        );
+                      }),
+                    ]}
+                  </Menu>
+                </>
+              )}
             </Box>
-            <Box sx={{ p: 1.5, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <SpectrumChart option={chartOption} height={240} />
 
-              <Box>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-                  Detected Peak Table ({peaks.length})
+            <Stack
+              role="listbox"
+              aria-label={`${title} pipeline steps`}
+              tabIndex={0}
+              onKeyDown={handlePipelineKeyDown}
+              spacing={0.75}
+              sx={{
+                p: 'var(--wb-inset)',
+                flex: 1,
+                overflowY: 'auto',
+                '&:focus-visible': { outline: '2px solid var(--wb-focus)', outlineOffset: '-2px' },
+              }}
+            >
+              {steps.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
+                  No processing steps configured.
                 </Typography>
-                {peaks.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">
-                    No peaks detected
-                  </Typography>
-                ) : (
-                  <Table size="small" className="tabular-nums">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell sx={{ py: 0.5 }}>#</TableCell>
-                        <TableCell align="right" sx={{ py: 0.5 }}>Wavelength (nm)</TableCell>
-                        <TableCell align="right" sx={{ py: 0.5 }}>Absorbance (A)</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {peaks.map((pk, idx) => (
-                        <TableRow key={pk.x}>
-                          <TableCell sx={{ py: 0.5 }}>{idx + 1}</TableCell>
-                          <TableCell align="right" sx={{ py: 0.5, fontWeight: 600 }}>{pk.x.toFixed(1)}</TableCell>
-                          <TableCell align="right" sx={{ py: 0.5 }}>{pk.y.toFixed(4)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </Box>
+              ) : (
+                steps.map((step, idx) => {
+                  const selected = activeStep?.id === step.id;
+                  const stepCtx = resolveStepContext(method, chain, idx);
+                  const summary = formatProcessStepSummary(step, stepCtx);
+                  const stepIssueCount = stepIssueCountById.get(step.id) ?? 0;
+
+                  const unitBadge =
+                    step.type === 'ConvertX'
+                      ? `${ABSCISSA_SHORT_UNIT[stepCtx.xUnit]} → ${ABSCISSA_SHORT_UNIT[step.params.abscissa]}`
+                      : step.type === 'ConvertY'
+                        ? `${stepCtx.yUnit} → ${step.params.ordinate}`
+                        : null;
+
+                  return (
+                    <Paper
+                      key={step.id}
+                      role="option"
+                      aria-selected={selected}
+                      tabIndex={selected ? 0 : -1}
+                      variant="outlined"
+                      draggable={!readOnly}
+                      onDragStart={() => setDragIndex(idx)}
+                      onDragOver={(e) => {
+                        if (readOnly || dragIndex === null) return;
+                        e.preventDefault();
+                        setDropTarget(idx);
+                      }}
+                      onDragLeave={() => setDropTarget((cur) => (cur === idx ? null : cur))}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (dragIndex !== null) reorderStep(dragIndex, idx);
+                        setDragIndex(null);
+                        setDropTarget(null);
+                      }}
+                      onDragEnd={() => {
+                        setDragIndex(null);
+                        setDropTarget(null);
+                      }}
+                      onClick={() => setSelectedProcessId(step.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedProcessId(step.id);
+                        }
+                      }}
+                      sx={{
+                        px: 0.75,
+                        py: 0.65,
+                        cursor: 'pointer',
+                        borderRadius: 'var(--wb-radius)',
+                        borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule)',
+                        bgcolor: selected ? 'var(--wb-selection)' : 'var(--wb-surface)',
+                        boxShadow:
+                          dropTarget === idx
+                            ? 'inset 0 -2px var(--wb-accent)'
+                            : selected
+                              ? 'inset 2px 0 var(--wb-accent)'
+                              : undefined,
+                        '&:focus-visible': {
+                          outline: '2px solid var(--wb-focus)',
+                          outlineOffset: '1px',
+                        },
+                      }}
+                    >
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center', minWidth: 0 }}>
+                          {!readOnly && (
+                            <GripVertical
+                              size={13}
+                              style={{ color: 'var(--wb-muted)', cursor: 'grab', flexShrink: 0 }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <Checkbox
+                            size="small"
+                            disabled={readOnly}
+                            checked={step.enabled}
+                            slotProps={{ input: { 'aria-label': `Enable ${step.name}` } }}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => handleToggleStep(step, e.target.checked)}
+                            sx={{ p: 0.25 }}
+                          />
+                          <Typography
+                            variant="body2"
+                            noWrap
+                            sx={{
+                              fontWeight: selected ? 600 : 500,
+                              textDecoration: step.enabled ? 'none' : 'line-through',
+                              opacity: step.enabled ? 1 : 0.55,
+                            }}
+                          >
+                            {idx + 1}. {step.name}
+                          </Typography>
+                          {stepIssueCount > 0 && (
+                            <Tooltip title={`${stepIssueCount} validation issue(s)`}>
+                              <Box
+                                sx={{
+                                  width: 7,
+                                  height: 7,
+                                  borderRadius: '50%',
+                                  bgcolor: 'var(--wb-danger)',
+                                  flexShrink: 0,
+                                }}
+                              />
+                            </Tooltip>
+                          )}
+                        </Stack>
+
+                        <Stack direction="row" spacing={0.15} sx={{ flexShrink: 0 }}>
+                          <IconButton
+                            size="small"
+                            aria-label={`Move ${step.name} up`}
+                            disabled={readOnly || idx === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              reorderStep(idx, idx - 1);
+                            }}
+                            sx={{ p: 0.25 }}
+                          >
+                            <ArrowUp size={12} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label={`Move ${step.name} down`}
+                            disabled={readOnly || idx === steps.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              reorderStep(idx, idx + 1);
+                            }}
+                            sx={{ p: 0.25 }}
+                          >
+                            <ArrowDown size={12} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label={`Remove ${step.name}`}
+                            color="error"
+                            disabled={readOnly}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteStep(step);
+                            }}
+                            sx={{ p: 0.25 }}
+                          >
+                            <Trash2 size={12} />
+                          </IconButton>
+                        </Stack>
+                      </Stack>
+
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{ mt: 0.35, pl: 3.25, alignItems: 'center', justifyContent: 'space-between' }}
+                      >
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          noWrap
+                          className="tabular-nums"
+                          sx={{ fontSize: 11, opacity: step.enabled ? 1 : 0.6 }}
+                          title={summary}
+                        >
+                          {summary}
+                        </Typography>
+                        {unitBadge && (
+                          <Box
+                            component="span"
+                            sx={{
+                              px: 0.5,
+                              borderRadius: '2px',
+                              border: '1px solid var(--wb-info)',
+                              color: 'var(--wb-info)',
+                              fontSize: 10,
+                              fontWeight: 600,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {unitBadge}
+                          </Box>
+                        )}
+                      </Stack>
+                    </Paper>
+                  );
+                })
+              )}
+            </Stack>
+          </Paper>
+
+          {/* Col 2: Zero-Modal Inline Step Inspector */}
+          <Paper
+            variant="outlined"
+            sx={{
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              borderColor: 'var(--wb-rule)',
+            }}
+          >
+            <Box
+              sx={{
+                minHeight: 'var(--wb-panel-header)',
+                px: 'var(--wb-inset)',
+                py: 0.75,
+                borderBottom: '1px solid var(--wb-rule)',
+                bgcolor: 'var(--wb-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1,
+              }}
+            >
+              <Typography variant="h3" noWrap>
+                Step Parameters {activeStep ? `· ${PROCESS_STEP_META[activeStep.type].label}` : ''}
+              </Typography>
+              {activeStep && (
+                <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ flexShrink: 0 }}>
+                  {ABSCISSA_SHORT_UNIT[activeContext.xUnit]} · {activeContext.yUnit}
+                </Typography>
+              )}
+            </Box>
+
+            <Box sx={{ p: 'var(--wb-card-pad)', flex: 1, overflowY: 'auto' }}>
+              {!activeStep ? (
+                <Typography variant="body2" color="text.secondary">
+                  Select or add a processing step.
+                </Typography>
+              ) : activeStep.type === 'Equation' ? (
+                <EquationEditor
+                  key={activeStep.id}
+                  method={method}
+                  chain={chain}
+                  step={activeStep}
+                  stepIndex={activeIndex}
+                  ctx={activeContext}
+                  readOnly={readOnly}
+                />
+              ) : (
+                <ProcessingStepParams
+                  key={activeStep.id}
+                  step={activeStep}
+                  ctx={activeContext}
+                  readOnly={readOnly}
+                  onUpdate={updateActiveStep}
+                />
+              )}
             </Box>
           </Paper>
+
+          {/* Col 3: Inline Preview only when RightContextDock is collapsed */}
+          {showInlinePreview && (
+            <ProcessingPreviewPane
+              method={method}
+              chain={chain}
+              selectedStepId={activeStep?.id ?? null}
+            />
+          )}
         </Box>
       </Box>
     </Box>

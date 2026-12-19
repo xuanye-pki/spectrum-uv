@@ -17,6 +17,7 @@ import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore'
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
 import { SpectrumChart } from '@/components/common/SpectrumChart';
 import { FormInput, FormSelect } from '@/components/form';
+import { ProcessingPreviewPane } from '@/components/workbench/processing/ProcessingPreviewPane';
 
 interface RightContextDockProps {
   method: MethodRecord;
@@ -30,8 +31,12 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const rightDockTab = useWorkbenchStore((s) => s.rightDockTab);
   const setRightDockTab = useWorkbenchStore((s) => s.setRightDockTab);
   const selectedSampleId = useWorkbenchStore((s) => s.selectedSampleId);
+  const selectedProcessId = useWorkbenchStore((s) => s.selectedProcessId);
   const setActiveSection = useWorkbenchStore((s) => s.setActiveSection);
   const selectedSample = method.samples.find((s) => s.id === selectedSampleId) ?? method.samples[0] ?? null;
+
+  const isProcessingSection = activeSection === 'processing' || activeSection === 'postProcessing';
+  const processingChain = activeSection === 'postProcessing' ? 'postProcessChain' : 'preProcessChain';
 
   const timed = method.methodType === 'TimeDrive';
   const thermal = method.methodType === 'ThermalDenaturation';
@@ -46,6 +51,17 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const measured = method.samples.some(finished);
   const handleJumpIssue = (issue: ValidationIssue) => {
     setActiveSection(issue.section);
+    if (issue.fieldId.startsWith('proc-')) {
+      const targetSteps = issue.section === 'postProcessing' ? method.postProcessChain : method.preProcessChain;
+      const matched = targetSteps.find((s) => issue.fieldId.startsWith(`proc-${s.id}-`));
+      if (matched) {
+        const store = useWorkbenchStore.getState();
+        store.setSelectedProcessId(matched.id);
+        if (issue.equationSubTab) {
+          store.requestEquationSubTab(matched.id, issue.equationSubTab);
+        }
+      }
+    }
     if (issue.sampleCell) {
       useWorkbenchStore.setState({
         selectedSampleId: issue.sampleCell.rowId,
@@ -82,7 +98,16 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
       </Box>
 
       <Box sx={{ flex: 1, overflowY: 'auto', p: 'var(--wb-inset)' }}>
-        {rightDockTab === 'visual' && (
+        {rightDockTab === 'visual' && isProcessingSection && (
+          <ProcessingPreviewPane
+            docked
+            method={method}
+            chain={processingChain}
+            selectedStepId={selectedProcessId}
+          />
+        )}
+
+        {rightDockTab === 'visual' && !isProcessingSection && (
           <Stack spacing={1.5}>
             {!timed && !thermal && activeSection !== 'calibration' && (chartOption ? <>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>

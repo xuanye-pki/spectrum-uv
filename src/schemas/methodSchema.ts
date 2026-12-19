@@ -1,6 +1,16 @@
 import { sampleIssues } from '../utils/sampleTable';
 import { accessoryIssues, settingsSchema, type Accessory } from '../utils/accessories';
+import {
+  ProcessStepSchema,
+  ProcessStepTypeSchema,
+  type ProcessStep,
+  type ProcessStepType,
+  type ReferenceSpectrumRecord,
+} from './processingSchema';
+import { processingIssues } from '../utils/processingChain';
 import { z } from 'zod';
+
+export { ProcessStepSchema, ProcessStepTypeSchema, type ProcessStep, type ProcessStepType };
 
 export const MethodTypeSchema = z.enum([
   'Scan',
@@ -95,29 +105,10 @@ export const QuantSettingsSchema = z.object({
 });
 export type QuantSettings = z.infer<typeof QuantSettingsSchema>;
 
-export const ProcessStepTypeSchema = z.enum(['Smooth', 'Derivative', 'Normalize', 'PeakTable', 'Equation']);
-export type ProcessStepType = z.infer<typeof ProcessStepTypeSchema>;
-
-export const ProcessStepSchema = z.object({
-  id: z.string(),
-  type: ProcessStepTypeSchema,
-  name: z.string(),
-  enabled: z.boolean(),
-  params: z.object({
-    points: z.number().optional(),
-    order: z.number().optional(),
-    threshold: z.number().optional(),
-    maxPeaks: z.number().optional(),
-    columnName: z.string().optional(),
-    formula: z.string().optional(),
-  }),
-});
-export type ProcessStep = z.infer<typeof ProcessStepSchema>;
-
 export const ColumnSchema = z.object({
   key: z.string(),
   name: z.string().trim().min(1),
-  kind: z.enum(['System', 'Data Entry', 'Text Selection', 'Sample Tag']),
+  kind: z.enum(['System', 'Data Entry', 'Text Selection', 'Sample Tag', 'Equation']),
   hidden: z.boolean().optional(),
   required: z.boolean().optional(),
   numeric: z.boolean().optional(),
@@ -244,7 +235,8 @@ export const MethodRecordSchema = z.object({
   }),
   tableFormat: TableFormatSchema,
   samples: z.array(SampleRowSchema),
-  processSteps: z.array(ProcessStepSchema),
+  preProcessChain: z.array(ProcessStepSchema),
+  postProcessChain: z.array(ProcessStepSchema),
   options: z.object({
     precisionMode: z.enum(['Decimal', 'SigFigs']),
     decimalPlaces: z.number().int().min(0).max(9),
@@ -271,10 +263,12 @@ export type WorkbenchSection =
   | 'calibration'
   | 'beerLawQuant'
   | 'processing'
+  | 'postProcessing'
   | 'output';
 
 export interface ValidationIssue {
   sampleCell?: { rowId: string; column: string };
+  equationSubTab?: 'formula' | 'column' | 'conditional';
   runOnly?: boolean;
   section: WorkbenchSection;
   fieldId: string;
@@ -569,7 +563,10 @@ export function hasInvalidAcquisitionRange(issues: ValidationIssue[]) {
  * Runs Zod schema validation + cross-row business rules (duplicate sample IDs,
  * mandatory standard/control concentration) and returns jumpable issues.
  */
-export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] {
+export function validateMethodRecord(
+  m: MethodRecord | null,
+  referenceSpectra?: ReferenceSpectrumRecord[]
+): ValidationIssue[] {
   if (!m) return [];
   const issues: ValidationIssue[] = [];
 
@@ -699,6 +696,6 @@ export function validateMethodRecord(m: MethodRecord | null): ValidationIssue[] 
     }
   }
 
-  // 3. Sample table rules (aligned with TouchUI validateDuplicateName & validateMandatoryColumn)
-  return issues.concat(accessoryIssues(m), sampleIssues(m));
+  // 3. Processing, accessories, and sample table rules
+  return issues.concat(processingIssues(m, referenceSpectra), accessoryIssues(m), sampleIssues(m));
 }

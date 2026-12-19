@@ -145,7 +145,7 @@ export function FormUnitInput<U extends string = string>({
             min={min}
             max={max}
             step={step}
-            error={Boolean(error)}
+            error={error}
           />
         </Box>
         <Box className="wb-compound-addon" sx={{ width: unitWidth, flexShrink: 0 }}>
@@ -292,7 +292,7 @@ export interface FormCheckInputRowProps {
   step?: number | 'any';
   min?: number;
   max?: number;
-  error?: boolean;
+  error?: boolean | string;
   inputWidth?: number;
 }
 
@@ -343,6 +343,9 @@ export function FormCheckInputRow({
           max={max}
           error={checked && error}
         />
+        {checked && typeof error === 'string' && (
+          <Typography id={id + '-error'} variant="caption" color="error">{error}</Typography>
+        )}
       </Box>
     </Box>
   );

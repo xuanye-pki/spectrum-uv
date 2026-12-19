@@ -11,12 +11,13 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import { formatWavelengths, hasInvalidAcquisitionRange } from '@/schemas/methodSchema';
+import { formatWavelengths, hasInvalidAcquisitionRange, hasInvalidQuantWavelength } from '@/schemas/methodSchema';
 import type { MethodRecord, SampleColumn, SampleRow, ValidationIssue, WorkbenchSection } from '@/schemas/methodSchema';
 import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore';
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
 import { SpectrumChart } from '@/components/common/SpectrumChart';
 import { FormInput, FormSelect } from '@/components/form';
+import { MethodSectionPreview } from './MethodSectionPreview';
 import { ProcessingPreviewPane } from '@/components/workbench/processing/ProcessingPreviewPane';
 
 interface RightContextDockProps {
@@ -41,11 +42,13 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const timed = method.methodType === 'TimeDrive';
   const thermal = method.methodType === 'ThermalDenaturation';
   const discrete = thermal || method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
+  const showSpectrum = activeSection === 'dataCollection' || activeSection === 'beerLawQuant';
   const chartMode = activeSection === 'beerLawQuant' ? 'quant' : 'acquisition';
-  const invalidRange = hasInvalidAcquisitionRange(issues);
+  const invalidQuantRange = chartMode === 'quant' && hasInvalidQuantWavelength(issues);
+  const invalidRange = invalidQuantRange || hasInvalidAcquisitionRange(issues);
   const chartOption = useMemo(
-    () => invalidRange ? null : buildSpectrumChartOption(method, chartMode, themeMode),
-    [method, chartMode, themeMode, invalidRange]
+    () => !showSpectrum || invalidRange ? null : buildSpectrumChartOption(method, chartMode, themeMode),
+    [method, chartMode, themeMode, invalidRange, showSpectrum]
   );
 
   const measured = method.samples.some(finished);
@@ -120,9 +123,13 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
           />
         )}
 
-        {rightDockTab === 'visual' && !isProcessingSection && (
+        {rightDockTab === 'visual' && !isProcessingSection && !showSpectrum && (
+          <MethodSectionPreview method={method} section={activeSection} issues={issues} />
+        )}
+
+        {rightDockTab === 'visual' && showSpectrum && (
           <Stack spacing={1.5}>
-            {!timed && !thermal && activeSection !== 'calibration' && (chartOption ? <>
+            {!timed && !thermal && (chartOption ? <>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
               <Typography variant="h3">
                 {discrete && chartMode === 'acquisition' ? 'Selected Wavelengths' : chartMode === 'quant' ? 'Quant Signal & Baseline' : 'Scan Range & Lamp Switch'}
@@ -132,7 +139,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
             <Paper variant="outlined" sx={{ p: 1, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
               <SpectrumChart option={chartOption} height={discrete && chartMode === 'acquisition' ? 185 : 210} />
             </Paper>
-            </> : <Alert severity="warning">Preview paused. Check acquisition parameters.</Alert>)}
+            </> : <Alert severity="warning">Preview paused. Check {invalidQuantRange ? 'quantitation wavelengths' : 'acquisition parameters'}.</Alert>)}
 
             <Paper
               variant="outlined"

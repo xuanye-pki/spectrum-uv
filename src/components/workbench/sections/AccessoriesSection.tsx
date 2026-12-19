@@ -9,7 +9,7 @@ import type { MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { capabilities, cellModels, positions, trays, type Accessory } from '@/utils/accessories';
 
-const names: Record<Accessory, string> = {
+export const accessoryNames: Record<Accessory, string> = {
   autoSampler: 'AutoSampler', cellChanger: 'Cell Changer', peltier: 'Peltier',
   sipper: 'Sipper', stirrer: 'Magnetic Stirrer',
 };
@@ -72,7 +72,7 @@ function NumberField({ id, label, value, unit, min, max, positive, disabled, set
     onBlur={() => { setText(undefined); editing.current = false; }} />;
 }
 
-function summary(item: Accessory, method: MethodRecord) {
+export function accessorySummary(item: Accessory, method: MethodRecord) {
   const a = method.accessories;
   if (!a[item]) return 'Off';
   const { cellChanger, autoSampler, sipper, stirrer, peltier } = a.settings;
@@ -95,7 +95,7 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
   const a = method.accessories;
   const { available, temperature, supportsSipperPumpSpeed } = capabilities[method.instrumentSubType];
   const cells = cellModels(method);
-  const [key, select] = useState<Accessory>('cellChanger');
+  const [key, select] = useState<Accessory>(() => available.find(item => a[item]) ?? available[0]);
   const [resetCount, confirmReset] = useState(0);
   const disabled = readOnly || !a[key];
   const mutate = useWorkbenchStore(s => s.mutateActiveMethod);
@@ -134,29 +134,36 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
     <Typography variant="h2">Accessories</Typography>
     <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: 'minmax(0, 1fr)',
       '@container (min-width: 580px)': { gridTemplateColumns: '216px minmax(0, 1fr)' } }}>
-      <Box sx={{ border: 1, borderColor: 'divider', bgcolor: 'background.paper', display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 205px), 1fr))' }}>
+      <Box role="group" aria-label="Accessory selection" sx={{
+        '@container (min-width: 580px)': { position: 'sticky', top: 0 },
+        border: 1, borderColor: 'divider', bgcolor: 'background.paper', display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 176px), 1fr))' }}>
         {available.map(item => {
           const Icon = icons[item];
           return <Stack key={item} direction="row" sx={{ alignItems: 'center', pr: 1,
             bgcolor: item === key ? 'var(--wb-selection)' : undefined,
             borderLeft: 2, borderColor: item === key ? 'var(--wb-accent)' : 'transparent' }}>
             <ListItemButton id={'accessory-' + item} onClick={() => select(item)} aria-pressed={item === key}
-              sx={{ gap: 1, px: 1, py: 'var(--wb-form-gap)' }}>
+              sx={{ minWidth: 0, gap: 0.75, px: 0.75, py: 'var(--wb-form-gap)' }}>
               <Icon size={16} style={{ flexShrink: 0 }} color={item === key ? 'var(--wb-accent)' : 'var(--wb-muted)'} />
-              <Stack>
-                <Typography variant="body1">{names[item]}</Typography>
-                <Typography variant="caption" color="text.secondary" className="tabular-nums">{summary(item, method)}</Typography>
+              <Stack sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Typography variant="body1">{accessoryNames[item]}</Typography>
+                <Typography variant="caption" color="text.secondary" className="tabular-nums">{accessorySummary(item, method)}</Typography>
               </Stack>
             </ListItemButton>
             <Switch size="small" checked={a[item]} disabled={readOnly}
-              slotProps={{ input: { 'aria-label': 'Enable ' + names[item] } }}
+              slotProps={{ input: { 'aria-label': 'Enable ' + accessoryNames[item] } }}
               onChange={(_, checked) => toggle(item, checked)} />
           </Stack>;
         })}
       </Box>
       <Stack key={key} sx={{ gap: 'var(--wb-field-gap)', minWidth: 0 }}>
-        <Typography variant="h3">{key === 'peltier' ? temperature + ' Peltier' : names[key]}</Typography>
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+          <Typography variant="h3">{key === 'peltier' ? temperature + ' Peltier' : accessoryNames[key]}</Typography>
+          {!a[key] && !readOnly && <Button variant="outlined" onClick={() => toggle(key, true)}>
+            Enable {accessoryNames[key]}
+          </Button>}
+        </Stack>
         {temperature === 'PTCK' && a.peltier && (key === 'cellChanger' || key === 'peltier') &&
           <Typography variant="body2" color="text.secondary">Peltier requires a 1+1 or 6+1 cell changer.</Typography>}
         <FormInput label="Description" value={a.settings[key].description} disabled={disabled}

@@ -42,7 +42,9 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const thermal = method.methodType === 'ThermalDenaturation';
   const discrete = thermal || method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
   const chartMode = activeSection === 'beerLawQuant' ? 'quant' : 'acquisition';
-  const invalidRange = hasInvalidAcquisitionRange(issues);
+  const invalidQuantRange = chartMode === 'quant' && issues.some(issue =>
+    issue.fieldId.startsWith('q-sig-') || issue.fieldId.startsWith('q-base-'));
+  const invalidRange = invalidQuantRange || hasInvalidAcquisitionRange(issues);
   const chartOption = useMemo(
     () => invalidRange ? null : buildSpectrumChartOption(method, chartMode, themeMode),
     [method, chartMode, themeMode, invalidRange]
@@ -132,7 +134,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
             <Paper variant="outlined" sx={{ p: 1, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
               <SpectrumChart option={chartOption} height={discrete && chartMode === 'acquisition' ? 185 : 210} />
             </Paper>
-            </> : <Alert severity="warning">Preview paused. Check acquisition parameters.</Alert>)}
+            </> : <Alert severity="warning">Preview paused. Check {invalidQuantRange ? 'quantitation wavelengths' : 'acquisition parameters'}.</Alert>)}
 
             <Paper
               variant="outlined"

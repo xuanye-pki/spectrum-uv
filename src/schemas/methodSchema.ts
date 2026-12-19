@@ -81,7 +81,7 @@ export const DataCollectionSchema = z
 export type DataCollectionSettings = z.infer<typeof DataCollectionSchema>;
 
 export const QuantSettingsSchema = z.object({
-  componentName: z.string().min(1, 'Analyte component name is required'),
+  componentName: z.string().trim().min(1, 'Analyte component name is required'),
   unit: z.string().min(1),
   ordinateMode: z.enum(['Wavelength', 'PeakHeight', 'PeakArea']),
   signalStart: z.number().min(190).max(1100),
@@ -249,8 +249,22 @@ export const MethodRecordSchema = z.object({
   }),
   sopTitle: z.string(),
 });
+export const quantInputs = {
+  signalStart: ['q-sig-start', 'Signal start', '190–1100 nm'],
+  signalEnd: ['q-sig-end', 'Signal end', '190–1100 nm'],
+  basePoint1: ['q-base-1', 'Base point 1', '190–1100 nm'],
+  basePoint2: ['q-base-2', 'Base point 2', '190–1100 nm'],
+  recalDays: ['q-recal-days', 'Recalibration interval', '1–365 whole days'],
+  r2Limit: ['q-r2-limit', 'R² limit', 'greater than 0 and at most 1'],
+  stdTolLimit: ['q-std-tol', 'Standard tolerance', 'greater than 0%'],
+  ctlTolLimit: ['q-ctl-tol', 'Control tolerance', 'greater than 0%'],
+} as const;
+export type QuantInput = keyof typeof quantInputs;
+
 export type MethodRecord = z.infer<typeof MethodRecordSchema> & {
   // Editor-only input errors. Never serialize them as instrument settings.
+  quantDrafts?: Partial<Record<QuantInput, string>>;
+  expirationDraft?: string;
   accessoryDrafts?: Record<string, { key: Accessory; raw: string; message: string }>;
 };
 
@@ -573,6 +587,11 @@ export function validateMethodRecord(
   if (!m) return [];
   const issues: ValidationIssue[] = [];
 
+  if (m.expirationDraft !== undefined && !m.correction.neverExpire &&
+      !['E1', 'E2'].includes(m.dataCollection.ordinateType)) {
+    issues.push({ section: 'corrections', fieldId: 'baseline-expiration', message: 'Baseline expiration must be a positive whole number' });
+  }
+
   const scan = m.methodType === 'Scan' || m.methodType === 'ScanningQuant';
   const time = m.methodType === 'TimeDrive';
   if (time) {
@@ -681,21 +700,15 @@ export function validateMethodRecord(
       issues.push({ section: 'calibration', fieldId: 'cal-factor', message: 'Factor cannot be zero' });
     if (m.quant.calibrationType === 'SlopeIntercept' && !m.slope)
       issues.push({ section: 'calibration', fieldId: 'cal-slope', message: 'Slope cannot be zero' });
-    const qResult = QuantSettingsSchema.safeParse(m.quant);
-    if (!qResult.success) {
-      for (const iss of qResult.error.issues) {
-        const pathKey = String(iss.path[0] ?? 'componentName');
-        const fieldMap: Record<string, string> = {
-          componentName: 'q-component',
-          r2Limit: 'q-r2-limit',
-          signalStart: 'q-sig-start',
-        };
-        issues.push({
-          section: 'beerLawQuant',
-          fieldId: fieldMap[pathKey] ?? 'q-component',
-          message: iss.message,
-        });
-      }
+    const quantErrors = QuantSettingsSchema.safeParse(m.quant).error?.issues ?? [];
+    for (const key of Object.keys(quantInputs) as QuantInput[]) {
+      if (m.quantDrafts?.[key] === undefined && !quantErrors.some(issue => issue.path[0] === key)) continue;
+      const [fieldId, label, range] = quantInputs[key];
+      issues.push({ section: 'beerLawQuant', fieldId, message: `${label} must be ${range}` });
+    }
+    for (const issue of quantErrors) {
+      if (String(issue.path[0]) in quantInputs) continue;
+      issues.push({ section: 'beerLawQuant', fieldId: 'q-component', message: issue.message });
     }
   }
 

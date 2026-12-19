@@ -3,11 +3,9 @@ import type { MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import {
   FormCardGrid,
-  FormInput,
   FormSectionCard,
   FormSegmented,
   FormSelect,
-  FormSwitchRow,
   FormUnitInput,
 } from '@/components/form';
 
@@ -29,7 +27,7 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
       <Typography variant="h2">Baseline Corrections</Typography>
 
       {isEnergy && (
-        <Alert severity="info">Ordinate mode is currently set to Energy ({method.dataCollection.ordinateType}); baseline corrections are disabled.</Alert>
+        <Alert severity="info">Energy mode ({method.dataCollection.ordinateType}) disables baseline corrections.</Alert>
       )}
 
       <FormCardGrid minTwoColWidth={680}>
@@ -93,6 +91,7 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
                 onChange={(e) =>
                   mutateActiveMethod((m) => {
                     m.correction.neverExpire = e.target.checked;
+                    delete m.expirationDraft;
                   })
                 }
               />
@@ -104,10 +103,19 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
             label="Expires In"
             disabled={disabled || c.neverExpire}
             min={1}
-            value={c.expireTime}
+            id="baseline-expiration"
+            step={1}
+            value={disabled || c.neverExpire ? c.expireTime : method.expirationDraft ?? c.expireTime}
+            error={!disabled && !c.neverExpire && method.expirationDraft !== undefined && 'Enter a positive whole number'}
             onValueChange={(raw) =>
               mutateActiveMethod((m) => {
-                m.correction.expireTime = Math.max(1, Number(raw) || 1);
+                const value = Number(raw);
+                if (Number.isSafeInteger(value) && value > 0) {
+                  m.correction.expireTime = value;
+                  delete m.expirationDraft;
+                } else {
+                  m.expirationDraft = raw;
+                }
               })
             }
             unitValue={c.expireUnit}
@@ -132,6 +140,9 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
 export function OutputOptionsSection({ method, readOnly }: SectionProps) {
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
   const o = method.options;
+  const decimal = o.precisionMode === 'Decimal';
+  const digits = decimal ? o.decimalPlaces : o.sigFigs;
+  const example = decimal ? (12.3456789).toFixed(digits) : (12.3456789).toPrecision(digits);
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 960 }}>
@@ -189,8 +200,8 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
           />
         </FormSectionCard>
 
-        <FormSectionCard title="Numeric Precision & Interpolation">
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 92px', gap: 1.25, alignItems: 'start' }}>
+        <FormSectionCard title="Numeric Precision & Interpolation" contentSx={{ containerType: 'inline-size' }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', '@container (min-width: 355px)': { gridTemplateColumns: 'minmax(0, 1fr) 92px' }, gap: 1.25, alignItems: 'start' }}>
             <FormSegmented
               label="Precision Mode"
               disabled={readOnly}
@@ -205,22 +216,22 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
                 })
               }
             />
-            <FormInput
+            <FormSelect<number>
               label="Digits"
-              type="number"
-              min={o.precisionMode === 'Decimal' ? 0 : 1}
-              max={9}
+              numeric
               disabled={readOnly}
-              value={o.precisionMode === 'Decimal' ? o.decimalPlaces : o.sigFigs}
-              onChange={(e) => {
-                const v = Math.max(0, Math.min(9, Number(e.target.value) || 0));
-                mutateActiveMethod((m) => {
-                  if (m.options.precisionMode === 'Decimal') m.options.decimalPlaces = v;
-                  else m.options.sigFigs = Math.max(1, v);
-                });
-              }}
+              value={digits}
+              options={Array.from({ length: decimal ? 10 : 9 }, (_, i) => {
+                const value = decimal ? i : i + 1;
+                return { value, label: String(value) };
+              })}
+              onChange={value => mutateActiveMethod(m => {
+                if (decimal) m.options.decimalPlaces = value;
+                else m.options.sigFigs = value;
+              })}
             />
           </Box>
+          <Typography className="tabular-nums" aria-live="polite">12.3456789 → {example}</Typography>
 
           <Divider />
 

@@ -210,3 +210,20 @@ test('wavelength summaries include every value and omit the unit when empty', ()
   expect(formatWavelengths([260, 280])).toBe('260, 280 nm');
   expect(formatWavelengths([])).toBe('—');
 });
+
+test('method input errors point to individual controls and skip inactive expiration', () => {
+  const method = createMethodSeed({ methodType: 'ScanningQuant' });
+  method.correction.neverExpire = false;
+  method.expirationDraft = '';
+  method.quantDrafts = { signalEnd: '', stdTolLimit: '-2', basePoint2: '185' };
+  method.quant.componentName = '  ';
+  const fields = () => validateMethodRecord(method).map(issue => issue.fieldId);
+  expect(fields()).toEqual(expect.arrayContaining([
+    'baseline-expiration', 'q-sig-end', 'q-std-tol', 'q-base-2', 'q-component',
+  ]));
+  method.correction.neverExpire = true;
+  expect(fields()).not.toContain('baseline-expiration');
+  method.correction.neverExpire = false;
+  method.dataCollection.ordinateType = 'E1';
+  expect(fields()).not.toContain('baseline-expiration');
+});

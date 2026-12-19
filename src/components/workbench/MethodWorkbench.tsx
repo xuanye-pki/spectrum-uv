@@ -120,7 +120,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
       ],
     },
     {
-      title: 'Output & Options',
+      title: 'Reporting',
       items: [{ id: 'output', label: 'Output & Options' }],
     },
   ];
@@ -394,8 +394,8 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
       )}
 
       {/* Resizable 3-Pane Workbench Body */}
-      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
-        <Group orientation="horizontal" style={{ width: '100%', height: '100%' }}>
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflowX: 'auto', overflowY: 'hidden' }}>
+        <Group orientation="horizontal" style={{ minWidth: rightDockOpen ? 850 : 585, width: '100%', height: '100%' }}>
           {/* Left Navigation Tree */}
           <Panel defaultSize={220} minSize={175} maxSize={300}>
             <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -425,6 +425,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                             <ListItemButton
                               key={it.id}
                               selected={selected}
+                              aria-current={selected ? 'page' : undefined}
                               onClick={() => setActiveSection(it.id)}
                               sx={{
                                 position: 'relative',
@@ -454,7 +455,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                             >
                               <ListItemText
                                 primary={it.label}
-                                slotProps={{ primary: { noWrap: true, sx: { fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
+                                slotProps={{ primary: { sx: { overflowWrap: 'anywhere', fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
                               />
                               <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                                 {secIssues > 0 && (
@@ -500,9 +501,9 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
               {activeSection === 'sampleInfo' && <SampleTableSection method={method} readOnly={readOnly} />}
               {activeSection === 'dataCollection' && <DataCollectionSection key={method.id} issues={issues} method={method} readOnly={readOnly} />}
               {activeSection === 'beerLawQuant' && <BeerLawQuantSection method={method} readOnly={readOnly} />}
-              {activeSection === 'rate' && <RateSection method={method} readOnly={readOnly} />}
-              {activeSection === 'ramp' && <RampSection method={method} readOnly={readOnly} />}
-              {activeSection === 'calibration' && <CalibrationSection method={method} readOnly={readOnly} />}
+              {activeSection === 'rate' && <RateSection issues={issues} method={method} readOnly={readOnly} />}
+              {activeSection === 'ramp' && <RampSection issues={issues} method={method} readOnly={readOnly} />}
+              {activeSection === 'calibration' && <CalibrationSection issues={issues} method={method} readOnly={readOnly} />}
               {activeSection === 'processing' && preTab && (
                 <ProcessingStudioSection
                   key={`${method.id}-pre`}

@@ -2,21 +2,25 @@ import { Box, Button, IconButton, Stack, Table, TableBody, TableCell, TableHead,
 import { Plus, Trash2 } from 'lucide-react';
 import { SpectrumChart } from '@/components/common/SpectrumChart';
 import { FormInput, FormSectionCard, FormSelect } from '@/components/form';
-import type { MethodRecord, Ramp } from '@/schemas/methodSchema';
+import type { MethodRecord, Ramp, ValidationIssue } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { calibration, rampCurve } from '@/utils/methodCurves';
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
 
-type Props = { method: MethodRecord; readOnly: boolean };
+type Props = { method: MethodRecord; readOnly: boolean; issues: ValidationIssue[] };
 const columns: [keyof Ramp, string][] = [
   ['start', 'Start (°C)'], ['end', 'End (°C)'], ['rate', 'Rate (°C/min)'], ['interval', 'Interval (°C)'],
   ['tolerance', 'Tolerance (°C)'], ['wait', 'Wait (min)'], ['hold', 'Hold (min)'], ['cycles', 'Cycles'],
 ];
 
-export function RampSection({ method, readOnly }: Props) {
+export function RampSection({ method, readOnly, issues }: Props) {
   const mutate = useWorkbenchStore(s => s.mutateActiveMethod);
   const theme = useWorkbenchStore(s => s.themeMode);
-  const line = rampCurve(method.ramps);
+  const errors = new Map<string, string>();
+  for (const issue of issues) {
+    if (issue.section === 'ramp' && !errors.has(issue.fieldId)) errors.set(issue.fieldId, issue.message);
+  }
+  const line = errors.size ? [] : rampCurve(method.ramps);
   const add = () => mutate(m => {
     const last = m.ramps[m.ramps.length - 1];
     m.ramps.push({ ...last, start: last.end, end: last.start });
@@ -38,6 +42,7 @@ export function RampSection({ method, readOnly }: Props) {
           <TableCell>{i + 1}</TableCell>
           {columns.map(([key, label]) => <TableCell key={key} sx={{ minWidth: 64 }}>
             <FormInput id={`ramp-${i}-${key}`} ariaLabel={`Ramp ${i + 1} ${label}`} type="number" inputSx={{ '& input': { px: 0.5 } }}
+              error={errors.get(`ramp-${i}-${key}`)}
               step={key === 'cycles' ? 1 : 'any'} value={row[key]} disabled={readOnly}
               onChange={e => mutate(m => { m.ramps[i][key] = Number(e.target.value); })} />
           </TableCell>)}
@@ -46,6 +51,11 @@ export function RampSection({ method, readOnly }: Props) {
         </TableRow>)}</TableBody>
       </Table>
     </FormSectionCard>
+    {Array.from(errors, ([id, message]) => (
+      <Typography key={id} id={id + '-error'} color="error">
+        {message}
+      </Typography>
+    ))}
     <FormSectionCard title="Temperature Preview" meta={line.length ? line[line.length - 1][0].toFixed(2) + ' min' : undefined}>
       {line.length ? <SpectrumChart option={buildSpectrumChartOption(method, { kind: 'ramp', line }, theme)} />
         : <Typography color="error">Check ramp settings</Typography>}
@@ -53,7 +63,7 @@ export function RampSection({ method, readOnly }: Props) {
   </Stack>;
 }
 
-export function CalibrationSection({ method, readOnly }: Props) {
+export function CalibrationSection({ method, readOnly, issues }: Props) {
   const mutate = useWorkbenchStore(s => s.mutateActiveMethod);
   const theme = useWorkbenchStore(s => s.themeMode);
   const { standards, points, line, fit, levels, level } = calibration(method);
@@ -64,9 +74,9 @@ export function CalibrationSection({ method, readOnly }: Props) {
   return <Stack spacing={2}>
     <Typography variant="h2">Calibration</Typography>
     {(factor || manual) && <FormSectionCard title={factor ? 'Concentration = Response × Factor' : 'Response = Intercept + Slope × Concentration'}>
-      {factor ? <FormInput label="Factor" id="cal-factor" type="number" step="any" disabled={readOnly} value={q.factor}
+      {factor ? <FormInput label="Factor" id="cal-factor" error={issues.find(i => i.fieldId === 'cal-factor')?.message} type="number" step="any" disabled={readOnly} value={q.factor}
         onChange={e => mutate(m => { m.quant.factor = Number(e.target.value); })} />
-        : (['slope', 'intercept'] as const).map(key => <FormInput key={key} id={'cal-' + key}
+        : (['slope', 'intercept'] as const).map(key => <FormInput key={key} id={'cal-' + key} error={issues.find(i => i.fieldId === 'cal-' + key)?.message}
           label={key === 'slope' ? 'Slope' : 'Intercept'} type="number" step="any" disabled={readOnly} value={method[key]}
           onChange={e => mutate(m => { m[key] = Number(e.target.value); })} />)}
     </FormSectionCard>}
@@ -74,9 +84,17 @@ export function CalibrationSection({ method, readOnly }: Props) {
       {single && levels.length > 0 && <FormSelect<number> label={`Standard Level (${q.unit})`} numeric
         value={level} disabled={readOnly} options={levels.map(value => ({ value, label: String(value) }))}
         onChange={value => mutate(m => { m.standardLevel = value; })} />}
-      <Table size="small" aria-label="Standards">
+      <Table size="small" aria-label="Standards" sx={{
+        tableLayout: 'fixed', minWidth: 315,
+        '& td, & th': { px: 0.5 },
+        '& td': { overflowWrap: 'anywhere' },
+        '& th:nth-of-type(2)': { width: '26%' },
+        '& th:nth-of-type(3)': { width: '29%' },
+        '& td:not(:first-of-type)': { textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
+        '& th:not(:first-of-type)': { textAlign: 'right' },
+      }}>
         <TableHead><TableRow>
-          <TableCell>Sample ID</TableCell><TableCell>Concentration ({q.unit})</TableCell>
+          <TableCell>Sample ID</TableCell><TableCell aria-label={`Concentration (${q.unit})`}>Conc. ({q.unit})</TableCell>
           <TableCell>Response</TableCell><TableCell>Residual</TableCell>
         </TableRow></TableHead>
         <TableBody>{standards.map(row => {
@@ -84,7 +102,7 @@ export function CalibrationSection({ method, readOnly }: Props) {
           const x = Number(row.concentration);
           return <TableRow key={row.id}>
             <TableCell>{row.sampleId}</TableCell><TableCell>{row.concentration || '—'}</TableCell>
-            <TableCell sx={{ minWidth: 128 }}><FormInput type="number" step="any" ariaLabel={row.sampleId + ' response'}
+            <TableCell><FormInput type="number" step="any" ariaLabel={row.sampleId + ' response'}
               value={y ?? ''} disabled={readOnly} onChange={e => mutate(m => {
                 if (e.target.value === '') delete m.responses[row.id];
                 else m.responses[row.id] = Number(e.target.value);

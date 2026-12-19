@@ -1,11 +1,11 @@
 import { Checkbox, FormControlLabel, Stack, Typography } from '@mui/material';
 import { FormCardGrid, FormInput, FormSectionCard, FormSegmented, FormSelect } from '@/components/form';
-import { displayDuration, secondsPerUnit, type TimeDrive, type MethodRecord } from '@/schemas/methodSchema';
+import { displayDuration, secondsPerUnit, type ValidationIssue, type TimeDrive, type MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
-type Props = { method: MethodRecord; readOnly: boolean };
+type Props = { method: MethodRecord; readOnly: boolean; issues?: ValidationIssue[] };
 
-function useTimeFields({ method, readOnly }: Props) {
+function useTimeFields({ method, readOnly, issues }: Props) {
   const mutate = useWorkbenchStore(s => s.mutateActiveMethod);
   const t = method.timeDrive;
   function update<K extends keyof TimeDrive>(key: K, value: TimeDrive[K]) {
@@ -19,6 +19,7 @@ function useTimeFields({ method, readOnly }: Props) {
     }
     const numeric = typeof value === 'number';
     return <FormInput id={'td-' + key} label={label} unit={unit} value={value} disabled={readOnly}
+      error={issues?.find(issue => issue.fieldId === 'td-' + key)?.message}
       type={numeric ? 'number' : 'text'} step={numeric ? 'any' : undefined}
       onChange={e => update(key, numeric ? Number(e.target.value) : e.target.value)} />;
   }

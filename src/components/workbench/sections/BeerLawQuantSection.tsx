@@ -1,5 +1,5 @@
 import { Box, Checkbox, Divider, FormControlLabel, Stack, Typography } from '@mui/material';
-import type { MethodRecord, QuantSettings } from '@/schemas/methodSchema';
+import { quantInputs, QuantSettingsSchema, type QuantInput, type MethodRecord, type QuantSettings } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import {
   FormCardGrid,
@@ -8,6 +8,17 @@ import {
   FormSectionCard,
   FormSelect,
 } from '@/components/form';
+
+const signalRow = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gap: 1.25,
+  '& > :first-child': { gridColumn: '1 / -1' },
+  '@container (min-width: 410px)': {
+    gridTemplateColumns: 'minmax(150px, 1.4fr) repeat(2, minmax(0, 1fr))',
+    '& > :first-child': { gridColumn: 'auto' },
+  },
+};
 
 interface BeerLawQuantSectionProps {
   method: MethodRecord;
@@ -26,8 +37,42 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
   const updateQ = <K extends keyof QuantSettings>(key: K, val: QuantSettings[K]) => {
     mutateActiveMethod((m) => {
       m.quant[key] = val;
+      const drafts = m.quantDrafts;
+      if (!drafts) return;
+      if (m.quant.ordinateMode === 'Wavelength') delete drafts.signalEnd;
+      if (m.quant.baselineMode === 'None') delete drafts.basePoint1;
+      if (m.quant.baselineMode !== 'TwoPoint') delete drafts.basePoint2;
+      if (!m.quant.forceRecalibration) delete drafts.recalDays;
+      if (!m.quant.checkR2) delete drafts.r2Limit;
+      if (!m.quant.checkStdTol) delete drafts.stdTolLimit;
+      if (!m.quant.checkCtlTol) delete drafts.ctlTolLimit;
     });
   };
+
+  function numeric(key: QuantInput) {
+    const raw = method.quantDrafts?.[key];
+    const [id, , range] = quantInputs[key];
+    return {
+      id,
+      value: raw ?? q[key],
+      error: raw !== undefined ? range : undefined,
+      onValueChange: (text: string) => mutateActiveMethod(m => {
+        const value = Number(text);
+        if (text.trim() && QuantSettingsSchema.shape[key].safeParse(value).success) {
+          m.quant[key] = value;
+          delete m.quantDrafts?.[key];
+        } else {
+          m.quantDrafts ??= {};
+          m.quantDrafts[key] = text;
+        }
+      }),
+    };
+  }
+
+  function wavelength(key: QuantInput) {
+    const { onValueChange, ...input } = numeric(key);
+    return { ...input, onChange: (event: React.ChangeEvent<HTMLInputElement>) => onValueChange(event.target.value) };
+  }
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 1080 }}>
@@ -57,8 +102,8 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
         </FormSectionCard>
 
         {/* 2. Signal & Baseline */}
-        <FormSectionCard title="2. Signal & Baseline">
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(125px, 1.15fr) minmax(92px, 1fr) minmax(92px, 1fr)', gap: 1.25 }}>
+        <FormSectionCard title="2. Signal & Baseline" contentSx={{ containerType: 'inline-size' }}>
+          <Box sx={signalRow}>
             <FormSelect
               label="Ordinate Mode"
               disabled={readOnly}
@@ -71,25 +116,22 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
               onChange={(val) => updateQ('ordinateMode', val)}
             />
             <FormInput
-              id="q-sig-start"
               label="Signal Start"
               type="number"
               unit="nm"
               disabled={readOnly}
-              value={q.signalStart}
-              onChange={(e) => updateQ('signalStart', Number(e.target.value))}
+              {...wavelength('signalStart')}
             />
             <FormInput
               label="Signal End"
               type="number"
               unit="nm"
               disabled={readOnly || q.ordinateMode === 'Wavelength'}
-              value={q.signalEnd}
-              onChange={(e) => updateQ('signalEnd', Number(e.target.value))}
+              {...wavelength('signalEnd')}
             />
           </Box>
 
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(125px, 1.15fr) minmax(92px, 1fr) minmax(92px, 1fr)', gap: 1.25 }}>
+          <Box sx={signalRow}>
             <FormSelect
               label="Baseline Mode"
               disabled={readOnly}
@@ -106,16 +148,14 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
               type="number"
               unit="nm"
               disabled={readOnly || q.baselineMode === 'None'}
-              value={q.basePoint1}
-              onChange={(e) => updateQ('basePoint1', Number(e.target.value))}
+              {...wavelength('basePoint1')}
             />
             <FormInput
               label="Base Point 2"
               type="number"
               unit="nm"
               disabled={readOnly || q.baselineMode !== 'TwoPoint'}
-              value={q.basePoint2}
-              onChange={(e) => updateQ('basePoint2', Number(e.target.value))}
+              {...wavelength('basePoint2')}
             />
           </Box>
         </FormSectionCard>
@@ -167,8 +207,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
               disabled={readOnly}
               checked={q.forceRecalibration}
               onCheckedChange={(checked) => updateQ('forceRecalibration', checked)}
-              value={q.recalDays}
-              onValueChange={(raw) => updateQ('recalDays', Math.max(1, Number(raw) || 1))}
+              {...numeric('recalDays')}
               unit="days"
               min={1}
               max={365}
@@ -181,16 +220,13 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
         <FormSectionCard title="4. Acceptance Criteria">
           <Stack spacing={0.75} divider={<Divider flexItem />}>
             <FormCheckInputRow
-              id="q-r2-limit"
               label="Determination Coefficient (R²)"
               disabled={readOnly}
               checked={q.checkR2}
               onCheckedChange={(checked) => updateQ('checkR2', checked)}
-              value={q.r2Limit}
-              onValueChange={(raw) => updateQ('r2Limit', Number(raw))}
+              {...numeric('r2Limit')}
               prefix="≥"
               step={0.001}
-              error={q.r2Limit <= 0 || q.r2Limit > 1}
               inputWidth={118}
             />
 
@@ -199,8 +235,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
               disabled={readOnly}
               checked={q.checkStdTol}
               onCheckedChange={(checked) => updateQ('checkStdTol', checked)}
-              value={q.stdTolLimit}
-              onValueChange={(raw) => updateQ('stdTolLimit', Number(raw))}
+              {...numeric('stdTolLimit')}
               prefix="±"
               unit="%"
               step={0.5}
@@ -212,8 +247,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
               disabled={readOnly}
               checked={q.checkCtlTol}
               onCheckedChange={(checked) => updateQ('checkCtlTol', checked)}
-              value={q.ctlTolLimit}
-              onValueChange={(raw) => updateQ('ctlTolLimit', Number(raw))}
+              {...numeric('ctlTolLimit')}
               prefix="±"
               unit="%"
               step={0.5}

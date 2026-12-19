@@ -152,6 +152,15 @@ const timeDriveSchema = z.object({
 });
 export type TimeDrive = z.infer<typeof timeDriveSchema>;
 
+export function usesTimeBaseline(timeDrive: TimeDrive) {
+  return timeDrive.analysis === 'Slope' ? timeDrive.baseline
+    : timeDrive.analysis === 'Endpoint' && timeDrive.endpoint === 'Baseline corrected';
+}
+
+export function formatOutputNumber(value: number, options: MethodRecord['options']) {
+  return options.precisionMode === 'Decimal' ? value.toFixed(options.decimalPlaces) : value.toPrecision(options.sigFigs);
+}
+
 export function displayDuration(t: TimeDrive) {
   return Number((t.durationSeconds / secondsPerUnit[t.unit]).toPrecision(12));
 }
@@ -259,6 +268,14 @@ export const quantInputs = {
   stdTolLimit: ['q-std-tol', 'Standard tolerance', 'greater than 0%'],
   ctlTolLimit: ['q-ctl-tol', 'Control tolerance', 'greater than 0%'],
 } as const;
+const quantWavelengthIds = new Set<string>([
+  quantInputs.signalStart[0], quantInputs.signalEnd[0], quantInputs.basePoint1[0], quantInputs.basePoint2[0],
+]);
+
+export function hasInvalidQuantWavelength(issues: ValidationIssue[]) {
+  return issues.some(issue => issue.section === 'beerLawQuant' && quantWavelengthIds.has(issue.fieldId));
+}
+
 export type QuantInput = keyof typeof quantInputs;
 
 export type MethodRecord = z.infer<typeof MethodRecordSchema> & {
@@ -616,7 +633,7 @@ export function validateMethodRecord(
       check(t.start >= 0 && t.start < t.end, 'start', 'Slope start must be nonnegative and before end');
       check(withinDuration(t.end), 'end', 'Slope end exceeds duration');
     }
-    if (slope ? t.baseline : t.analysis === 'Endpoint' && t.endpoint === 'Baseline corrected') {
+    if (usesTimeBaseline(t)) {
       check(t.baselineStart >= 0 && t.baselineStart < t.baselineEnd, 'baselineStart', 'Invalid baseline range');
       check(withinDuration(t.baselineEnd), 'baselineEnd', 'Baseline end exceeds duration');
     }

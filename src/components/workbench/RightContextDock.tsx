@@ -11,7 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import { formatWavelengths, hasInvalidAcquisitionRange } from '@/schemas/methodSchema';
+import { formatWavelengths, hasInvalidAcquisitionRange, hasInvalidQuantWavelength } from '@/schemas/methodSchema';
 import type { MethodRecord, SampleColumn, SampleRow, ValidationIssue, WorkbenchSection } from '@/schemas/methodSchema';
 import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore';
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
@@ -44,8 +44,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const discrete = thermal || method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
   const showSpectrum = activeSection === 'dataCollection' || activeSection === 'beerLawQuant';
   const chartMode = activeSection === 'beerLawQuant' ? 'quant' : 'acquisition';
-  const invalidQuantRange = chartMode === 'quant' && issues.some(issue =>
-    issue.fieldId.startsWith('q-sig-') || issue.fieldId.startsWith('q-base-'));
+  const invalidQuantRange = chartMode === 'quant' && hasInvalidQuantWavelength(issues);
   const invalidRange = invalidQuantRange || hasInvalidAcquisitionRange(issues);
   const chartOption = useMemo(
     () => !showSpectrum || invalidRange ? null : buildSpectrumChartOption(method, chartMode, themeMode),

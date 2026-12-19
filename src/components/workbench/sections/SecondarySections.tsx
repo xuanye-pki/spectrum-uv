@@ -1,5 +1,5 @@
 import { Alert, Box, Checkbox, Divider, FormControlLabel, Stack, Typography } from '@mui/material';
-import type { MethodRecord } from '@/schemas/methodSchema';
+import { formatOutputNumber, type MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import {
   FormCardGrid,
@@ -147,7 +147,7 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
   const o = method.options;
   const decimal = o.precisionMode === 'Decimal';
   const digits = decimal ? o.decimalPlaces : o.sigFigs;
-  const example = decimal ? (12.3456789).toFixed(digits) : (12.3456789).toPrecision(digits);
+  const example = formatOutputNumber(12.3456789, o);
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 960 }}>
@@ -238,7 +238,7 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
               })}
             />
           </Box>
-          <Typography className="tabular-nums" aria-live="polite">12.3456789 → {example}</Typography>
+          <Typography className="tabular-nums" sx={{ textAlign: 'right' }} aria-live="polite">12.3456789 → {example}</Typography>
 
           <Divider />
 

@@ -1,6 +1,6 @@
 import { Box, Checkbox, FormControlLabel, Stack, Typography } from '@mui/material';
 import { FormCardGrid, FormInput, FormSectionCard, FormSegmented, FormSelect } from '@/components/form';
-import { displayDuration, secondsPerUnit, type ValidationIssue, type TimeDrive, type MethodRecord } from '@/schemas/methodSchema';
+import { displayDuration, secondsPerUnit, usesTimeBaseline, type ValidationIssue, type TimeDrive, type MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 type Props = { method: MethodRecord; readOnly: boolean; issues?: ValidationIssue[] };
@@ -72,7 +72,7 @@ export function RateSection(props: Props) {
             onChange={value => update('endpoint', value)} />
           {t.endpoint === 'Manual' && field('manual', 'Endpoint Time', 's')}
         </>)}
-        {(slope ? t.baseline : t.analysis === 'Endpoint' && t.endpoint === 'Baseline corrected') && <>
+        {usesTimeBaseline(t) && <>
           <FieldPair>
             {field('baselineStart', 'Baseline Start', 's')}
             {field('baselineEnd', 'Baseline End', 's')}

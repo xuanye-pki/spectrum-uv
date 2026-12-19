@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 test('edit type-specific methods and switch documents', async ({ page }, info) => {
   page.on('pageerror', error => { throw error; });
@@ -141,6 +141,14 @@ test('invalid method inputs survive navigation and jump back to the correct fiel
   await page.screenshot({ path: info.outputPath('output.png') });
 });
 
+function pasteResponses(first: Locator, text: string) {
+  return first.evaluate((el, value) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+}
+
 test('calibration responses support row navigation and atomic column paste', async ({ page }, info) => {
   await page.goto('/');
   await page.getByRole('button', { name: "Beer's Law Quant" }).click();
@@ -155,21 +163,27 @@ test('calibration responses support row navigation and atomic column paste', asy
   await expect(second).toBeFocused();
   await second.press('Shift+Enter');
   await expect(first).toBeFocused();
-  const paste = (text: string) => first.evaluate((el, value) => {
-    const data = new DataTransfer();
-    data.setData('text/plain', value);
-    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-  }, text);
   for (const invalid of ['1\n2\n3\n4', '1\nx', '1\t2']) {
-    await paste(invalid);
+    await pasteResponses(first, invalid);
     await expect(first).toHaveValue('0.3');
     await expect(second).toHaveValue('');
   }
-  await paste('0.1\r\n0.5\r\n1\r\n');
+  await pasteResponses(first, '0.1\r\n0.5\r\n1\r\n');
   await expect(page.getByText('3 / 3 responses')).toBeVisible();
   await expect(page.getByText('R² = 1.000000')).toBeVisible();
-  await first.blur();
+  await expect(first).toBeFocused();
   await page.keyboard.press('Control+z');
+  await expect(first).toHaveValue('0.3');
+  await expect(second).toHaveValue('');
+  const third = page.getByLabel('STD_100 response');
+  await expect(third).toHaveValue('');
+  await first.press('Control+y');
+  await expect(second).toHaveValue('0.5');
+  await expect(third).toHaveValue('1');
+  await first.press('Control+z');
+  await first.press('Control+a');
+  await first.press('7');
+  await first.press('Control+z');
   await expect(first).toHaveValue('0.3');
   await expect(second).toHaveValue('');
   await page.getByRole('button', { name: 'Open Sample Info' }).click();
@@ -193,4 +207,55 @@ test('preview follows the selected section and output precision', async ({ page 
   await page.getByRole('option', { name: '2', exact: true }).click();
   await expect(page.getByText('123.46', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('format.png'), animations: 'disabled' });
+});
+
+test('calibration responses reject empty leading and trailing clipboard columns', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Calibration', exact: true }).click();
+  const first = page.getByLabel('STD_10 response');
+  await first.fill('0.3');
+  for (const text of ['\t0.1\n\t0.5', '0.1\t\r\n0.5\t\r\n']) {
+    await pasteResponses(first, text);
+    await expect(first).toHaveValue('0.3');
+    await expect(page.getByLabel('STD_50 response')).toHaveValue('');
+    await expect(page.getByText(/Paste one numeric response/).first()).toBeVisible();
+  }
+});
+
+test('quant fields and number previews stack in narrow containers', async ({ page }, info) => {
+  await page.goto('/');
+  // Exercise widths below the desktop panel minimum without changing the workbench layout.
+  const constrain = (field: Locator, width: number) => field.evaluate((el, size) => {
+    for (let node: HTMLElement | null = el as HTMLElement; node; node = node.parentElement) {
+      if (getComputedStyle(node).containerType === 'inline-size') {
+        node.style.width = size + 'px';
+        return;
+      }
+    }
+    throw new Error('Missing inline-size container');
+  }, width);
+  await page.getByRole('button', { name: "Beer's Law Quant" }).click();
+  const start = page.getByLabel('Signal Start');
+  const end = page.getByLabel('Signal End');
+  await constrain(start, 286);
+  await expect.poll(async () => (await end.boundingBox())!.y - (await start.boundingBox())!.y).toBeGreaterThan(0);
+  await constrain(start, 400);
+  await expect.poll(async () => (await end.boundingBox())!.y - (await start.boundingBox())!.y).toBe(0);
+  await page.getByRole('button', { name: 'Output & Options' }).click();
+  const numbers = page.locator('dl').filter({ hasText: '0.000123456' });
+  await constrain(numbers, 210);
+  const label = numbers.locator('dt').first();
+  const value = numbers.locator('dd').first();
+  await expect.poll(async () => (await value.boundingBox())!.y - (await label.boundingBox())!.y).toBeGreaterThan(0);
+  for (const field of [label, value]) {
+    await expect(field).toHaveCSS('text-align', 'right');
+    await expect(field).toHaveCSS('font-variant-numeric', /lining-nums.*tabular-nums|tabular-nums.*lining-nums/);
+  }
+  for (const mode of ['LightStandard', 'LightCompact', 'DarkCompact', 'DarkStandard']) {
+    if (mode === 'DarkCompact') await page.getByLabel('Switch to dark theme').click();
+    if (mode === 'LightCompact' || mode === 'DarkStandard') {
+      await page.getByLabel(mode === 'LightCompact' ? 'Switch to compact density' : 'Switch to standard density').click();
+    }
+    await numbers.screenshot({ path: info.outputPath(mode + '.png'), animations: 'disabled' });
+  }
 });

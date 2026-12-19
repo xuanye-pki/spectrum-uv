@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+import type { HistoryStack } from '@/store/types';
 import { Box, Button, IconButton, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { Copy, Plus, Trash2 } from 'lucide-react';
 import { SpectrumChart } from '@/components/common/SpectrumChart';
@@ -84,13 +86,33 @@ export function CalibrationSection({ method, readOnly, issues }: Props) {
   const notify = useWorkbenchStore(s => s.notify);
   const setSection = useWorkbenchStore(s => s.setActiveSection);
   const q = method.quant;
+  // Only the intercepted paste lacks a native undo entry. Leave ordinary typing to the browser.
+  const pasteHistory = useRef<{ stack: HistoryStack; action: 'undo' | 'redo' } | null>(null);
+  function responseKey(event: React.KeyboardEvent, index: number) {
+    const key = event.key.toLowerCase();
+    const action = key === 'y' || (key === 'z' && event.shiftKey) ? 'redo' : 'undo';
+    const state = useWorkbenchStore.getState();
+    const pending = pasteHistory.current;
+    if (!readOnly && (event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y') &&
+        pending?.action === action && pending.stack === state.history[method.id] && state.activeTab === method.id) {
+      event.preventDefault();
+      state[action]();
+      pasteHistory.current = {
+        stack: useWorkbenchStore.getState().history[method.id],
+        action: action === 'undo' ? 'redo' : 'undo',
+      };
+      return;
+    }
+    advanceRow(event, `cal-response-${index + (event.shiftKey ? -1 : 1)}`);
+  }
+
   function pasteResponses(event: React.ClipboardEvent, index: number) {
     if (readOnly) return;
     const text = event.clipboardData.getData('text/plain');
     if (!/[\r\n\t]/.test(text)) return;
     event.preventDefault();
     const cells = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
-    if (cells.length > standards.length - index ||
+    if (text.includes('\t') || cells.length > standards.length - index ||
         cells.some(cell => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(cell.trim()) || !Number.isFinite(Number(cell)))) {
       notify('Paste one numeric response per remaining standard, without a header.', 'warning');
       return;
@@ -98,6 +120,7 @@ export function CalibrationSection({ method, readOnly, issues }: Props) {
     mutate(m => {
       cells.forEach((value, offset) => { m.responses[standards[index + offset].id] = Number(value); });
     });
+    pasteHistory.current = { stack: useWorkbenchStore.getState().history[method.id], action: 'undo' };
     notify(`Pasted ${cells.length} responses`, 'info');
   }
   const factor = q.calibrationType === 'Factor';
@@ -126,7 +149,7 @@ export function CalibrationSection({ method, readOnly, issues }: Props) {
         '& td': { overflowWrap: 'anywhere' },
         '& th:nth-of-type(2)': { width: '26%' },
         '& th:nth-of-type(3)': { width: '29%' },
-        '& td:not(:first-of-type)': { textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
+        '& td:not(:first-of-type)': { textAlign: 'right', fontVariantNumeric: 'tabular-nums lining-nums' },
         '& th:not(:first-of-type)': { textAlign: 'right' },
       }}>
         <TableHead><TableRow>
@@ -139,7 +162,8 @@ export function CalibrationSection({ method, readOnly, issues }: Props) {
           return <TableRow key={row.id}>
             <TableCell>{row.sampleId}</TableCell><TableCell>{row.concentration || '—'}</TableCell>
             <TableCell onPaste={event => pasteResponses(event, i)}><FormInput id={`cal-response-${i}`}
-              onKeyDown={event => advanceRow(event, `cal-response-${i + (event.shiftKey ? -1 : 1)}`)}
+              onBlur={() => { pasteHistory.current = null; }}
+              onKeyDown={event => responseKey(event, i)}
               type="number" step="any" ariaLabel={row.sampleId + ' response'}
               value={y ?? ''} disabled={readOnly} onChange={e => mutate(m => {
                 if (e.target.value === '') delete m.responses[row.id];

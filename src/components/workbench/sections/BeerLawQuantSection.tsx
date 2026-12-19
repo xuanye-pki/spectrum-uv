@@ -9,18 +9,21 @@ import {
   FormSelect,
 } from '@/components/form';
 
-const signalRow = {
+const pair = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gridTemplateColumns: 'minmax(0, 1fr)',
   gap: 1.25,
+  '@container (min-width: 294px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+};
+
+const signalRow = {
+  ...pair,
   '& > :first-child': { gridColumn: '1 / -1' },
   '@container (min-width: 410px)': {
     gridTemplateColumns: 'minmax(150px, 1.4fr) repeat(2, minmax(0, 1fr))',
     '& > :first-child': { gridColumn: 'auto' },
   },
 };
-
-const pair = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.25 };
 
 interface BeerLawQuantSectionProps {
   method: MethodRecord;
@@ -83,8 +86,8 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
 
       <FormCardGrid sx={{ alignItems: 'start' }}>
         {/* 1. Analyte */}
-        <FormSectionCard title="1. Analyte & Concentration Units">
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 0.9fr)', gap: 1.5 }}>
+        <FormSectionCard title="1. Analyte & Concentration Units" contentSx={{ containerType: 'inline-size' }}>
+          <Box sx={pair}>
             <FormInput
               id="q-component"
               label="Component Name"
@@ -164,7 +167,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
         </FormSectionCard>
 
         {/* 3. Calibration Model */}
-        <FormSectionCard title="3. Calibration Model" meta={
+        <FormSectionCard title="3. Calibration Model" contentSx={{ containerType: 'inline-size' }} meta={
           <Button size="small" onClick={() => setSection('calibration')}>Open Calibration</Button>
         }>
           <Box sx={q.calibrationType === 'MultiStandard' ? pair : {}}>

@@ -15,7 +15,7 @@
     "@atlaskit/pragmatic-drag-and-drop": "^4.0.1",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@fontsource/noto-sans-sc": "^5.3.2",
+    "@fontsource-variable/noto-sans-sc": "^5.3.2",
     "@mui/material": "^9.6.0",
     "ag-grid-community": "^37.0.0",
     "ag-grid-react": "^37.0.0",

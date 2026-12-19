@@ -96,7 +96,7 @@ export const colors = {
 } as const;
 
 const fontFamily =
-  '"Noto Sans SC", system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+  '"Noto Sans SC Variable", system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif';
 const fontFeatureSettings = '"tnum", "lnum"';
 
 export const typography = {

@@ -1,6 +1,7 @@
 import { pointerOutsideOfPreview } from '@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview';
 import { setCustomNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview';
 import type { MethodFolder, MethodRecord } from '@/schemas/methodSchema';
+import { typography } from '@/theme/designTokens';
 
 export interface FolderDragData extends Record<string, unknown> {
   kind: 'wb-folder';
@@ -67,7 +68,7 @@ export function attachCompactDragPreview(options: {
       pill.style.border = '1px solid var(--wb-selection-border)';
       pill.style.background = 'var(--wb-surface)';
       pill.style.color = 'var(--wb-text)';
-      pill.style.fontFamily = '"Noto Sans SC", system-ui, sans-serif';
+      pill.style.fontFamily = typography.fontFamily;
       pill.style.fontSize = '12.5px';
       pill.style.fontWeight = '600';
       pill.style.lineHeight = '1.3';

@@ -77,7 +77,7 @@ colors:
     slate-dark: "#94A3B8"
 typography:
   workspace-heading:
-    fontFamily: '"Noto Sans SC", system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif'
+    fontFamily: '"Noto Sans SC Variable", system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif'
     fontSize: 20px
     fontWeight: 600
     lineHeight: 28px

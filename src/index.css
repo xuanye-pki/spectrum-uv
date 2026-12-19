@@ -18,7 +18,7 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
-  font-family: "Noto Sans SC", system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  font-family: "Noto Sans SC Variable", system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
 }
 
 .tabular-nums {

@@ -1,4 +1,4 @@
-import { Checkbox, FormControlLabel, Stack, Typography } from '@mui/material';
+import { Box, Checkbox, FormControlLabel, Stack, Typography } from '@mui/material';
 import { FormCardGrid, FormInput, FormSectionCard, FormSegmented, FormSelect } from '@/components/form';
 import { displayDuration, secondsPerUnit, type ValidationIssue, type TimeDrive, type MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -40,19 +40,30 @@ export function TimingFields(props: Props) {
   </>;
 }
 
+function FieldPair({ children }: { children: React.ReactNode }) {
+  return <Box sx={{ containerType: 'inline-size' }}>
+    <Box sx={{ display: 'grid', gap: 'var(--wb-field-gap)',
+      '@container (min-width: 316px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } }}>
+      {children}
+    </Box>
+  </Box>;
+}
+
 export function RateSection(props: Props) {
   const { t, field, update } = useTimeFields(props);
   const slope = t.analysis === 'Slope';
   return <Stack spacing={2} sx={{ maxWidth: 1080 }}>
     <Typography variant="h2">Rate</Typography>
-    <FormCardGrid>
-      <FormSectionCard title="Analysis">
+    <FormCardGrid minTwoColWidth={800} sx={{ alignItems: 'start' }}>
+      <FormSectionCard title="1. Analysis">
         <FormSegmented<TimeDrive['analysis']> label="Calculation" value={t.analysis} disabled={props.readOnly}
           options={[{ value: 'None', label: 'None' }, { value: 'Slope', label: 'Slope Analysis' }, { value: 'Endpoint', label: 'Endpoint Analysis' }]}
           onChange={value => update('analysis', value)} />
         {t.analysis !== 'None' && (slope ? <>
-          {field('start', 'Slope Start', 's')}
-          {field('end', 'Slope End', 's')}
+          <FieldPair>
+            {field('start', 'Slope Start', 's')}
+            {field('end', 'Slope End', 's')}
+          </FieldPair>
           {field('baseline', 'Baseline Correction')}
         </> : <>
           <FormSelect<TimeDrive['endpoint']> label="Endpoint" value={t.endpoint} disabled={props.readOnly}
@@ -62,25 +73,33 @@ export function RateSection(props: Props) {
           {t.endpoint === 'Manual' && field('manual', 'Endpoint Time', 's')}
         </>)}
         {(slope ? t.baseline : t.analysis === 'Endpoint' && t.endpoint === 'Baseline corrected') && <>
-          {field('baselineStart', 'Baseline Start', 's')}
-          {field('baselineEnd', 'Baseline End', 's')}
+          <FieldPair>
+            {field('baselineStart', 'Baseline Start', 's')}
+            {field('baselineEnd', 'Baseline End', 's')}
+          </FieldPair>
         </>}
       </FormSectionCard>
-      {t.analysis !== 'None' && <FormSectionCard title="Calculations">
+      {t.analysis !== 'None' && <FormSectionCard title="2. Calculations">
         {slope ? <>
         {field('enzyme', 'Calculate Enzyme Activity')}
         {t.enzyme && <>
           {field('factor', 'Enzyme Activity Factor')}
-          {field('enzymeName', 'Enzyme Component')}
-          {field('enzymeUnit', 'Enzyme Units')}
+          <FieldPair>
+            {field('enzymeName', 'Enzyme Component')}
+            {field('enzymeUnit', 'Enzyme Units')}
+          </FieldPair>
         </>}
         </> : <>
         {field('substrate', 'Calculate Substrate Concentration')}
         {t.substrate && <>
-          {field('substrateName', 'Substrate Component')}
-          {field('substrateUnit', 'Substrate Units')}
-          {field('weight', 'Molecular Weight', 'g/mol')}
-          {field('path', 'Cuvette Path Length', 'cm')}
+          <FieldPair>
+            {field('substrateName', 'Substrate Component')}
+            {field('substrateUnit', 'Substrate Units')}
+          </FieldPair>
+          <FieldPair>
+            {field('weight', 'Molecular Weight', 'g/mol')}
+            {field('path', 'Cuvette Path Length', 'cm')}
+          </FieldPair>
           {field('extinction', 'Molar Extinction Coefficient', 'L/(mmol·cm)')}
         </>}
         </>}

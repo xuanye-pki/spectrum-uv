@@ -1,4 +1,4 @@
-import { Box, Checkbox, Divider, FormControlLabel, Stack, Typography } from '@mui/material';
+import { Box, Button, Checkbox, Divider, FormControlLabel, Stack, Typography } from '@mui/material';
 import { quantInputs, QuantSettingsSchema, type QuantInput, type MethodRecord, type QuantSettings } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import {
@@ -20,6 +20,8 @@ const signalRow = {
   },
 };
 
+const pair = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.25 };
+
 interface BeerLawQuantSectionProps {
   method: MethodRecord;
   readOnly: boolean;
@@ -33,6 +35,7 @@ const CONCENTRATION_UNITS = ['ng/µL', 'mg/mL', 'µg/mL', 'mg/L', 'mol/L', 'ppm'
 export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionProps) {
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
   const q = method.quant;
+  const setSection = useWorkbenchStore(s => s.setActiveSection);
 
   const updateQ = <K extends keyof QuantSettings>(key: K, val: QuantSettings[K]) => {
     mutateActiveMethod((m) => {
@@ -78,7 +81,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
     <Stack spacing={2} sx={{ maxWidth: 1080 }}>
       <Typography variant="h2">Beer&apos;s Law Quant</Typography>
 
-      <FormCardGrid>
+      <FormCardGrid sx={{ alignItems: 'start' }}>
         {/* 1. Analyte */}
         <FormSectionCard title="1. Analyte & Concentration Units">
           <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 0.9fr)', gap: 1.5 }}>
@@ -103,7 +106,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
 
         {/* 2. Signal & Baseline */}
         <FormSectionCard title="2. Signal & Baseline" contentSx={{ containerType: 'inline-size' }}>
-          <Box sx={signalRow}>
+          <Box sx={q.ordinateMode === 'Wavelength' ? pair : signalRow}>
             <FormSelect
               label="Ordinate Mode"
               disabled={readOnly}
@@ -116,22 +119,22 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
               onChange={(val) => updateQ('ordinateMode', val)}
             />
             <FormInput
-              label="Signal Start"
+              label={q.ordinateMode === 'Wavelength' ? 'Wavelength' : 'Signal Start'}
               type="number"
               unit="nm"
               disabled={readOnly}
               {...wavelength('signalStart')}
             />
-            <FormInput
+            {q.ordinateMode !== 'Wavelength' && <FormInput
               label="Signal End"
               type="number"
               unit="nm"
-              disabled={readOnly || q.ordinateMode === 'Wavelength'}
+              disabled={readOnly}
               {...wavelength('signalEnd')}
-            />
+            />}
           </Box>
 
-          <Box sx={signalRow}>
+          <Box sx={q.baselineMode === 'None' ? {} : q.baselineMode === 'OnePoint' ? pair : signalRow}>
             <FormSelect
               label="Baseline Mode"
               disabled={readOnly}
@@ -143,26 +146,28 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
               ]}
               onChange={(val) => updateQ('baselineMode', val)}
             />
-            <FormInput
+            {q.baselineMode !== 'None' && <FormInput
               label="Base Point 1"
               type="number"
               unit="nm"
-              disabled={readOnly || q.baselineMode === 'None'}
+              disabled={readOnly}
               {...wavelength('basePoint1')}
-            />
-            <FormInput
+            />}
+            {q.baselineMode === 'TwoPoint' && <FormInput
               label="Base Point 2"
               type="number"
               unit="nm"
-              disabled={readOnly || q.baselineMode !== 'TwoPoint'}
+              disabled={readOnly}
               {...wavelength('basePoint2')}
-            />
+            />}
           </Box>
         </FormSectionCard>
 
         {/* 3. Calibration Model */}
-        <FormSectionCard title="3. Calibration Model & Recalibration">
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
+        <FormSectionCard title="3. Calibration Model" meta={
+          <Button size="small" onClick={() => setSection('calibration')}>Open Calibration</Button>
+        }>
+          <Box sx={q.calibrationType === 'MultiStandard' ? pair : {}}>
             <FormSelect
               label="Calibration Type"
               disabled={readOnly}
@@ -176,9 +181,9 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
               onChange={(val) => updateQ('calibrationType', val)}
             />
 
-            <FormSelect
+            {q.calibrationType === 'MultiStandard' && <FormSelect
               label="Curve Fit"
-              disabled={readOnly || q.calibrationType !== 'MultiStandard'}
+              disabled={readOnly}
               value={q.curveType}
               options={[
                 { value: 'Linear', label: 'Linear' },
@@ -186,7 +191,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
                 { value: 'Cubic', label: 'Cubic' },
               ]}
               onChange={(val) => updateQ('curveType', val)}
-            />
+            />}
           </Box>
 
           <Divider />

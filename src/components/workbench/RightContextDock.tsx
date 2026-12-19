@@ -17,6 +17,7 @@ import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore'
 import { buildSpectrumChartOption } from '@/utils/spectrumEngine';
 import { SpectrumChart } from '@/components/common/SpectrumChart';
 import { FormInput, FormSelect } from '@/components/form';
+import { MethodSectionPreview } from './MethodSectionPreview';
 import { ProcessingPreviewPane } from '@/components/workbench/processing/ProcessingPreviewPane';
 
 interface RightContextDockProps {
@@ -41,13 +42,14 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
   const timed = method.methodType === 'TimeDrive';
   const thermal = method.methodType === 'ThermalDenaturation';
   const discrete = thermal || method.methodType === 'WavelengthProgram' || method.methodType === 'WavelengthQuant';
+  const showSpectrum = activeSection === 'dataCollection' || activeSection === 'beerLawQuant';
   const chartMode = activeSection === 'beerLawQuant' ? 'quant' : 'acquisition';
   const invalidQuantRange = chartMode === 'quant' && issues.some(issue =>
     issue.fieldId.startsWith('q-sig-') || issue.fieldId.startsWith('q-base-'));
   const invalidRange = invalidQuantRange || hasInvalidAcquisitionRange(issues);
   const chartOption = useMemo(
-    () => invalidRange ? null : buildSpectrumChartOption(method, chartMode, themeMode),
-    [method, chartMode, themeMode, invalidRange]
+    () => !showSpectrum || invalidRange ? null : buildSpectrumChartOption(method, chartMode, themeMode),
+    [method, chartMode, themeMode, invalidRange, showSpectrum]
   );
 
   const measured = method.samples.some(finished);
@@ -122,9 +124,13 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
           />
         )}
 
-        {rightDockTab === 'visual' && !isProcessingSection && (
+        {rightDockTab === 'visual' && !isProcessingSection && !showSpectrum && (
+          <MethodSectionPreview method={method} section={activeSection} issues={issues} />
+        )}
+
+        {rightDockTab === 'visual' && showSpectrum && (
           <Stack spacing={1.5}>
-            {!timed && !thermal && activeSection !== 'calibration' && (chartOption ? <>
+            {!timed && !thermal && (chartOption ? <>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
               <Typography variant="h3">
                 {discrete && chartMode === 'acquisition' ? 'Selected Wavelengths' : chartMode === 'quant' ? 'Quant Signal & Baseline' : 'Scan Range & Lamp Switch'}

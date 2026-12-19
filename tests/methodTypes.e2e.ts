@@ -53,6 +53,11 @@ test('edit type-specific methods and switch documents', async ({ page }, info) =
   await page.locator('#dc-wavelength').press('Enter');
   await expect(page.getByText('260, 280 nm', { exact: true })).toBeVisible();
   await click('Ramp');
+  await button('Duplicate ramp 1').click();
+  await expect(page.locator('#ramp-1-start')).toHaveValue('25');
+  await page.locator('#ramp-0-rate').press('Enter');
+  await expect(page.locator('#ramp-1-rate')).toBeFocused();
+  await button('Delete ramp 2').click();
   await button('Add Ramp').click();
   await page.locator('#ramp-1-rate').fill('0');
   await expect(page.locator('#ramp-1-rate')).toHaveAttribute('aria-invalid', 'true');
@@ -134,4 +139,58 @@ test('invalid method inputs survive navigation and jump back to the correct fiel
   await page.getByText('Decimal Places').click();
   await expect(digits).toHaveText('0');
   await page.screenshot({ path: info.outputPath('output.png') });
+});
+
+test('calibration responses support row navigation and atomic column paste', async ({ page }, info) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: "Beer's Law Quant" }).click();
+  await page.getByRole('combobox', { name: 'Baseline Mode' }).click();
+  await page.getByRole('option', { name: 'None', exact: true }).click();
+  await expect(page.getByLabel('Base Point 1')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open Calibration' }).click();
+  const first = page.getByLabel('STD_10 response');
+  const second = page.getByLabel('STD_50 response');
+  await first.fill('0.3');
+  await first.press('Enter');
+  await expect(second).toBeFocused();
+  await second.press('Shift+Enter');
+  await expect(first).toBeFocused();
+  const paste = (text: string) => first.evaluate((el, value) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+  for (const invalid of ['1\n2\n3\n4', '1\nx', '1\t2']) {
+    await paste(invalid);
+    await expect(first).toHaveValue('0.3');
+    await expect(second).toHaveValue('');
+  }
+  await paste('0.1\r\n0.5\r\n1\r\n');
+  await expect(page.getByText('3 / 3 responses')).toBeVisible();
+  await expect(page.getByText('R² = 1.000000')).toBeVisible();
+  await first.blur();
+  await page.keyboard.press('Control+z');
+  await expect(first).toHaveValue('0.3');
+  await expect(second).toHaveValue('');
+  await page.getByRole('button', { name: 'Open Sample Info' }).click();
+  await expect(page.getByText('Total rows')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('samples.png'), animations: 'disabled' });
+});
+
+test('preview follows the selected section and output precision', async ({ page }, info) => {
+  await page.goto('/');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Corrections').click();
+  await expect(page.getByText('Baseline settings')).toBeVisible();
+  await page.getByLabel('Never Expire').check();
+  await expect(page.getByText('Never', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('baseline.png'), animations: 'disabled' });
+  await button('Output & Options').click();
+  await expect(page.getByText('Number format')).toBeVisible();
+  await expect(page.getByText('Scan Range & Lamp Switch')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Digits' }).click();
+  await page.getByRole('option', { name: '2', exact: true }).click();
+  await expect(page.getByText('123.46', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('format.png'), animations: 'disabled' });
 });

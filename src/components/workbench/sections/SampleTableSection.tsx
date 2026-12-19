@@ -286,7 +286,30 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
           </Typography>
         </Stack>
       ) : <>
-        <Typography variant="h2">Sample Info</Typography>
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+          <Stack direction="row" sx={{ alignItems: 'baseline', gap: 1 }}>
+            <Typography variant="h2">Sample Info</Typography>
+            <Typography variant="caption" color="text.secondary" className="tabular-nums">
+              {count(method.samples.length, 'row')}
+            </Typography>
+          </Stack>
+          <Stack direction="row" spacing={1}>
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={<PanelRight size={14} />}
+              onClick={() => {
+                setRightDockOpen(true);
+                setRightDockTab('inspector');
+              }}
+            >
+              Inspector
+            </Button>
+            <Button variant="outlined" color="inherit" startIcon={<Settings2 size={14} />} onClick={() => setFormatDraft(method.id, f)}>
+              Format Table
+            </Button>
+          </Stack>
+        </Stack>
 
         <Paper
           variant="outlined"
@@ -295,12 +318,11 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
-            justifyContent: 'space-between',
             gap: 1,
             borderColor: 'divider',
           }}
         >
-          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
               <Box component="label" htmlFor="sample-count-input" className="wb-field-label">
                 Samples
@@ -321,13 +343,15 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
                   if (countDraft !== undefined) handleSampleCountChange(Number(countDraft));
                   setCountDraft(undefined);
                 }}
-                sx={{ width: 80 }}
+                sx={{ width: 68 }}
               />
             </Stack>
             <Divider orientation="vertical" flexItem />
             <Button variant="contained" startIcon={<Plus size={14} />} disabled={locked} onClick={handleAddSample}>
               Add Row
             </Button>
+          </Stack>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Button variant="outlined" color="inherit" startIcon={<Copy size={13} />} disabled={locked || selected < 0} onClick={handleDuplicate}>
               Duplicate
             </Button>
@@ -338,32 +362,16 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
                 </Button>
               </span>
             </Tooltip>
-            <Divider orientation="vertical" flexItem />
-            <Button variant="outlined" color="inherit" disabled={locked || selected < 0} aria-label="Move row up" onClick={() => move(selected, selected - 1)} sx={{ minWidth: 32, px: 0.75 }}>
+          </Stack>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            <Button variant="outlined" color="inherit" disabled={locked || selected <= 0} aria-label="Move row up" onClick={() => move(selected, selected - 1)} sx={{ minWidth: 32, px: 0.75 }}>
               <ArrowUp size={14} />
             </Button>
-            <Button variant="outlined" color="inherit" disabled={locked || selected < 0} aria-label="Move row down" onClick={() => move(selected, selected + 1)} sx={{ minWidth: 32, px: 0.75 }}>
+            <Button variant="outlined" color="inherit" disabled={locked || selected < 0 || selected === blocks.length - 1} aria-label="Move row down" onClick={() => move(selected, selected + 1)} sx={{ minWidth: 32, px: 0.75 }}>
               <ArrowDown size={14} />
             </Button>
             <Button variant="outlined" color="error" startIcon={<Trash2 size={13} />} disabled={locked || selected < 0} onClick={handleDelete}>
               Remove
-            </Button>
-          </Stack>
-
-          <Stack direction="row" spacing={1}>
-            <Button
-              variant="outlined"
-              color="inherit"
-              startIcon={<PanelRight size={14} />}
-              onClick={() => {
-                setRightDockOpen(true);
-                setRightDockTab('inspector');
-              }}
-            >
-              Inspector
-            </Button>
-            <Button variant="outlined" color="inherit" startIcon={<Settings2 size={14} />} onClick={() => setFormatDraft(method.id, f)}>
-              Format Table
             </Button>
           </Stack>
         </Paper>

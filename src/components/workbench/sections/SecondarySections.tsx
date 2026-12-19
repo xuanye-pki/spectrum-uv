@@ -30,8 +30,8 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
         <Alert severity="info">Energy mode ({method.dataCollection.ordinateType}) disables baseline corrections.</Alert>
       )}
 
-      <FormCardGrid minTwoColWidth={680}>
-        <FormSectionCard title="Baseline Determination">
+      <FormCardGrid minTwoColWidth={680} sx={{ alignItems: 'start' }}>
+        <FormSectionCard title="Baseline Determination" contentSx={{ containerType: 'inline-size' }}>
           <FormSelect
             label="Collection Mode"
             disabled={disabled}
@@ -50,7 +50,7 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
 
           <Divider />
 
-          <Stack spacing={0.75}>
+          <Stack sx={{ gap: 1.5, '@container (min-width: 510px)': { flexDirection: 'row', flexWrap: 'wrap' } }}>
             <FormControlLabel
               control={
                 <Checkbox
@@ -82,55 +82,60 @@ export function CorrectionsSection({ method, readOnly }: SectionProps) {
           </Stack>
         </FormSectionCard>
 
-        <FormSectionCard title="Baseline Expiration">
-          <FormControlLabel
-            control={
-              <Checkbox
-                disabled={disabled}
-                checked={c.neverExpire}
-                onChange={(e) =>
-                  mutateActiveMethod((m) => {
-                    m.correction.neverExpire = e.target.checked;
-                    delete m.expirationDraft;
-                  })
-                }
-              />
-            }
-            label="Never Expire"
-          />
+        <FormSectionCard title="Baseline Expiration" contentSx={{ containerType: 'inline-size' }}>
+          <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'start',
+            '@container (min-width: 350px)': { gridTemplateColumns: 'auto minmax(0, 240px)', justifyContent: 'start',
+              '& .MuiFormControlLabel-root': { mt: 'calc(18px + var(--wb-label-gap))', minHeight: 'var(--wb-control)' },
+            } }}>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  disabled={disabled}
+                  checked={c.neverExpire}
+                  onChange={(e) =>
+                    mutateActiveMethod((m) => {
+                      m.correction.neverExpire = e.target.checked;
+                      delete m.expirationDraft;
+                    })
+                  }
+                />
+              }
+              label="Never Expire"
+            />
 
-          <FormUnitInput
-            label="Expires In"
-            disabled={disabled || c.neverExpire}
-            min={1}
-            id="baseline-expiration"
-            step={1}
-            value={disabled || c.neverExpire ? c.expireTime : method.expirationDraft ?? c.expireTime}
-            error={!disabled && !c.neverExpire && method.expirationDraft !== undefined && 'Enter a positive whole number'}
-            onValueChange={(raw) =>
-              mutateActiveMethod((m) => {
-                const value = Number(raw);
-                if (Number.isSafeInteger(value) && value > 0) {
-                  m.correction.expireTime = value;
-                  delete m.expirationDraft;
-                } else {
-                  m.expirationDraft = raw;
-                }
-              })
-            }
-            unitValue={c.expireUnit}
-            onUnitChange={(unit) =>
-              mutateActiveMethod((m) => {
-                m.correction.expireUnit = unit;
-              })
-            }
-            unitOptions={[
-              { value: 'hours', label: 'Hours' },
-              { value: 'days', label: 'Days' },
-            ]}
-            unitWidth={102}
-            sx={{ maxWidth: 240 }}
-          />
+            <FormUnitInput
+              label="Expires In"
+              disabled={disabled || c.neverExpire}
+              min={1}
+              id="baseline-expiration"
+              step={1}
+              value={disabled || c.neverExpire ? c.expireTime : method.expirationDraft ?? c.expireTime}
+              error={!disabled && !c.neverExpire && method.expirationDraft !== undefined && 'Enter a positive whole number'}
+              onValueChange={(raw) =>
+                mutateActiveMethod((m) => {
+                  const value = Number(raw);
+                  if (Number.isSafeInteger(value) && value > 0) {
+                    m.correction.expireTime = value;
+                    delete m.expirationDraft;
+                  } else {
+                    m.expirationDraft = raw;
+                  }
+                })
+              }
+              unitValue={c.expireUnit}
+              onUnitChange={(unit) =>
+                mutateActiveMethod((m) => {
+                  m.correction.expireUnit = unit;
+                })
+              }
+              unitOptions={[
+                { value: 'hours', label: 'Hours' },
+                { value: 'days', label: 'Days' },
+              ]}
+              unitWidth={102}
+              sx={{ maxWidth: 240 }}
+            />
+          </Box>
         </FormSectionCard>
       </FormCardGrid>
     </Stack>
@@ -148,40 +153,42 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
     <Stack spacing={2} sx={{ maxWidth: 960 }}>
       <Typography variant="h2">Output & Display Options</Typography>
 
-      <FormCardGrid minTwoColWidth={680}>
-        <FormSectionCard title="Report & Archiving">
-          <FormSelect
-            label="Report Template"
-            disabled={readOnly}
-            value={o.reportTemplate}
-            options={[
-              { value: 'Standard_Quant_Report_v2', label: 'Standard_Quant_Report (rev. 2)' },
-              { value: 'USP_UV_Compliance_Report', label: 'USP_UV_Compliance_Report' },
-              { value: 'Compact_Summary_A4', label: 'Compact_Summary_A4' },
-            ]}
-            onChange={(val) =>
-              mutateActiveMethod((m) => {
-                m.options.reportTemplate = val;
-              })
-            }
-          />
+      <FormCardGrid minTwoColWidth={680} sx={{ alignItems: 'start' }}>
+        <FormSectionCard title="Report & Archiving" contentSx={{ containerType: 'inline-size' }}>
+          <Box sx={{ display: 'grid', gap: 'var(--wb-field-gap)',
+            '@container (min-width: 500px)': { gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr)' } }}>
+            <FormSelect
+              label="Report Template"
+              disabled={readOnly}
+              value={o.reportTemplate}
+              options={[
+                { value: 'Standard_Quant_Report_v2', label: 'Standard_Quant_Report (rev. 2)' },
+                { value: 'USP_UV_Compliance_Report', label: 'USP_UV_Compliance_Report' },
+                { value: 'Compact_Summary_A4', label: 'Compact_Summary_A4' },
+              ]}
+              onChange={(val) =>
+                mutateActiveMethod((m) => {
+                  m.options.reportTemplate = val;
+                })
+              }
+            />
 
-          <FormSelect
-            label="Print / Export Frequency"
-            disabled={readOnly}
-            value={o.printFreq}
-            options={[
-              { value: 'OnDemand', label: 'On Demand' },
-              { value: 'AfterEachSample', label: 'After Each Sample' },
-              { value: 'WhenTaskCompleted', label: 'When Task Completed' },
-            ]}
-            onChange={(val) =>
-              mutateActiveMethod((m) => {
-                m.options.printFreq = val;
-              })
-            }
-          />
-
+            <FormSelect
+              label="Print / Export Frequency"
+              disabled={readOnly}
+              value={o.printFreq}
+              options={[
+                { value: 'OnDemand', label: 'On Demand' },
+                { value: 'AfterEachSample', label: 'After Each Sample' },
+                { value: 'WhenTaskCompleted', label: 'When Task Completed' },
+              ]}
+              onChange={(val) =>
+                mutateActiveMethod((m) => {
+                  m.options.printFreq = val;
+                })
+              }
+            />
+          </Box>
           <Divider />
 
           <FormControlLabel
@@ -196,7 +203,7 @@ export function OutputOptionsSection({ method, readOnly }: SectionProps) {
                 }
               />
             }
-            label="Print to Database"
+            label="Save to Database"
           />
         </FormSectionCard>
 

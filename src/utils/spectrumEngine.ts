@@ -797,7 +797,7 @@ export function executeProcessingPipeline(
       }
     });
 
-    if (allVals.some(Number.isFinite)) {
+    if (allKeys.length > 0) {
       globalAlignedVectors[col.name] = { keys: allKeys, values: allVals, scope: 'all' };
     }
     for (const [tName, entry] of Object.entries(byType)) {
@@ -998,16 +998,21 @@ export function executeProcessingPipeline(
       const key = ref.name.toLowerCase();
       nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
     }
+    const metadataByVar: Record<string, Record<string, number>> = {};
     for (const ref of refLibrary) {
       if ((nameCounts.get(ref.name.toLowerCase()) ?? 0) !== 1) continue;
       sharedSpectra[ref.name] = resolveReferenceSpectrumPoints(ref, xs);
+      // Imported/library reference spectra do not carry the active method's instrument slit/speed metadata
+      metadataByVar[ref.name] = {};
     }
     for (const binding of step.params.spectra) {
       const rec = refLibrary.find((r) => r.id === binding.spectrumId);
       if (rec) {
         sharedSpectra[binding.name] = resolveReferenceSpectrumPoints(rec, xs);
+        metadataByVar[binding.name] = {};
       } else {
         delete sharedSpectra[binding.name];
+        delete metadataByVar[binding.name];
         stepErrors.push({
           stepId: step.id,
           stepName: step.name,
@@ -1027,41 +1032,60 @@ export function executeProcessingPipeline(
 
     const varKey = step.params.variableName.trim();
     const canExportVar = Boolean(varKey) && !reservedVarNames.has(varKey.toLowerCase());
-    const eqAlignedValues: number[] = rows.map(() => NaN);
+    const isScalarTarget =
+      targetAnalysis.targetTable === 'SampleCustom' || targetAnalysis.targetTable === 'StandardCustom';
     let capturedExprVector: AlignedNumericVector | undefined;
 
     rows.forEach((row, i) => {
       const rowSpec = rowSpectra[i] ?? currentMain;
       const rowDisc = rowDiscrete[i];
+      const rowSpectraByVar: Record<string, SpectrumPoint[]> = {
+        ...sharedSpectra,
+        All: rowSpec,
+        Sample: row.type === 'Sample' ? rowSpec : sharedSpectra.Sample,
+        Standard: row.type === 'Standard' ? rowSpec : sharedSpectra.Standard,
+        Blank: row.type === 'Blank' ? rowSpec : sharedSpectra.Blank,
+        Control: row.type === 'Control' ? rowSpec : sharedSpectra.Control,
+      };
+      const rowDiscreteByVar: Record<string, Map<number, number>> | undefined =
+        isDiscrete && wls.length
+          ? {
+              ...sharedDiscrete,
+              All: rowDisc,
+              Sample: row.type === 'Sample' ? rowDisc : sharedDiscrete.Sample,
+              Standard: row.type === 'Standard' ? rowDisc : sharedDiscrete.Standard,
+              Blank: row.type === 'Blank' ? rowDisc : sharedDiscrete.Blank,
+              Control: row.type === 'Control' ? rowDisc : sharedDiscrete.Control,
+            }
+          : undefined;
+      for (const tCol of tagCols) {
+        const tagVal = cellValue(row, tCol.key, m.tableFormat).trim();
+        if (tagVal && tagVal in sharedSpectra) {
+          rowSpectraByVar[tagVal] = rowSpec;
+          if (rowDiscreteByVar) {
+            rowDiscreteByVar[tagVal] = rowDisc;
+          }
+        }
+      }
+
       const detail = evaluateEquationDetailed(step.params.content, {
+        currentRowKey: rowKeys[i],
         spectrum: rowSpec,
-        spectraByVar: {
-          ...sharedSpectra,
-          All: rowSpec,
-          // When evaluating on a Sample row, [Sample] uses this row; on other rows, uses Sample group mean
-          Sample: row.type === 'Sample' ? rowSpec : sharedSpectra.Sample,
-        },
+        spectraByVar: rowSpectraByVar,
         spectraVectorByVar: sharedSpectraVectors,
         discretePoints: isDiscrete && wls.length ? rowDisc : undefined,
-        discreteByVar:
-          isDiscrete && wls.length
-            ? {
-                ...sharedDiscrete,
-                All: rowDisc,
-                Sample: row.type === 'Sample' ? rowDisc : sharedDiscrete.Sample,
-              }
-            : undefined,
+        discreteByVar: rowDiscreteByVar,
         numericVars: rowNumericVars[i],
         alignedVectors: globalAlignedVectors,
         metadata,
+        metadataByVar,
       });
       const val = detail.value;
-      if (!capturedExprVector && detail.vector && detail.vector.values.some(Number.isFinite)) {
+      if (!capturedExprVector && detail.resultType === 'NumericVector' && detail.vector) {
         capturedExprVector = detail.vector;
       }
 
       if (val !== null) {
-        eqAlignedValues[i] = val;
         if (canExportVar) {
           rowNumericVars[i][varKey] = val;
         }
@@ -1070,7 +1094,7 @@ export function executeProcessingPipeline(
       if (!includeInDisplay) return;
       const formatted =
         val !== null ? formatDecimalNumber(val, step.params.equationResult.decimalSetting) : '—';
-      // Invalid results must never trigger Pass/Fail conditional formatting
+      // Invalid or non-applicable results must never trigger Pass/Fail conditional formatting
       const condFmt =
         val !== null
           ? evaluateConditionRule(
@@ -1094,20 +1118,11 @@ export function executeProcessingPipeline(
       });
     });
 
-    if (canExportVar) {
-      if (capturedExprVector) {
-        globalAlignedVectors[varKey] = capturedExprVector;
-      } else if (eqAlignedValues.some(Number.isFinite)) {
-        const eqScope =
-          targetAnalysis.targetTable === 'Standard' || targetAnalysis.targetTable === 'StandardResult'
-            ? 'standard'
-            : 'all';
-        globalAlignedVectors[varKey] = {
-          keys: rowKeys,
-          values: eqAlignedValues,
-          scope: eqScope,
-        };
-      }
+    // Only export true NumericVector equations into globalAlignedVectors.
+    // Scalar summary equations (SampleCustom / StandardCustom) remain scalars in rowNumericVars
+    // so downstream stats like SD([MeanEq]) match nested SD(Mean(...)) instead of seeing repeated rows.
+    if (canExportVar && !isScalarTarget && capturedExprVector) {
+      globalAlignedVectors[varKey] = capturedExprVector;
     }
   };
 

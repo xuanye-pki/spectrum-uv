@@ -1222,6 +1222,19 @@ export function analyzeEquationTargetTable(
           for (let i = 1; i < argStates.length; i++) {
             merged = mergeTargetStates(merged, argStates[i]);
           }
+          if (merged.pending) return merged;
+          // Yval([NumericVector], index) extracts a single element just like Index([NumericVector], index)
+          if (lower === 'yval' && first.valueKind !== 'spectrum' && first.granularity !== 'scalar') {
+            const nextGran: EquationVariableGranularity =
+              merged.granularity === 'nestedVector' ? 'vector' : 'scalar';
+            return {
+              domain: merged.domain,
+              granularity: nextGran,
+              valueKind: 'number',
+              hasResult: true,
+              pending: false,
+            };
+          }
           return { ...merged, valueKind: 'number', hasResult: true };
         }
 
@@ -1232,8 +1245,14 @@ export function analyzeEquationTargetTable(
           }
           if (combined.pending) return combined;
 
-          // Mean([All]) / SD([All]) on a Spectrum variable reduces each spectrum's points -> still per-sample vector
-          if (argStates[0].valueKind === 'spectrum' && argStates.length === 1) {
+          // Mean([All]) / Mean([Sample], x1, x2) / SD([All]) / RMS([All]) / Index([Sample], k) on a Spectrum variable
+          // reduces or samples each spectrum -> preserves spectrum granularity (per-sample vector or scalar for single spectrum)
+          if (
+            argStates[0].valueKind === 'spectrum' &&
+            (argStates.length === 1 ||
+              (lower === 'mean' && argStates.length <= 3) ||
+              (lower === 'index' && argStates.length === 2))
+          ) {
             return {
               ...combined,
               valueKind: 'number',

@@ -1391,7 +1391,16 @@ export interface AlignedSpectrumVector {
   entries: AlignedSpectrumEntry[];
 }
 
+export type EquationRuntimeValueType =
+  | 'Scalar'
+  | 'NumericVector'
+  | 'Spectrum'
+  | 'SpectrumVector'
+  | 'NestedVector'
+  | 'Invalid';
+
 export interface SampleEvaluationContext {
+  currentRowKey?: string;
   spectrum: SpectrumSample[];
   spectraByVar?: Record<string, SpectrumSample[]>;
   spectraVectorByVar?: Record<string, AlignedSpectrumVector>;
@@ -1401,12 +1410,15 @@ export interface SampleEvaluationContext {
   numericVectors?: Record<string, number[]>;
   alignedVectors?: Record<string, AlignedNumericVector>;
   metadata?: Record<string, number>;
+  metadataByVar?: Record<string, Record<string, number>>;
 }
 
 export interface EquationEvaluationDetail {
   value: number | null;
   reason?: string;
   vector?: AlignedNumericVector;
+  resultType?: EquationRuntimeValueType;
+  rowApplicable?: boolean;
 }
 
 /**
@@ -1586,19 +1598,44 @@ function alignTwoVectors(
 }
 
 type EvalValue =
-  | { kind: 'number'; val: number; vector?: AlignedNumericVector }
+  | { kind: 'scalar'; val: number }
+  | {
+      kind: 'numericVector';
+      val: number;
+      rowApplicable: boolean;
+      vector: AlignedNumericVector;
+      name?: string;
+    }
   | {
       kind: 'spectrum';
       points: SpectrumSample[];
       discrete?: Map<number, number>;
       name: string;
-      spectrumVector?: AlignedSpectrumVector;
     }
-  | { kind: 'vector'; vector: AlignedNumericVector; name: string }
-  | { kind: 'string'; val: string };
+  | {
+      kind: 'spectrumVector';
+      points: SpectrumSample[];
+      discrete?: Map<number, number>;
+      name: string;
+      spectrumVector: AlignedSpectrumVector;
+    }
+  | { kind: 'string'; val: string }
+  | { kind: 'invalid'; reason?: string };
 
 function isReferenceBroadcastScope(scope: string): boolean {
   return scope === 'blank' || scope === 'control';
+}
+
+function referenceBroadcastScalar(vec: AlignedNumericVector): number {
+  let sum = 0;
+  let count = 0;
+  for (const v of vec.values) {
+    if (Number.isFinite(v)) {
+      sum += v;
+      count++;
+    }
+  }
+  return count > 0 ? sum / count : NaN;
 }
 
 export function evaluateEquationDetailed(
@@ -1647,6 +1684,16 @@ export function evaluateEquationDetailed(
   }
 
   const vecLookup = new Map<string, AlignedNumericVector>();
+  const metadataByVarLookup = new Map<string, Record<string, number>>();
+  if (ctx.metadataByVar) {
+    for (const [k, meta] of Object.entries(ctx.metadataByVar)) {
+      const normalized: Record<string, number> = {};
+      for (const [mk, mv] of Object.entries(meta)) {
+        normalized[mk.toLowerCase()] = mv;
+      }
+      metadataByVarLookup.set(k.toLowerCase(), normalized);
+    }
+  }
   if (ctx.numericVectors) {
     for (const [k, vals] of Object.entries(ctx.numericVectors)) {
       vecLookup.set(k.toLowerCase(), {
@@ -1700,16 +1747,22 @@ export function evaluateEquationDetailed(
     return y;
   };
 
-  const toNumber = (v: EvalValue): number => {
-    if (v.kind === 'number') return v.val;
+  const makeInvalid = (reason?: string): EvalValue => {
+    if (reason) noteReason(reason);
+    return { kind: 'invalid', reason: reason ?? firstReason };
+  };
+
+  const toNumber = (v: EvalValue | undefined): number => {
+    if (!v) return NaN;
+    if (v.kind === 'scalar') return v.val;
+    if (v.kind === 'numericVector') return v.rowApplicable ? v.val : NaN;
     return NaN;
   };
 
   const getAlignedVector = (v: EvalValue | undefined): AlignedNumericVector | null => {
     if (!v) return null;
-    if (v.kind === 'vector') return v.vector;
-    if (v.kind === 'number' && v.vector) return v.vector;
-    if (v.kind === 'spectrum') {
+    if (v.kind === 'numericVector') return v.vector;
+    if (v.kind === 'spectrum' || v.kind === 'spectrumVector') {
       return {
         keys: v.points.map((p, idx) => `${idx}:${p.x}`),
         values: v.points.map((p) => p.y),
@@ -1720,31 +1773,47 @@ export function evaluateEquationDetailed(
   };
 
   const toFiniteVector = (v: EvalValue | undefined): number[] => {
-    if (!v) return [];
+    if (!v || v.kind === 'invalid') return [];
     const aligned = getAlignedVector(v);
     if (aligned) return aligned.values.filter(Number.isFinite);
-    if (v.kind === 'number' && Number.isFinite(v.val)) return [v.val];
+    if (v.kind === 'scalar' && Number.isFinite(v.val)) return [v.val];
     return [];
   };
 
   const resolveSpectrumArg = (
     arg?: EvalValue
-  ): {
-    points: SpectrumSample[];
-    discrete?: Map<number, number>;
-    label: string;
-    spectrumVector?: AlignedSpectrumVector;
-  } => {
+  ):
+    | {
+        ok: true;
+        points: SpectrumSample[];
+        discrete?: Map<number, number>;
+        label: string;
+        spectrumVector?: AlignedSpectrumVector;
+      }
+    | { ok: false; reason?: string } => {
     if (!arg) {
       return {
+        ok: true,
         points: ctx.spectrum,
         discrete: ctx.discretePoints,
         label: 'All',
         spectrumVector: spectraVecLookup.get('all'),
       };
     }
+    if (arg.kind === 'invalid') {
+      return { ok: false, reason: arg.reason };
+    }
     if (arg.kind === 'spectrum') {
       return {
+        ok: true,
+        points: arg.points,
+        discrete: arg.discrete,
+        label: arg.name,
+      };
+    }
+    if (arg.kind === 'spectrumVector') {
+      return {
+        ok: true,
         points: arg.points,
         discrete: arg.discrete,
         label: arg.name,
@@ -1754,48 +1823,184 @@ export function evaluateEquationDetailed(
     if (arg.kind === 'string') {
       const lower = arg.val.toLowerCase();
       const matched = spectraLookup.get(lower);
-      if (matched) return { points: matched, discrete: discreteLookup.get(lower), label: arg.val };
-      noteReason(`Reference spectrum "${arg.val}" is unavailable.`);
-      return { points: [], discrete: undefined, label: arg.val };
+      if (matched) {
+        return { ok: true, points: matched, discrete: discreteLookup.get(lower), label: arg.val };
+      }
+      const msg = `Reference spectrum "${arg.val}" is unavailable.`;
+      noteReason(msg);
+      return { ok: false, reason: msg };
     }
-    return { points: [], discrete: undefined, label: 'spectrum' };
+    const msg = 'Expected a spectrum operand.';
+    noteReason(msg);
+    return { ok: false, reason: msg };
   };
 
   /**
-   * Evaluates a spectral-to-number function on BOTH the current row's spectrum AND
-   * (when the argument is a sample-group spectrum vector like [Sample] or [All]) across
-   * every member spectrum in that group, preserving AlignedNumericVector identity so
-   * nested aggregates like Mean(Yval([Sample], 260)) match multi-step equations identically.
+   * Evaluates a spectral-to-number function with full sample-identity alignment across
+   * BOTH spectrum vectors ([Sample], [Standard], [Blank], [Control], [All], tags) AND
+   * dynamic numeric vector arguments ([Factor.Sample], custom numeric columns, upstream equations).
+   * Guarantees the displayed per-row value matches the exact member entry in the returned vector.
    */
   const evalSpectralNumericFn = (
     specArg: EvalValue | undefined,
+    extraArgs: ReadonlyArray<EvalValue | undefined>,
     computeOne: (
       pts: SpectrumSample[],
       discrete: Map<number, number> | undefined,
       label: string,
+      nums: number[],
       recordErrors: boolean
     ) => number
   ): EvalValue => {
-    const resolved = resolveSpectrumArg(specArg);
-    const scalarVal = computeOne(resolved.points, resolved.discrete, resolved.label, true);
-    if (resolved.spectrumVector && resolved.spectrumVector.entries.length > 0) {
-      const keys: string[] = [];
-      const values: number[] = [];
-      for (const entry of resolved.spectrumVector.entries) {
-        keys.push(entry.key);
-        values.push(computeOne(entry.points, entry.discrete, resolved.label, false));
+    for (const extra of extraArgs) {
+      if (extra?.kind === 'invalid') {
+        return makeInvalid(extra.reason);
       }
-      return {
-        kind: 'number',
-        val: scalarVal,
-        vector: {
-          keys,
-          values,
-          scope: resolved.spectrumVector.scope,
-        },
-      };
     }
-    return { kind: 'number', val: scalarVal };
+
+    const resolved = resolveSpectrumArg(specArg);
+    if (!resolved.ok) {
+      return makeInvalid(resolved.reason);
+    }
+
+    type ExtraSlot =
+      | { mode: 'scalar'; val: number }
+      | { mode: 'vector'; vector: AlignedNumericVector; map: Map<string, number>; fallbackVal: number };
+
+    const slots: ExtraSlot[] = [];
+    let hasVectorExtra = false;
+    for (const extra of extraArgs) {
+      if (!extra) {
+        slots.push({ mode: 'scalar', val: NaN });
+      } else if (extra.kind === 'scalar') {
+        slots.push({ mode: 'scalar', val: extra.val });
+      } else if (extra.kind === 'numericVector') {
+        hasVectorExtra = true;
+        const map = new Map<string, number>();
+        for (let i = 0; i < extra.vector.keys.length; i++) {
+          map.set(extra.vector.keys[i], extra.vector.values[i]);
+        }
+        slots.push({
+          mode: 'vector',
+          vector: extra.vector,
+          map,
+          fallbackVal: extra.rowApplicable ? extra.val : NaN,
+        });
+      } else {
+        return makeInvalid('Spectral function numeric argument must be a number or numeric column.');
+      }
+    }
+
+    const specVec = resolved.spectrumVector;
+    const isVectorSpectrum = specVec !== undefined;
+
+    // Pure single spectrum + scalar numeric arguments -> Scalar
+    if (!isVectorSpectrum && !hasVectorExtra) {
+      const nums = slots.map((s) => (s.mode === 'scalar' ? s.val : s.fallbackVal));
+      const val = computeOne(resolved.points, resolved.discrete, resolved.label, nums, true);
+      return Number.isFinite(val) ? { kind: 'scalar', val } : makeInvalid();
+    }
+
+    if (isVectorSpectrum && specVec.entries.length === 0) {
+      return makeInvalid(`Spectrum "${resolved.label}" has no available data.`);
+    }
+
+    // Build aligned sample-identity domain across spectrumVector and all vector numeric args
+    const specByKey = new Map<string, AlignedSpectrumEntry>();
+    let domainKeys: string[] | null = null;
+    let domainScope: string | null = null;
+
+    if (isVectorSpectrum) {
+      domainKeys = specVec.entries.map((e) => e.key);
+      domainScope = specVec.scope;
+      for (const entry of specVec.entries) {
+        specByKey.set(entry.key, entry);
+      }
+    }
+
+    const broadcastSlotValues = new Map<number, number>();
+    for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
+      const slot = slots[slotIdx];
+      if (slot.mode !== 'vector') continue;
+      const v = slot.vector;
+      if (domainKeys === null || domainScope === null) {
+        domainKeys = [...v.keys];
+        domainScope = v.scope;
+        continue;
+      }
+      if (scopesCompatible(domainScope, v.scope)) {
+        if (domainScope === 'all' && v.scope !== 'all') {
+          domainKeys = v.keys.filter((k) => !isVectorSpectrum || specByKey.has(k));
+        } else if (v.scope === 'all' && domainScope !== 'all') {
+          // Keep narrower domainKeys
+        } else {
+          domainKeys = domainKeys.filter((k) => slot.map.has(k));
+        }
+        domainScope = mergedScope(domainScope, v.scope);
+      } else if (isReferenceBroadcastScope(v.scope) && !isReferenceBroadcastScope(domainScope)) {
+        broadcastSlotValues.set(slotIdx, referenceBroadcastScalar(v));
+      } else if (!isVectorSpectrum && isReferenceBroadcastScope(domainScope) && !isReferenceBroadcastScope(v.scope)) {
+        // Previous domain came only from a reference numeric vector; switch primary domain to v
+        for (let prevIdx = 0; prevIdx < slotIdx; prevIdx++) {
+          const prevSlot = slots[prevIdx];
+          if (prevSlot.mode === 'vector' && isReferenceBroadcastScope(prevSlot.vector.scope)) {
+            broadcastSlotValues.set(prevIdx, referenceBroadcastScalar(prevSlot.vector));
+          }
+        }
+        domainKeys = [...v.keys];
+        domainScope = v.scope;
+      } else {
+        return makeInvalid(`Cannot combine vectors from incompatible scopes (${domainScope} vs ${v.scope}).`);
+      }
+    }
+
+    if (!domainKeys || domainKeys.length === 0 || !domainScope) {
+      return makeInvalid('Vectors have no matching samples to align.');
+    }
+
+    const outValues: number[] = [];
+    let currentVal = NaN;
+    let currentRowMatched = false;
+
+    for (const key of domainKeys) {
+      const isCurrentRow = ctx.currentRowKey !== undefined && key === ctx.currentRowKey;
+      const entry = isVectorSpectrum ? specByKey.get(key) : undefined;
+      const pts = isVectorSpectrum ? (entry?.points ?? []) : resolved.points;
+      const disc = isVectorSpectrum ? entry?.discrete : resolved.discrete;
+      const rowNums = slots.map((slot, idx) => {
+        if (slot.mode === 'scalar') return slot.val;
+        if (broadcastSlotValues.has(idx)) return broadcastSlotValues.get(idx)!;
+        return slot.map.has(key) ? slot.map.get(key)! : NaN;
+      });
+      const y = computeOne(pts, disc, resolved.label, rowNums, isCurrentRow);
+      outValues.push(y);
+      if (isCurrentRow) {
+        currentVal = y;
+        currentRowMatched = true;
+      }
+    }
+
+    if (ctx.currentRowKey === undefined) {
+      const fallbackNums = slots.map((slot, idx) => {
+        if (slot.mode === 'scalar') return slot.val;
+        if (broadcastSlotValues.has(idx)) return broadcastSlotValues.get(idx)!;
+        return slot.fallbackVal;
+      });
+      currentVal = computeOne(resolved.points, resolved.discrete, resolved.label, fallbackNums, true);
+      currentRowMatched = true;
+    }
+
+    return {
+      kind: 'numericVector',
+      val: currentRowMatched ? currentVal : NaN,
+      rowApplicable: currentRowMatched,
+      name: resolved.label,
+      vector: {
+        keys: domainKeys,
+        values: outValues,
+        scope: domainScope,
+      },
+    };
   };
 
   const applyUnaryOpScalar = (op: '+' | '-' | 'Not', val: number): number => {
@@ -1808,7 +2013,8 @@ export function evaluateEquationDetailed(
   const applyBinaryOpScalar = (
     op: Extract<ExprNode, { type: 'binary' }>['op'],
     l: number,
-    r: number
+    r: number,
+    recErr = true
   ): number => {
     // Strict invalid propagation: NaN never turns into 0 or 1 in comparisons or logical ops
     if (!Number.isFinite(l) || !Number.isFinite(r)) return NaN;
@@ -1818,13 +2024,13 @@ export function evaluateEquationDetailed(
       case '*': return l * r;
       case '/':
         if (r === 0) {
-          noteReason('Division by zero.');
+          if (recErr) noteReason('Division by zero.');
           return NaN;
         }
         return l / r;
       case '^': {
         const res = Math.pow(l, r);
-        if (!Number.isFinite(res)) noteReason('Invalid exponentiation domain.');
+        if (!Number.isFinite(res) && recErr) noteReason('Invalid exponentiation domain.');
         return res;
       }
       case '<': return l < r ? 1 : 0;
@@ -1840,145 +2046,239 @@ export function evaluateEquationDetailed(
   };
 
   const liftUnaryMath = (arg: EvalValue | undefined, fn: (x: number) => number, domainMsg?: string): EvalValue => {
-    if (!arg) return { kind: 'number', val: NaN };
-    const safe = (x: number): number => {
+    if (!arg) return makeInvalid();
+    if (arg.kind === 'invalid') return arg;
+    const safe = (x: number, recErr: boolean): number => {
       if (!Number.isFinite(x)) return NaN;
       const out = fn(x);
-      if (!Number.isFinite(out) && domainMsg) noteReason(domainMsg);
+      if (!Number.isFinite(out) && domainMsg && recErr) noteReason(domainMsg);
       return out;
     };
-    if (arg.kind === 'vector') {
+    if (arg.kind === 'numericVector') {
+      const nextValues = arg.vector.values.map((v, idx) =>
+        safe(v, ctx.currentRowKey !== undefined && arg.vector.keys[idx] === ctx.currentRowKey)
+      );
+      const nextVal = arg.rowApplicable
+        ? ctx.currentRowKey !== undefined
+          ? nextValues[arg.vector.keys.indexOf(ctx.currentRowKey)] ?? NaN
+          : safe(arg.val, true)
+        : NaN;
       return {
-        kind: 'vector',
+        kind: 'numericVector',
         name: arg.name,
+        val: nextVal,
+        rowApplicable: arg.rowApplicable,
         vector: {
           keys: arg.vector.keys,
           scope: arg.vector.scope,
-          values: arg.vector.values.map(safe),
+          values: nextValues,
         },
       };
     }
-    if (arg.kind === 'number') {
-      return {
-        kind: 'number',
-        val: safe(arg.val),
-        vector: arg.vector
-          ? {
-              keys: arg.vector.keys,
-              scope: arg.vector.scope,
-              values: arg.vector.values.map(safe),
-            }
-          : undefined,
-      };
+    if (arg.kind === 'scalar') {
+      const out = safe(arg.val, true);
+      return Number.isFinite(out) ? { kind: 'scalar', val: out } : makeInvalid();
     }
-    return { kind: 'number', val: NaN };
+    return makeInvalid('Numeric function requires a numeric argument.');
   };
 
   const liftBinaryElementwise = (
     left: EvalValue | undefined,
     right: EvalValue | undefined,
-    opFn: (a: number, b: number) => number
+    opFn: (a: number, b: number, recErr?: boolean) => number
   ): EvalValue => {
-    if (!left || !right) return { kind: 'number', val: NaN };
-    if (left.kind === 'spectrum' || left.kind === 'string' || right.kind === 'spectrum' || right.kind === 'string') {
-      noteReason('Numeric operator cannot be applied to a spectrum or text literal.');
-      return { kind: 'number', val: NaN };
+    if (!left || !right) return makeInvalid();
+    if (left.kind === 'invalid') return left;
+    if (right.kind === 'invalid') return right;
+    if (
+      left.kind === 'spectrum' ||
+      left.kind === 'spectrumVector' ||
+      left.kind === 'string' ||
+      right.kind === 'spectrum' ||
+      right.kind === 'spectrumVector' ||
+      right.kind === 'string'
+    ) {
+      return makeInvalid('Numeric operator cannot be applied to a spectrum or text literal.');
     }
 
-    const leftVec = getAlignedVector(left);
-    const rightVec = getAlignedVector(right);
-    const leftHasScalar = left.kind === 'number';
-    const rightHasScalar = right.kind === 'number';
-    const scalarVal = leftHasScalar && rightHasScalar ? opFn(left.val, right.val) : NaN;
+    if (left.kind === 'numericVector' && right.kind === 'numericVector') {
+      const leftVec = left.vector;
+      const rightVec = right.vector;
+      // Allow reference groups ([Blank], [Control]) to broadcast their mean finite value onto primary vectors
+      if (!scopesCompatible(leftVec.scope, rightVec.scope) && isReferenceBroadcastScope(rightVec.scope)) {
+        const refVal = referenceBroadcastScalar(rightVec);
+        const nextValues = leftVec.values.map((av, idx) =>
+          opFn(av, refVal, ctx.currentRowKey !== undefined && leftVec.keys[idx] === ctx.currentRowKey)
+        );
+        const rowIdx = ctx.currentRowKey !== undefined ? leftVec.keys.indexOf(ctx.currentRowKey) : -1;
+        const rowApplicable = ctx.currentRowKey !== undefined ? rowIdx >= 0 : left.rowApplicable;
+        const val = rowApplicable
+          ? rowIdx >= 0
+            ? nextValues[rowIdx]
+            : opFn(left.val, refVal, true)
+          : NaN;
+        return {
+          kind: 'numericVector',
+          val,
+          rowApplicable,
+          name: left.name,
+          vector: { keys: leftVec.keys, scope: leftVec.scope, values: nextValues },
+        };
+      }
+      if (!scopesCompatible(leftVec.scope, rightVec.scope) && isReferenceBroadcastScope(leftVec.scope)) {
+        const refVal = referenceBroadcastScalar(leftVec);
+        const nextValues = rightVec.values.map((bv, idx) =>
+          opFn(refVal, bv, ctx.currentRowKey !== undefined && rightVec.keys[idx] === ctx.currentRowKey)
+        );
+        const rowIdx = ctx.currentRowKey !== undefined ? rightVec.keys.indexOf(ctx.currentRowKey) : -1;
+        const rowApplicable = ctx.currentRowKey !== undefined ? rowIdx >= 0 : right.rowApplicable;
+        const val = rowApplicable
+          ? rowIdx >= 0
+            ? nextValues[rowIdx]
+            : opFn(refVal, right.val, true)
+          : NaN;
+        return {
+          kind: 'numericVector',
+          val,
+          rowApplicable,
+          name: right.name,
+          vector: { keys: rightVec.keys, scope: rightVec.scope, values: nextValues },
+        };
+      }
 
-    if (leftVec && rightVec) {
-      // Allow reference groups ([Blank], [Control]) to broadcast as scalar reference against primary sample/standard vectors
-      if (
-        !scopesCompatible(leftVec.scope, rightVec.scope) &&
-        isReferenceBroadcastScope(rightVec.scope) &&
-        rightHasScalar
-      ) {
-        const nextVec: AlignedNumericVector = {
-          keys: leftVec.keys,
-          scope: leftVec.scope,
-          values: leftVec.values.map((av) => opFn(av, right.val)),
-        };
-        return leftHasScalar
-          ? { kind: 'number', val: scalarVal, vector: nextVec }
-          : { kind: 'vector', vector: nextVec, name: 'expr' };
-      }
-      if (
-        !scopesCompatible(leftVec.scope, rightVec.scope) &&
-        isReferenceBroadcastScope(leftVec.scope) &&
-        leftHasScalar
-      ) {
-        const nextVec: AlignedNumericVector = {
-          keys: rightVec.keys,
-          scope: rightVec.scope,
-          values: rightVec.values.map((bv) => opFn(left.val, bv)),
-        };
-        return rightHasScalar
-          ? { kind: 'number', val: scalarVal, vector: nextVec }
-          : { kind: 'vector', vector: nextVec, name: 'expr' };
-      }
       const aligned = alignTwoVectors(leftVec, rightVec);
       if (!aligned.ok) {
-        noteReason(aligned.reason);
-        return { kind: 'number', val: NaN };
+        return makeInvalid(aligned.reason);
       }
-      const nextVec: AlignedNumericVector = {
-        keys: aligned.keys,
-        scope: aligned.scope,
-        values: aligned.aVals.map((av, idx) => opFn(av, aligned.bVals[idx])),
+      const nextValues = aligned.aVals.map((av, idx) =>
+        opFn(av, aligned.bVals[idx], ctx.currentRowKey !== undefined && aligned.keys[idx] === ctx.currentRowKey)
+      );
+      const rowIdx = ctx.currentRowKey !== undefined ? aligned.keys.indexOf(ctx.currentRowKey) : -1;
+      const rowApplicable =
+        ctx.currentRowKey !== undefined ? rowIdx >= 0 : left.rowApplicable && right.rowApplicable;
+      const val = rowApplicable
+        ? rowIdx >= 0
+          ? nextValues[rowIdx]
+          : opFn(left.val, right.val, true)
+        : NaN;
+      return {
+        kind: 'numericVector',
+        val,
+        rowApplicable,
+        name: left.name ?? right.name,
+        vector: { keys: aligned.keys, scope: aligned.scope, values: nextValues },
       };
-      return leftHasScalar && rightHasScalar
-        ? { kind: 'number', val: scalarVal, vector: nextVec }
-        : { kind: 'vector', vector: nextVec, name: 'expr' };
     }
 
-    if (leftVec && rightHasScalar) {
-      const nextVec: AlignedNumericVector = {
-        keys: leftVec.keys,
-        scope: leftVec.scope,
-        values: leftVec.values.map((av) => opFn(av, right.val)),
+    if (left.kind === 'numericVector' && right.kind === 'scalar') {
+      const leftVec = left.vector;
+      const nextValues = leftVec.values.map((av, idx) =>
+        opFn(av, right.val, ctx.currentRowKey !== undefined && leftVec.keys[idx] === ctx.currentRowKey)
+      );
+      const rowIdx = ctx.currentRowKey !== undefined ? leftVec.keys.indexOf(ctx.currentRowKey) : -1;
+      const rowApplicable = ctx.currentRowKey !== undefined ? rowIdx >= 0 : left.rowApplicable;
+      const val = rowApplicable
+        ? rowIdx >= 0
+          ? nextValues[rowIdx]
+          : opFn(left.val, right.val, true)
+        : NaN;
+      return {
+        kind: 'numericVector',
+        val,
+        rowApplicable,
+        name: left.name,
+        vector: { keys: leftVec.keys, scope: leftVec.scope, values: nextValues },
       };
-      return leftHasScalar
-        ? { kind: 'number', val: scalarVal, vector: nextVec }
-        : { kind: 'vector', vector: nextVec, name: 'expr' };
     }
 
-    if (rightVec && leftHasScalar) {
-      const nextVec: AlignedNumericVector = {
-        keys: rightVec.keys,
-        scope: rightVec.scope,
-        values: rightVec.values.map((bv) => opFn(left.val, bv)),
+    if (right.kind === 'numericVector' && left.kind === 'scalar') {
+      const rightVec = right.vector;
+      const nextValues = rightVec.values.map((bv, idx) =>
+        opFn(left.val, bv, ctx.currentRowKey !== undefined && rightVec.keys[idx] === ctx.currentRowKey)
+      );
+      const rowIdx = ctx.currentRowKey !== undefined ? rightVec.keys.indexOf(ctx.currentRowKey) : -1;
+      const rowApplicable = ctx.currentRowKey !== undefined ? rowIdx >= 0 : right.rowApplicable;
+      const val = rowApplicable
+        ? rowIdx >= 0
+          ? nextValues[rowIdx]
+          : opFn(left.val, right.val, true)
+        : NaN;
+      return {
+        kind: 'numericVector',
+        val,
+        rowApplicable,
+        name: right.name,
+        vector: { keys: rightVec.keys, scope: rightVec.scope, values: nextValues },
       };
-      return rightHasScalar
-        ? { kind: 'number', val: scalarVal, vector: nextVec }
-        : { kind: 'vector', vector: nextVec, name: 'expr' };
     }
 
-    return { kind: 'number', val: scalarVal };
+    if (left.kind === 'scalar' && right.kind === 'scalar') {
+      const out = opFn(left.val, right.val, true);
+      return Number.isFinite(out) ? { kind: 'scalar', val: out } : makeInvalid();
+    }
+
+    return makeInvalid();
   };
 
   const evalNode = (node: ExprNode): EvalValue => {
     switch (node.type) {
       case 'number':
-        return { kind: 'number', val: node.value };
+        return { kind: 'scalar', val: node.value };
       case 'string':
         return { kind: 'string', val: node.value };
       case 'variable': {
         const lower = node.name.trim().toLowerCase();
         const hasNum = numLookup.has(lower);
         const hasVec = vecLookup.has(lower);
-        if (hasNum && hasVec) {
-          return { kind: 'number', val: numLookup.get(lower)!, vector: vecLookup.get(lower)! };
-        }
         if (hasVec) {
-          return { kind: 'vector', vector: vecLookup.get(lower)!, name: node.name };
+          const vec = vecLookup.get(lower)!;
+          if (ctx.currentRowKey !== undefined) {
+            const idx = vec.keys.indexOf(ctx.currentRowKey);
+            if (idx >= 0) {
+              return {
+                kind: 'numericVector',
+                val: vec.values[idx],
+                rowApplicable: true,
+                vector: vec,
+                name: node.name,
+              };
+            }
+            return {
+              kind: 'numericVector',
+              val: NaN,
+              rowApplicable: false,
+              vector: vec,
+              name: node.name,
+            };
+          }
+          if (hasNum) {
+            return {
+              kind: 'numericVector',
+              val: numLookup.get(lower)!,
+              rowApplicable: true,
+              vector: vec,
+              name: node.name,
+            };
+          }
+          return {
+            kind: 'numericVector',
+            val: NaN,
+            rowApplicable: false,
+            vector: vec,
+            name: node.name,
+          };
         }
         if (hasNum) {
-          return { kind: 'number', val: numLookup.get(lower)! };
+          return { kind: 'scalar', val: numLookup.get(lower)! };
+        }
+        if (spectraVecLookup.has(lower)) {
+          return {
+            kind: 'spectrumVector',
+            points: spectraLookup.get(lower) ?? [],
+            discrete: discreteLookup.get(lower),
+            name: node.name,
+            spectrumVector: spectraVecLookup.get(lower)!,
+          };
         }
         if (spectraLookup.has(lower)) {
           return {
@@ -1986,45 +2286,43 @@ export function evaluateEquationDetailed(
             points: spectraLookup.get(lower)!,
             discrete: discreteLookup.get(lower),
             name: node.name,
-            spectrumVector: spectraVecLookup.get(lower),
           };
         }
-        noteReason(`Variable "[${node.name}]" has no value for this sample.`);
-        return { kind: 'number', val: NaN };
+        return makeInvalid(`Variable "[${node.name}]" has no value for this sample.`);
       }
       case 'unary': {
         const operand = evalNode(node.operand);
-        if (operand.kind === 'vector') {
+        if (operand.kind === 'invalid') return operand;
+        if (operand.kind === 'numericVector') {
+          const nextValues = operand.vector.values.map((v) => applyUnaryOpScalar(node.op, v));
+          const rowIdx = ctx.currentRowKey !== undefined ? operand.vector.keys.indexOf(ctx.currentRowKey) : -1;
+          const nextVal = operand.rowApplicable
+            ? rowIdx >= 0
+              ? nextValues[rowIdx]
+              : applyUnaryOpScalar(node.op, operand.val)
+            : NaN;
           return {
-            kind: 'vector',
+            kind: 'numericVector',
             name: operand.name,
+            val: nextVal,
+            rowApplicable: operand.rowApplicable,
             vector: {
               keys: operand.vector.keys,
               scope: operand.vector.scope,
-              values: operand.vector.values.map((v) => applyUnaryOpScalar(node.op, v)),
+              values: nextValues,
             },
           };
         }
-        if (operand.kind === 'number') {
-          return {
-            kind: 'number',
-            val: applyUnaryOpScalar(node.op, operand.val),
-            vector: operand.vector
-              ? {
-                  keys: operand.vector.keys,
-                  scope: operand.vector.scope,
-                  values: operand.vector.values.map((v) => applyUnaryOpScalar(node.op, v)),
-                }
-              : undefined,
-          };
+        if (operand.kind === 'scalar') {
+          const out = applyUnaryOpScalar(node.op, operand.val);
+          return Number.isFinite(out) ? { kind: 'scalar', val: out } : makeInvalid();
         }
-        noteReason(`Unary "${node.op}" requires a numeric operand.`);
-        return { kind: 'number', val: NaN };
+        return makeInvalid(`Unary "${node.op}" requires a numeric operand.`);
       }
       case 'binary': {
         const left = evalNode(node.left);
         const right = evalNode(node.right);
-        return liftBinaryElementwise(left, right, (a, b) => applyBinaryOpScalar(node.op, a, b));
+        return liftBinaryElementwise(left, right, (a, b, recErr) => applyBinaryOpScalar(node.op, a, b, recErr));
       }
       case 'call': {
         const args = node.args.map(evalNode);
@@ -2033,373 +2331,482 @@ export function evaluateEquationDetailed(
 
         switch (fnName) {
           case 'yval': {
-            if (args[0]?.kind === 'vector') {
+            if (args[0]?.kind === 'numericVector') {
+              if (args[1]?.kind === 'invalid') return args[1];
               const idx1 = Math.round(numArg(1)) - 1;
               const vals = args[0].vector.values;
               const out = idx1 >= 0 && idx1 < vals.length ? vals[idx1] : NaN;
-              if (!Number.isFinite(out)) noteReason(`Index ${idx1 + 1} is out of bounds for [${args[0].name}].`);
-              return { kind: 'number', val: out };
+              if (!Number.isFinite(out)) {
+                return makeInvalid(`Index ${idx1 + 1} is out of bounds for [${args[0].name ?? 'vector'}].`);
+              }
+              return { kind: 'scalar', val: out };
             }
-            if (args[0]?.kind === 'number' && args[0].vector) {
-              const idx1 = Math.round(numArg(1)) - 1;
-              const vals = args[0].vector.values;
-              const out = idx1 >= 0 && idx1 < vals.length ? vals[idx1] : NaN;
-              if (!Number.isFinite(out)) noteReason(`Index ${idx1 + 1} is out of bounds.`);
-              return { kind: 'number', val: out };
-            }
-            const xTarget = numArg(1);
-            return evalSpectralNumericFn(args[0], (pts, disc, label, recErr) =>
-              lookupY(pts, disc, xTarget, label, recErr)
+            return evalSpectralNumericFn(args[0], [args[1]], (pts, disc, label, nums, recErr) =>
+              lookupY(pts, disc, nums[0], label, recErr)
             );
           }
           case 'ymax': {
             const hasStart = args.length >= 2;
             const hasEnd = args.length >= 3;
-            const x1 = numArg(1);
-            const x2 = numArg(2);
-            return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-              const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [hasStart ? args[1] : undefined, hasEnd ? args[2] : undefined],
+              (pts, _disc, label, nums, recErr) => {
+                const sliced = sliceRangeStrict(pts, hasStart, nums[0], hasEnd, nums[1], label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                if (!sliced.points.length) {
+                  if (recErr) noteReason(`No data points in requested range for "${label}".`);
+                  return NaN;
+                }
+                let best = sliced.points[0].y;
+                for (let i = 1; i < sliced.points.length; i++) if (sliced.points[i].y > best) best = sliced.points[i].y;
+                return best;
               }
-              if (!sliced.points.length) {
-                if (recErr) noteReason(`No data points in requested range for "${label}".`);
-                return NaN;
-              }
-              let best = sliced.points[0].y;
-              for (let i = 1; i < sliced.points.length; i++) if (sliced.points[i].y > best) best = sliced.points[i].y;
-              return best;
-            });
+            );
           }
           case 'ymin': {
             const hasStart = args.length >= 2;
             const hasEnd = args.length >= 3;
-            const x1 = numArg(1);
-            const x2 = numArg(2);
-            return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-              const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [hasStart ? args[1] : undefined, hasEnd ? args[2] : undefined],
+              (pts, _disc, label, nums, recErr) => {
+                const sliced = sliceRangeStrict(pts, hasStart, nums[0], hasEnd, nums[1], label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                if (!sliced.points.length) {
+                  if (recErr) noteReason(`No data points in requested range for "${label}".`);
+                  return NaN;
+                }
+                let best = sliced.points[0].y;
+                for (let i = 1; i < sliced.points.length; i++) if (sliced.points[i].y < best) best = sliced.points[i].y;
+                return best;
               }
-              if (!sliced.points.length) {
-                if (recErr) noteReason(`No data points in requested range for "${label}".`);
-                return NaN;
-              }
-              let best = sliced.points[0].y;
-              for (let i = 1; i < sliced.points.length; i++) if (sliced.points[i].y < best) best = sliced.points[i].y;
-              return best;
-            });
+            );
           }
           case 'xymax': {
             const hasStart = args.length >= 2;
             const hasEnd = args.length >= 3;
-            const x1 = numArg(1);
-            const x2 = numArg(2);
-            return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-              const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [hasStart ? args[1] : undefined, hasEnd ? args[2] : undefined],
+              (pts, _disc, label, nums, recErr) => {
+                const sliced = sliceRangeStrict(pts, hasStart, nums[0], hasEnd, nums[1], label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                if (!sliced.points.length) {
+                  if (recErr) noteReason(`No data points in requested range for "${label}".`);
+                  return NaN;
+                }
+                return sliced.points.reduce((best, p) => (p.y > best.y ? p : best), sliced.points[0]).x;
               }
-              if (!sliced.points.length) {
-                if (recErr) noteReason(`No data points in requested range for "${label}".`);
-                return NaN;
-              }
-              return sliced.points.reduce((best, p) => (p.y > best.y ? p : best), sliced.points[0]).x;
-            });
+            );
           }
           case 'xymin': {
             const hasStart = args.length >= 2;
             const hasEnd = args.length >= 3;
-            const x1 = numArg(1);
-            const x2 = numArg(2);
-            return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-              const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [hasStart ? args[1] : undefined, hasEnd ? args[2] : undefined],
+              (pts, _disc, label, nums, recErr) => {
+                const sliced = sliceRangeStrict(pts, hasStart, nums[0], hasEnd, nums[1], label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                if (!sliced.points.length) {
+                  if (recErr) noteReason(`No data points in requested range for "${label}".`);
+                  return NaN;
+                }
+                return sliced.points.reduce((best, p) => (p.y < best.y ? p : best), sliced.points[0]).x;
               }
-              if (!sliced.points.length) {
-                if (recErr) noteReason(`No data points in requested range for "${label}".`);
-                return NaN;
-              }
-              return sliced.points.reduce((best, p) => (p.y < best.y ? p : best), sliced.points[0]).x;
-            });
+            );
           }
           case 'area': {
-            const x1 = numArg(1);
-            const x2 = numArg(2);
             const hasBase2 = args.length >= 5;
             const hasBase1 = args.length === 4;
-            const b1x = hasBase1 || hasBase2 ? numArg(3) : NaN;
-            const b2x = hasBase2 ? numArg(4) : NaN;
-            return evalSpectralNumericFn(args[0], (pts, disc, label, recErr) => {
-              const sliced = sliceRangeStrict(pts, true, x1, true, x2, label, true);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
-              }
-              const sub = sliced.points;
-              if (sub.length < 2) {
-                if (recErr) noteReason(`Insufficient data points between ${x1} and ${x2} in "${label}".`);
-                return NaN;
-              }
-              if (hasBase2) {
-                if (!Number.isFinite(b1x) || !Number.isFinite(b2x)) {
-                  if (recErr) noteReason('Baseline positions must be valid numbers.');
+            return evalSpectralNumericFn(
+              args[0],
+              [
+                args[1],
+                args[2],
+                hasBase1 || hasBase2 ? args[3] : undefined,
+                hasBase2 ? args[4] : undefined,
+              ],
+              (pts, disc, label, nums, recErr) => {
+                const x1 = nums[0];
+                const x2 = nums[1];
+                const b1x = hasBase1 || hasBase2 ? nums[2] : NaN;
+                const b2x = hasBase2 ? nums[3] : NaN;
+                const sliced = sliceRangeStrict(pts, true, x1, true, x2, label, true);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
                   return NaN;
                 }
-                if (Math.abs(b2x - b1x) <= 1e-9) {
-                  if (recErr) noteReason('Baseline positions must be different.');
+                const sub = sliced.points;
+                if (sub.length < 2) {
+                  if (recErr) noteReason(`Insufficient data points between ${x1} and ${x2} in "${label}".`);
                   return NaN;
                 }
-              } else if (hasBase1 && !Number.isFinite(b1x)) {
-                if (recErr) noteReason('Baseline position must be a valid number.');
-                return NaN;
+                if (hasBase2) {
+                  if (!Number.isFinite(b1x) || !Number.isFinite(b2x)) {
+                    if (recErr) noteReason('Baseline positions must be valid numbers.');
+                    return NaN;
+                  }
+                  if (Math.abs(b2x - b1x) <= 1e-9) {
+                    if (recErr) noteReason('Baseline positions must be different.');
+                    return NaN;
+                  }
+                } else if (hasBase1 && !Number.isFinite(b1x)) {
+                  if (recErr) noteReason('Baseline position must be a valid number.');
+                  return NaN;
+                }
+                const b1y = hasBase1 || hasBase2 ? lookupY(pts, disc, b1x, label, recErr) : 0;
+                const b2y = hasBase2 ? lookupY(pts, disc, b2x, label, recErr) : b1y;
+                if ((hasBase1 || hasBase2) && (!Number.isFinite(b1y) || !Number.isFinite(b2y))) {
+                  return NaN;
+                }
+                const baseAt = (x: number) => {
+                  if (hasBase2) return b1y + ((x - b1x) / (b2x - b1x)) * (b2y - b1y);
+                  if (hasBase1) return b1y;
+                  return 0;
+                };
+                let area = 0;
+                for (let i = 1; i < sub.length; i++) {
+                  const ya = sub[i - 1].y - baseAt(sub[i - 1].x);
+                  const yb = sub[i].y - baseAt(sub[i].x);
+                  area += Math.abs(sub[i].x - sub[i - 1].x) * 0.5 * (ya + yb);
+                }
+                return area;
               }
-              const b1y = hasBase1 || hasBase2 ? lookupY(pts, disc, b1x, label, recErr) : 0;
-              const b2y = hasBase2 ? lookupY(pts, disc, b2x, label, recErr) : b1y;
-              if ((hasBase1 || hasBase2) && (!Number.isFinite(b1y) || !Number.isFinite(b2y))) {
-                return NaN;
-              }
-              const baseAt = (x: number) => {
-                if (hasBase2) return b1y + ((x - b1x) / (b2x - b1x)) * (b2y - b1y);
-                if (hasBase1) return b1y;
-                return 0;
-              };
-              let area = 0;
-              for (let i = 1; i < sub.length; i++) {
-                const ya = sub[i - 1].y - baseAt(sub[i - 1].x);
-                const yb = sub[i].y - baseAt(sub[i].x);
-                area += Math.abs(sub[i].x - sub[i - 1].x) * 0.5 * (ya + yb);
-              }
-              return area;
-            });
+            );
           }
           case 'height': {
-            const x = numArg(1);
             const hasBase2 = args.length >= 4;
             const hasBase1 = args.length === 3;
-            const b1 = hasBase1 || hasBase2 ? numArg(2) : NaN;
-            const b2 = hasBase2 ? numArg(3) : NaN;
-            return evalSpectralNumericFn(args[0], (pts, disc, label, recErr) => {
-              const y = lookupY(pts, disc, x, label, recErr);
-              if (!Number.isFinite(y)) return NaN;
-              if (hasBase2) {
-                if (!Number.isFinite(b1) || !Number.isFinite(b2)) {
-                  if (recErr) noteReason('Baseline positions must be valid numbers.');
-                  return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [
+                args[1],
+                hasBase1 || hasBase2 ? args[2] : undefined,
+                hasBase2 ? args[3] : undefined,
+              ],
+              (pts, disc, label, nums, recErr) => {
+                const x = nums[0];
+                const b1 = hasBase1 || hasBase2 ? nums[1] : NaN;
+                const b2 = hasBase2 ? nums[2] : NaN;
+                const y = lookupY(pts, disc, x, label, recErr);
+                if (!Number.isFinite(y)) return NaN;
+                if (hasBase2) {
+                  if (!Number.isFinite(b1) || !Number.isFinite(b2)) {
+                    if (recErr) noteReason('Baseline positions must be valid numbers.');
+                    return NaN;
+                  }
+                  if (Math.abs(b2 - b1) <= 1e-9) {
+                    if (recErr) noteReason('Baseline positions must be different.');
+                    return NaN;
+                  }
+                  const y1 = lookupY(pts, disc, b1, label, recErr);
+                  const y2 = lookupY(pts, disc, b2, label, recErr);
+                  if (!Number.isFinite(y1) || !Number.isFinite(y2)) return NaN;
+                  const t = (x - b1) / (b2 - b1);
+                  return y - (y1 + t * (y2 - y1));
                 }
-                if (Math.abs(b2 - b1) <= 1e-9) {
-                  if (recErr) noteReason('Baseline positions must be different.');
-                  return NaN;
+                if (hasBase1) {
+                  const y1 = lookupY(pts, disc, b1, label, recErr);
+                  return Number.isFinite(y1) ? y - y1 : NaN;
                 }
-                const y1 = lookupY(pts, disc, b1, label, recErr);
-                const y2 = lookupY(pts, disc, b2, label, recErr);
-                if (!Number.isFinite(y1) || !Number.isFinite(y2)) return NaN;
-                const t = (x - b1) / (b2 - b1);
-                return y - (y1 + t * (y2 - y1));
+                return y;
               }
-              if (hasBase1) {
-                const y1 = lookupY(pts, disc, b1, label, recErr);
-                return Number.isFinite(y1) ? y - y1 : NaN;
-              }
-              return y;
-            });
+            );
           }
           case 'maxht': {
-            const x1 = numArg(1);
-            const x2 = numArg(2);
             const hasBase2 = args.length >= 5;
             const hasBase1 = args.length === 4;
-            const b1 = hasBase1 || hasBase2 ? numArg(3) : NaN;
-            const b2 = hasBase2 ? numArg(4) : NaN;
-            return evalSpectralNumericFn(args[0], (pts, disc, label, recErr) => {
-              const sliced = sliceRangeStrict(pts, true, x1, true, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
-              }
-              if (!sliced.points.length) {
-                if (recErr) noteReason(`No data points in requested range for "${label}".`);
-                return NaN;
-              }
-              const maxPt = sliced.points.reduce((best, p) => (p.y > best.y ? p : best), sliced.points[0]);
-              if (hasBase2) {
-                if (!Number.isFinite(b1) || !Number.isFinite(b2)) {
-                  if (recErr) noteReason('Baseline positions must be valid numbers.');
+            return evalSpectralNumericFn(
+              args[0],
+              [
+                args[1],
+                args[2],
+                hasBase1 || hasBase2 ? args[3] : undefined,
+                hasBase2 ? args[4] : undefined,
+              ],
+              (pts, disc, label, nums, recErr) => {
+                const x1 = nums[0];
+                const x2 = nums[1];
+                const b1 = hasBase1 || hasBase2 ? nums[2] : NaN;
+                const b2 = hasBase2 ? nums[3] : NaN;
+                const sliced = sliceRangeStrict(pts, true, x1, true, x2, label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
                   return NaN;
                 }
-                if (Math.abs(b2 - b1) <= 1e-9) {
-                  if (recErr) noteReason('Baseline positions must be different.');
+                if (!sliced.points.length) {
+                  if (recErr) noteReason(`No data points in requested range for "${label}".`);
                   return NaN;
                 }
-                const y1 = lookupY(pts, disc, b1, label, recErr);
-                const y2 = lookupY(pts, disc, b2, label, recErr);
-                if (!Number.isFinite(y1) || !Number.isFinite(y2)) return NaN;
-                const t = (maxPt.x - b1) / (b2 - b1);
-                return maxPt.y - (y1 + t * (y2 - y1));
+                const maxPt = sliced.points.reduce((best, p) => (p.y > best.y ? p : best), sliced.points[0]);
+                if (hasBase2) {
+                  if (!Number.isFinite(b1) || !Number.isFinite(b2)) {
+                    if (recErr) noteReason('Baseline positions must be valid numbers.');
+                    return NaN;
+                  }
+                  if (Math.abs(b2 - b1) <= 1e-9) {
+                    if (recErr) noteReason('Baseline positions must be different.');
+                    return NaN;
+                  }
+                  const y1 = lookupY(pts, disc, b1, label, recErr);
+                  const y2 = lookupY(pts, disc, b2, label, recErr);
+                  if (!Number.isFinite(y1) || !Number.isFinite(y2)) return NaN;
+                  const t = (maxPt.x - b1) / (b2 - b1);
+                  return maxPt.y - (y1 + t * (y2 - y1));
+                }
+                if (hasBase1) {
+                  const y1 = lookupY(pts, disc, b1, label, recErr);
+                  return Number.isFinite(y1) ? maxPt.y - y1 : NaN;
+                }
+                return maxPt.y;
               }
-              if (hasBase1) {
-                const y1 = lookupY(pts, disc, b1, label, recErr);
-                return Number.isFinite(y1) ? maxPt.y - y1 : NaN;
-              }
-              return maxPt.y;
-            });
+            );
           }
           case 'peakx': {
             const hasStart = args.length >= 2;
             const hasEnd = args.length >= 3;
-            const x1 = numArg(1);
-            const x2 = numArg(2);
             const hasThresh = args.length >= 4;
-            const threshold = hasThresh ? numArg(3) : -Infinity;
             const hasBaseFlag = args.length >= 5;
-            const findBaseVal = hasBaseFlag ? numArg(4) : 0;
-            return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-              if ((hasThresh && !Number.isFinite(threshold)) || (hasBaseFlag && !Number.isFinite(findBaseVal))) {
-                if (recErr) noteReason('PeakX parameter is invalid.');
-                return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [
+                hasStart ? args[1] : undefined,
+                hasEnd ? args[2] : undefined,
+                hasThresh ? args[3] : undefined,
+                hasBaseFlag ? args[4] : undefined,
+              ],
+              (pts, _disc, label, nums, recErr) => {
+                const x1 = nums[0];
+                const x2 = nums[1];
+                const threshold = hasThresh ? nums[2] : -Infinity;
+                const findBaseVal = hasBaseFlag ? nums[3] : 0;
+                if ((hasThresh && !Number.isFinite(threshold)) || (hasBaseFlag && !Number.isFinite(findBaseVal))) {
+                  if (recErr) noteReason('PeakX parameter is invalid.');
+                  return NaN;
+                }
+                const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                const sub = sliced.points;
+                if (!sub.length) {
+                  if (recErr) noteReason(`No data points in requested range for "${label}".`);
+                  return NaN;
+                }
+                const findBase = findBaseVal === 1;
+                const filtered = findBase ? sub : sub.filter((p) => p.y >= threshold);
+                const pool = filtered.length ? filtered : sub;
+                const picked = findBase
+                  ? pool.reduce((best, p) => (p.y < best.y ? p : best), pool[0])
+                  : pool.reduce((best, p) => (p.y > best.y ? p : best), pool[0]);
+                return picked.x;
               }
-              const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
-              }
-              const sub = sliced.points;
-              if (!sub.length) {
-                if (recErr) noteReason(`No data points in requested range for "${label}".`);
-                return NaN;
-              }
-              const findBase = findBaseVal === 1;
-              const filtered = findBase ? sub : sub.filter((p) => p.y >= threshold);
-              const pool = filtered.length ? filtered : sub;
-              const picked = findBase
-                ? pool.reduce((best, p) => (p.y < best.y ? p : best), pool[0])
-                : pool.reduce((best, p) => (p.y > best.y ? p : best), pool[0]);
-              return picked.x;
-            });
+            );
           }
           case 'xval': {
-            const targetY = numArg(1);
             const hasStart = args.length >= 3;
             const hasEnd = args.length >= 4;
-            const x1 = numArg(2);
-            const x2 = numArg(3);
             const hasRev = args.length >= 5;
-            const revVal = hasRev ? numArg(4) : 0;
-            return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-              if (!Number.isFinite(targetY) || (hasRev && !Number.isFinite(revVal))) {
-                if (recErr) noteReason('XVal parameter is invalid.');
-                return NaN;
-              }
-              const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
-              }
-              const ordered = revVal === 1 ? [...sliced.points].reverse() : sliced.points;
-              for (let i = 0; i < ordered.length - 1; i++) {
-                const a = ordered[i];
-                const b = ordered[i + 1];
-                if ((a.y <= targetY && b.y >= targetY) || (a.y >= targetY && b.y <= targetY)) {
-                  const dy = b.y - a.y;
-                  if (Math.abs(dy) < 1e-12) return a.x;
-                  const t = (targetY - a.y) / dy;
-                  return a.x + t * (b.x - a.x);
+            return evalSpectralNumericFn(
+              args[0],
+              [
+                args[1],
+                hasStart ? args[2] : undefined,
+                hasEnd ? args[3] : undefined,
+                hasRev ? args[4] : undefined,
+              ],
+              (pts, _disc, label, nums, recErr) => {
+                const targetY = nums[0];
+                const x1 = nums[1];
+                const x2 = nums[2];
+                const revVal = hasRev ? nums[3] : 0;
+                if (!Number.isFinite(targetY) || (hasRev && !Number.isFinite(revVal))) {
+                  if (recErr) noteReason('XVal parameter is invalid.');
+                  return NaN;
                 }
+                const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                const ordered = revVal === 1 ? [...sliced.points].reverse() : sliced.points;
+                for (let i = 0; i < ordered.length - 1; i++) {
+                  const a = ordered[i];
+                  const b = ordered[i + 1];
+                  if ((a.y <= targetY && b.y >= targetY) || (a.y >= targetY && b.y <= targetY)) {
+                    const dy = b.y - a.y;
+                    if (Math.abs(dy) < 1e-12) return a.x;
+                    const t = (targetY - a.y) / dy;
+                    return a.x + t * (b.x - a.x);
+                  }
+                }
+                if (recErr) noteReason(`No crossing found at ordinate ${targetY}.`);
+                return NaN;
               }
-              if (recErr) noteReason(`No crossing found at ordinate ${targetY}.`);
-              return NaN;
-            });
+            );
           }
           case 'yshift': {
-            const center = numArg(1);
             const hasWidth = args.length >= 3;
-            const rawWidth = hasWidth ? numArg(2) : 0;
-            return evalSpectralNumericFn(args[0], (pts, disc, label, recErr) => {
-              if (!Number.isFinite(center) || (hasWidth && !Number.isFinite(rawWidth))) {
-                if (recErr) noteReason('YShift parameter is invalid.');
-                return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [args[1], hasWidth ? args[2] : undefined],
+              (pts, disc, label, nums, recErr) => {
+                const center = nums[0];
+                const rawWidth = hasWidth ? nums[1] : 0;
+                if (!Number.isFinite(center) || (hasWidth && !Number.isFinite(rawWidth))) {
+                  if (recErr) noteReason('YShift parameter is invalid.');
+                  return NaN;
+                }
+                const width = Math.abs(rawWidth);
+                if (width <= 0) {
+                  return lookupY(pts, disc, center, label, recErr);
+                }
+                const sliced = sliceRangeStrict(pts, true, center - width / 2, true, center + width / 2, label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                if (!sliced.points.length) {
+                  if (recErr) noteReason(`No data points in window around ${center} for "${label}".`);
+                  return NaN;
+                }
+                return sliced.points.reduce((a, p) => a + p.y, 0) / sliced.points.length;
               }
-              const width = Math.abs(rawWidth);
-              if (width <= 0) {
-                return lookupY(pts, disc, center, label, recErr);
-              }
-              const sliced = sliceRangeStrict(pts, true, center - width / 2, true, center + width / 2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
-              }
-              if (!sliced.points.length) {
-                if (recErr) noteReason(`No data points in window around ${center} for "${label}".`);
-                return NaN;
-              }
-              return sliced.points.reduce((a, p) => a + p.y, 0) / sliced.points.length;
-            });
+            );
           }
           case 'tcalc': {
-            const l1 = Math.min(numArg(1), numArg(2));
-            const l2 = Math.max(numArg(1), numArg(2));
-            const n = numArg(3);
-            const fringes = numArg(4);
             const hasAngle = args.length >= 6;
-            const angleDeg = hasAngle ? numArg(5) : 0;
-            if (hasAngle && !Number.isFinite(angleDeg)) return { kind: 'number', val: NaN };
-            const sinTheta = Math.sin((angleDeg * Math.PI) / 180);
-            const rad = n * n - sinTheta * sinTheta;
-            if (!Number.isFinite(l1) || !Number.isFinite(l2) || l2 <= l1 || rad <= 0 || fringes <= 0) {
-              return { kind: 'number', val: NaN };
-            }
-            return { kind: 'number', val: (fringes * l1 * l2) / (2000 * (l2 - l1) * Math.sqrt(rad)) };
+            return evalSpectralNumericFn(
+              args[0],
+              [args[1], args[2], args[3], args[4], hasAngle ? args[5] : undefined],
+              (_pts, _disc, _label, nums) => {
+                const l1 = Math.min(nums[0], nums[1]);
+                const l2 = Math.max(nums[0], nums[1]);
+                const n = nums[2];
+                const fringes = nums[3];
+                const angleDeg = hasAngle ? nums[4] : 0;
+                if (hasAngle && !Number.isFinite(angleDeg)) return NaN;
+                const sinTheta = Math.sin((angleDeg * Math.PI) / 180);
+                const rad = n * n - sinTheta * sinTheta;
+                if (!Number.isFinite(l1) || !Number.isFinite(l2) || l2 <= l1 || rad <= 0 || fringes <= 0) {
+                  return NaN;
+                }
+                return (fringes * l1 * l2) / (2000 * (l2 - l1) * Math.sqrt(rad));
+              }
+            );
           }
           case 'ri': {
-            const l1 = Math.min(numArg(1), numArg(2));
-            const l2 = Math.max(numArg(1), numArg(2));
-            const thicknessUm = numArg(3);
-            const fringes = numArg(4);
             const hasAngle = args.length >= 6;
-            const angleDeg = hasAngle ? numArg(5) : 0;
-            if (hasAngle && !Number.isFinite(angleDeg)) return { kind: 'number', val: NaN };
-            const sinTheta = Math.sin((angleDeg * Math.PI) / 180);
-            if (!Number.isFinite(l1) || !Number.isFinite(l2) || l2 <= l1 || thicknessUm <= 0 || fringes <= 0) {
-              return { kind: 'number', val: NaN };
-            }
-            const term = (fringes * l1 * l2) / (2000 * thicknessUm * (l2 - l1));
-            return { kind: 'number', val: Math.sqrt(term * term + sinTheta * sinTheta) };
+            return evalSpectralNumericFn(
+              args[0],
+              [args[1], args[2], args[3], args[4], hasAngle ? args[5] : undefined],
+              (_pts, _disc, _label, nums) => {
+                const l1 = Math.min(nums[0], nums[1]);
+                const l2 = Math.max(nums[0], nums[1]);
+                const thicknessUm = nums[2];
+                const fringes = nums[3];
+                const angleDeg = hasAngle ? nums[4] : 0;
+                if (hasAngle && !Number.isFinite(angleDeg)) return NaN;
+                const sinTheta = Math.sin((angleDeg * Math.PI) / 180);
+                if (!Number.isFinite(l1) || !Number.isFinite(l2) || l2 <= l1 || thicknessUm <= 0 || fringes <= 0) {
+                  return NaN;
+                }
+                const term = (fringes * l1 * l2) / (2000 * thicknessUm * (l2 - l1));
+                return Math.sqrt(term * term + sinTheta * sinTheta);
+              }
+            );
           }
           case 'rcoeff': {
             const hasStart = args.length >= 2;
             const hasEnd = args.length >= 3;
-            const x1 = numArg(1);
-            const x2 = numArg(2);
-            return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-              const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [hasStart ? args[1] : undefined, hasEnd ? args[2] : undefined],
+              (pts, _disc, label, nums, recErr) => {
+                const sliced = sliceRangeStrict(pts, hasStart, nums[0], hasEnd, nums[1], label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                return linearRegression(sliced.points.map((p) => p.x), sliced.points.map((p) => p.y)).r;
               }
-              return linearRegression(sliced.points.map((p) => p.x), sliced.points.map((p) => p.y)).r;
-            });
+            );
           }
           case 'trend': {
             const hasStart = args.length >= 2;
             const hasEnd = args.length >= 3;
-            const x1 = numArg(1);
-            const x2 = numArg(2);
-            return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-              const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-              if (!sliced.ok) {
-                if (recErr) noteReason(sliced.reason);
-                return NaN;
+            return evalSpectralNumericFn(
+              args[0],
+              [hasStart ? args[1] : undefined, hasEnd ? args[2] : undefined],
+              (pts, _disc, label, nums, recErr) => {
+                const sliced = sliceRangeStrict(pts, hasStart, nums[0], hasEnd, nums[1], label);
+                if (!sliced.ok) {
+                  if (recErr) noteReason(sliced.reason);
+                  return NaN;
+                }
+                return linearRegression(sliced.points.map((p) => p.x), sliced.points.map((p) => p.y)).slope;
               }
-              return linearRegression(sliced.points.map((p) => p.x), sliced.points.map((p) => p.y)).slope;
-            });
+            );
           }
           case 'correl':
           case 'gradient': {
+            if (args[0]?.kind === 'invalid') return args[0];
+            if (args[1]?.kind === 'invalid') return args[1];
+            const isSpecLike = (v?: EvalValue) =>
+              v?.kind === 'spectrum' || v?.kind === 'spectrumVector' || v?.kind === 'string';
+            if (isSpecLike(args[0]) && isSpecLike(args[1])) {
+              const r0 = resolveSpectrumArg(args[0]);
+              const r1 = resolveSpectrumArg(args[1]);
+              if (!r0.ok) return makeInvalid(r0.reason);
+              if (!r1.ok) return makeInvalid(r1.reason);
+              const pairReg = (p0: SpectrumSample[], p1: SpectrumSample[]) => {
+                const len = Math.min(p0.length, p1.length);
+                const xs: number[] = [];
+                const ys: number[] = [];
+                for (let i = 0; i < len; i++) {
+                  if (Number.isFinite(p0[i].y) && Number.isFinite(p1[i].y)) {
+                    xs.push(p0[i].y);
+                    ys.push(p1[i].y);
+                  }
+                }
+                const reg = linearRegression(xs, ys);
+                return fnName === 'correl' ? reg.r : reg.slope;
+              };
+              if (r0.spectrumVector && !r1.spectrumVector) {
+                return evalSpectralNumericFn(args[0], [], (pts, _d, _l, _n, recErr) => {
+                  const out = pairReg(pts, r1.points);
+                  if (!Number.isFinite(out) && recErr) noteReason(`${node.name} requires at least 2 aligned numeric pairs.`);
+                  return out;
+                });
+              }
+              if (!r0.spectrumVector && r1.spectrumVector) {
+                return evalSpectralNumericFn(args[1], [], (pts, _d, _l, _n, recErr) => {
+                  const out = pairReg(r0.points, pts);
+                  if (!Number.isFinite(out) && recErr) noteReason(`${node.name} requires at least 2 aligned numeric pairs.`);
+                  return out;
+                });
+              }
+              const out = pairReg(r0.points, r1.points);
+              if (!Number.isFinite(out)) {
+                return makeInvalid(`${node.name} requires at least 2 aligned numeric pairs.`);
+              }
+              return { kind: 'scalar', val: out };
+            }
             const a1 = getAlignedVector(args[0]);
             const a2 = getAlignedVector(args[1]);
             let xs: number[] = [];
@@ -2416,8 +2823,7 @@ export function evaluateEquationDetailed(
               } else {
                 const aligned = alignTwoVectors(a1, a2);
                 if (!aligned.ok) {
-                  noteReason(aligned.reason);
-                  return { kind: 'number', val: NaN };
+                  return makeInvalid(aligned.reason);
                 }
                 for (let i = 0; i < aligned.keys.length; i++) {
                   if (Number.isFinite(aligned.aVals[i]) && Number.isFinite(aligned.bVals[i])) {
@@ -2433,90 +2839,159 @@ export function evaluateEquationDetailed(
             const reg = linearRegression(xs, ys);
             const out = fnName === 'correl' ? reg.r : reg.slope;
             if (!Number.isFinite(out)) {
-              noteReason(`${node.name} requires at least 2 aligned numeric pairs.`);
+              return makeInvalid(`${node.name} requires at least 2 aligned numeric pairs.`);
             }
-            return { kind: 'number', val: out };
+            return { kind: 'scalar', val: out };
           }
           case 'index': {
+            if (args[0]?.kind === 'invalid') return args[0];
+            if (args[1]?.kind === 'invalid') return args[1];
+            if (args[0]?.kind === 'spectrum' || args[0]?.kind === 'spectrumVector' || args[0]?.kind === 'string') {
+              return evalSpectralNumericFn(args[0], [args[1]], (pts, _disc, label, nums, recErr) => {
+                if (!Number.isFinite(nums[0])) {
+                  if (recErr) noteReason('Index position must be a valid number.');
+                  return NaN;
+                }
+                const i1 = Math.round(nums[0]) - 1;
+                const out = i1 >= 0 && i1 < pts.length ? pts[i1].y : NaN;
+                if (!Number.isFinite(out) && recErr) {
+                  noteReason(`Index ${i1 + 1} is out of bounds for "${label}".`);
+                }
+                return out;
+              });
+            }
             const aligned = getAlignedVector(args[0]);
             const vec = aligned ? aligned.values : toFiniteVector(args[0]);
             const i1 = Math.round(numArg(1)) - 1;
             const out = i1 >= 0 && i1 < vec.length ? vec[i1] : NaN;
-            if (!Number.isFinite(out)) noteReason(`Index ${i1 + 1} has no valid numeric value.`);
-            return { kind: 'number', val: out };
+            if (!Number.isFinite(out)) return makeInvalid(`Index ${i1 + 1} has no valid numeric value.`);
+            return { kind: 'scalar', val: out };
           }
           case 'metad': {
-            const key = args[1]?.kind === 'string' ? args[1].val.trim().toLowerCase() : '';
-            return evalSpectralNumericFn(args[0], (pts) => {
-              if (ctx.metadata && key in ctx.metadata) return ctx.metadata[key];
+            if (args[0]?.kind === 'invalid') return args[0];
+            const rawKey = args[1]?.kind === 'string' ? args[1].val.trim() : '';
+            const key = rawKey.toLowerCase();
+            const isRefLiteral = args[0]?.kind === 'string';
+            return evalSpectralNumericFn(args[0], [], (pts, _disc, label, _nums, recErr) => {
+              if (!key) {
+                if (recErr) noteReason('MetaD requires a metadata field name.');
+                return NaN;
+              }
+              // Geometric/data properties always derive directly from the referenced spectrum's own points
               if (key === 'npts') return pts.length;
-              if (key === 'start') return pts[0]?.x ?? NaN;
-              if (key === 'end') return pts[pts.length - 1]?.x ?? NaN;
+              if (key === 'start') return pts.length > 0 ? pts[0].x : NaN;
+              if (key === 'end') return pts.length > 0 ? pts[pts.length - 1].x : NaN;
               if (key === 'interval') return pts.length >= 2 ? Math.abs(pts[1].x - pts[0].x) : NaN;
+
+              // Acquisition metadata (e.g. Slit, Speed) must come from the referenced spectrum itself, never borrowed from main method
+              const varMeta = metadataByVarLookup.get(label.toLowerCase());
+              if (varMeta) {
+                if (key in varMeta && Number.isFinite(varMeta[key])) return varMeta[key];
+                if (recErr) {
+                  const fieldLabel = key === 'slit' ? 'Slit width' : key === 'speed' ? 'Scan speed' : `Metadata "${rawKey}"`;
+                  noteReason(`${fieldLabel} is unavailable for reference spectrum "${label}".`);
+                }
+                return NaN;
+              }
+              if (isRefLiteral) {
+                if (recErr) {
+                  const fieldLabel = key === 'slit' ? 'Slit width' : key === 'speed' ? 'Scan speed' : `Metadata "${rawKey}"`;
+                  noteReason(`${fieldLabel} is unavailable for reference spectrum "${label}".`);
+                }
+                return NaN;
+              }
+              if (ctx.metadata && key in ctx.metadata && Number.isFinite(ctx.metadata[key])) {
+                return ctx.metadata[key];
+              }
+              if (recErr) noteReason(`Metadata "${rawKey}" is unavailable for "${label}".`);
               return NaN;
             });
           }
           case 'mean': {
-            if (args[0]?.kind === 'spectrum' || args[0]?.kind === 'string') {
+            if (args[0]?.kind === 'invalid') return args[0];
+            if (args[0]?.kind === 'spectrum' || args[0]?.kind === 'spectrumVector' || args[0]?.kind === 'string') {
               const hasStart = args.length >= 2;
               const hasEnd = args.length >= 3;
-              const x1 = numArg(1);
-              const x2 = numArg(2);
-              return evalSpectralNumericFn(args[0], (pts, _disc, label, recErr) => {
-                const sliced = sliceRangeStrict(pts, hasStart, x1, hasEnd, x2, label);
-                if (!sliced.ok) {
-                  if (recErr) noteReason(sliced.reason);
+              return evalSpectralNumericFn(
+                args[0],
+                [hasStart ? args[1] : undefined, hasEnd ? args[2] : undefined],
+                (pts, _disc, label, nums, recErr) => {
+                  const sliced = sliceRangeStrict(pts, hasStart, nums[0], hasEnd, nums[1], label);
+                  if (!sliced.ok) {
+                    if (recErr) noteReason(sliced.reason);
+                    return NaN;
+                  }
+                  if (!sliced.points.length) {
+                    if (recErr) noteReason(`No data points in requested range for "${label}".`);
+                    return NaN;
+                  }
+                  return sliced.points.reduce((a, p) => a + p.y, 0) / sliced.points.length;
+                }
+              );
+            }
+            const vec = toFiniteVector(args[0]);
+            if (!vec.length) {
+              return makeInvalid('Mean requires at least 1 valid numeric value.');
+            }
+            return { kind: 'scalar', val: vec.reduce((a, b) => a + b, 0) / vec.length };
+          }
+          case 'sd': {
+            if (args[0]?.kind === 'invalid') return args[0];
+            if (args[0]?.kind === 'spectrum' || args[0]?.kind === 'spectrumVector' || args[0]?.kind === 'string') {
+              return evalSpectralNumericFn(args[0], [], (pts, _disc, _label, _nums, recErr) => {
+                const ys = pts.map((p) => p.y).filter(Number.isFinite);
+                if (ys.length < 2) {
+                  if (recErr) noteReason('SD requires at least 2 valid numeric values.');
                   return NaN;
                 }
-                if (!sliced.points.length) {
-                  if (recErr) noteReason(`No data points in requested range for "${label}".`);
+                const mean = ys.reduce((a, b) => a + b, 0) / ys.length;
+                const variance = ys.reduce((a, b) => a + (b - mean) ** 2, 0) / (ys.length - 1);
+                return Math.sqrt(variance);
+              });
+            }
+            const vec = toFiniteVector(args[0]);
+            if (vec.length < 2) {
+              return makeInvalid('SD requires at least 2 valid numeric values.');
+            }
+            const mean = vec.reduce((a, b) => a + b, 0) / vec.length;
+            const variance = vec.reduce((a, b) => a + (b - mean) ** 2, 0) / (vec.length - 1);
+            return { kind: 'scalar', val: Math.sqrt(variance) };
+          }
+          case 'rms': {
+            if (args[0]?.kind === 'invalid') return args[0];
+            if (args[0]?.kind === 'spectrum' || args[0]?.kind === 'spectrumVector' || args[0]?.kind === 'string') {
+              return evalSpectralNumericFn(args[0], [], (pts, _disc, _label, _nums, recErr) => {
+                const ys = pts.map((p) => p.y).filter(Number.isFinite);
+                if (!ys.length) {
+                  if (recErr) noteReason('RMS requires at least 1 valid numeric value.');
                   return NaN;
                 }
-                return sliced.points.reduce((a, p) => a + p.y, 0) / sliced.points.length;
+                return Math.sqrt(ys.reduce((a, b) => a + b * b, 0) / ys.length);
               });
             }
             const vec = toFiniteVector(args[0]);
             if (!vec.length) {
-              noteReason('Mean requires at least 1 valid numeric value.');
-              return { kind: 'number', val: NaN };
+              return makeInvalid('RMS requires at least 1 valid numeric value.');
             }
-            return { kind: 'number', val: vec.reduce((a, b) => a + b, 0) / vec.length };
-          }
-          case 'sd': {
-            const vec = toFiniteVector(args[0]);
-            if (vec.length < 2) {
-              noteReason('SD requires at least 2 valid numeric values.');
-              return { kind: 'number', val: NaN };
-            }
-            const mean = vec.reduce((a, b) => a + b, 0) / vec.length;
-            const variance = vec.reduce((a, b) => a + (b - mean) ** 2, 0) / (vec.length - 1);
-            return { kind: 'number', val: Math.sqrt(variance) };
-          }
-          case 'rms': {
-            const vec = toFiniteVector(args[0]);
-            if (!vec.length) {
-              noteReason('RMS requires at least 1 valid numeric value.');
-              return { kind: 'number', val: NaN };
-            }
-            return { kind: 'number', val: Math.sqrt(vec.reduce((a, b) => a + b * b, 0) / vec.length) };
+            return { kind: 'scalar', val: Math.sqrt(vec.reduce((a, b) => a + b * b, 0) / vec.length) };
           }
           case 'npts':
-            return evalSpectralNumericFn(args[0], (pts) => pts.length);
+            return evalSpectralNumericFn(args[0], [], (pts) => pts.length);
           case 'start':
-            return evalSpectralNumericFn(args[0], (pts) => pts[0]?.x ?? NaN);
+            return evalSpectralNumericFn(args[0], [], (pts) => pts[0]?.x ?? NaN);
           case 'end':
-            return evalSpectralNumericFn(args[0], (pts) => pts[pts.length - 1]?.x ?? NaN);
+            return evalSpectralNumericFn(args[0], [], (pts) => pts[pts.length - 1]?.x ?? NaN);
           case 'interval':
-            return evalSpectralNumericFn(args[0], (pts) =>
+            return evalSpectralNumericFn(args[0], [], (pts) =>
               pts.length >= 2 ? Math.abs(pts[1].x - pts[0].x) : NaN
             );
-          case 'pi': return { kind: 'number', val: Math.PI };
+          case 'pi': return { kind: 'scalar', val: Math.PI };
           case 'exp': return liftUnaryMath(args[0], Math.exp);
           case 'log':
             if (args.length >= 2) {
-              return liftBinaryElementwise(args[0], args[1], (a, b) => {
+              return liftBinaryElementwise(args[0], args[1], (a, b, recErr) => {
                 if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0 || b === 1) {
-                  noteReason('Logarithm requires positive arguments and base ≠ 1.');
+                  if (recErr !== false) noteReason('Logarithm requires positive arguments and base ≠ 1.');
                   return NaN;
                 }
                 return Math.log(a) / Math.log(b);
@@ -2548,18 +3023,23 @@ export function evaluateEquationDetailed(
             return liftBinaryElementwise(args[0], args[1], (a, b) =>
               Number.isFinite(a) && Number.isFinite(b) ? Math.atan2(a, b) : NaN
             );
-          case 'max': {
-            const vals = args.map(toNumber);
-            if (!vals.length || vals.some((v) => !Number.isFinite(v))) return { kind: 'number', val: NaN };
-            return { kind: 'number', val: Math.max(...vals) };
-          }
+          case 'max':
           case 'min': {
-            const vals = args.map(toNumber);
-            if (!vals.length || vals.some((v) => !Number.isFinite(v))) return { kind: 'number', val: NaN };
-            return { kind: 'number', val: Math.min(...vals) };
+            if (!args.length) return makeInvalid();
+            let acc: EvalValue = args[0];
+            for (let i = 1; i < args.length; i++) {
+              acc = liftBinaryElementwise(acc, args[i], (a, b) =>
+                Number.isFinite(a) && Number.isFinite(b)
+                  ? fnName === 'max'
+                    ? Math.max(a, b)
+                    : Math.min(a, b)
+                  : NaN
+              );
+            }
+            return acc;
           }
           default:
-            return { kind: 'number', val: NaN };
+            return makeInvalid(`Unsupported function "${node.name}".`);
         }
       }
     }
@@ -2567,25 +3047,57 @@ export function evaluateEquationDetailed(
 
   try {
     const out = evalNode(ast);
-    const num = toNumber(out);
-    const vec = out.kind === 'number' ? out.vector : out.kind === 'vector' ? out.vector : undefined;
-    if (Number.isFinite(num)) {
-      return { value: num, vector: vec };
-    }
-    if (out.kind === 'vector') {
+    if (out.kind === 'scalar') {
+      if (Number.isFinite(out.val)) {
+        return { value: out.val, resultType: 'Scalar', rowApplicable: true };
+      }
       return {
         value: null,
-        vector: vec,
-        reason: firstReason ?? `Variable "[${out.name}]" is not applicable to this sample row.`,
+        resultType: 'Invalid',
+        rowApplicable: true,
+        reason: firstReason ?? 'Expression evaluated to an invalid numeric result.',
+      };
+    }
+    if (out.kind === 'numericVector') {
+      if (!out.rowApplicable) {
+        return {
+          value: null,
+          vector: out.vector,
+          resultType: 'NumericVector',
+          rowApplicable: false,
+          reason: `Not applicable to this row (scoped to ${out.vector.scope}).`,
+        };
+      }
+      if (Number.isFinite(out.val)) {
+        return {
+          value: out.val,
+          vector: out.vector,
+          resultType: 'NumericVector',
+          rowApplicable: true,
+        };
+      }
+      return {
+        value: null,
+        vector: out.vector,
+        resultType: 'NumericVector',
+        rowApplicable: true,
+        reason: firstReason ?? 'Expression evaluated to an invalid numeric result.',
+      };
+    }
+    if (out.kind === 'invalid') {
+      return {
+        value: null,
+        resultType: 'Invalid',
+        reason: out.reason ?? firstReason ?? 'Expression evaluated to an invalid numeric result.',
       };
     }
     return {
       value: null,
-      vector: vec,
-      reason: firstReason ?? 'Expression evaluated to an invalid numeric result.',
+      resultType: 'Invalid',
+      reason: firstReason ?? 'Expression did not evaluate to a numeric result.',
     };
   } catch {
-    return { value: null, reason: 'Expression evaluation failed.' };
+    return { value: null, resultType: 'Invalid', reason: 'Expression evaluation failed.' };
   }
 }
 

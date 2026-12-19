@@ -745,31 +745,122 @@ export interface PendingEquationVarDraft {
   error: string | null;
 }
 
+export function makeEquationVarDraftKey(
+  methodId: number,
+  chain: ProcessChainKey,
+  stepId: string
+): string {
+  return `${methodId}:${chain}:${stepId}`;
+}
+
+function removeEquationVarDraftsForMethod(
+  drafts: Record<string, PendingEquationVarDraft>,
+  methodId: number
+): Record<string, PendingEquationVarDraft> {
+  let changed = false;
+  const next: Record<string, PendingEquationVarDraft> = {};
+  for (const [k, d] of Object.entries(drafts)) {
+    if (d.methodId === methodId) {
+      changed = true;
+    } else {
+      next[k] = d;
+    }
+  }
+  return changed ? next : drafts;
+}
+
+function pruneEquationVarDraftsForMethod(
+  drafts: Record<string, PendingEquationVarDraft>,
+  method: MethodRecord,
+  prevMethod?: MethodRecord
+): Record<string, PendingEquationVarDraft> {
+  if (isMethodReadOnly(method)) {
+    return removeEquationVarDraftsForMethod(drafts, method.id);
+  }
+  let changed = false;
+  const next: Record<string, PendingEquationVarDraft> = {};
+  for (const [k, d] of Object.entries(drafts)) {
+    if (d.methodId !== method.id) {
+      next[k] = d;
+      continue;
+    }
+    const step = method[d.chain].find((s) => s.id === d.stepId);
+    if (!step || step.type !== 'Equation') {
+      changed = true;
+      continue;
+    }
+    if (prevMethod) {
+      const prevStep = prevMethod[d.chain].find((s) => s.id === d.stepId);
+      if (
+        prevStep &&
+        prevStep.type === 'Equation' &&
+        prevStep.params.variableName !== step.params.variableName
+      ) {
+        changed = true;
+        continue;
+      }
+    }
+    const nextErr = validateEquationVariableName(method, d.stepId, d.draft);
+    if (nextErr !== d.error) {
+      changed = true;
+      next[k] = { ...d, error: nextErr };
+    } else {
+      next[k] = d;
+    }
+  }
+  return changed ? next : drafts;
+}
+
 export function getValidationIssuesWithPendingDraft(
   method: MethodRecord | null,
   referenceSpectra: ReferenceSpectrumRecord[],
-  pendingDraft: PendingEquationVarDraft | null
+  pendingDrafts: Record<string, PendingEquationVarDraft>
 ): ValidationIssue[] {
   const issues = validateMethodRecord(method, referenceSpectra);
-  if (!method || !pendingDraft || pendingDraft.methodId !== method.id || !pendingDraft.error) {
-    return issues;
+  if (!method) return issues;
+
+  const methodDrafts = Object.values(pendingDrafts).filter((d) => d.methodId === method.id);
+  if (methodDrafts.length === 0) return issues;
+
+  // Detect duplicate non-empty names across multiple concurrent enabled pending drafts
+  const draftNameCounts = new Map<string, number>();
+  for (const d of methodDrafts) {
+    const step = method[d.chain].find((s) => s.id === d.stepId);
+    if (!step || step.type !== 'Equation' || !step.enabled) continue;
+    const clean = d.draft.trim().toLowerCase();
+    if (clean) {
+      draftNameCounts.set(clean, (draftNameCounts.get(clean) ?? 0) + 1);
+    }
   }
-  const steps = method[pendingDraft.chain];
-  const stepIdx = steps.findIndex((s) => s.id === pendingDraft.stepId);
-  if (stepIdx < 0) return issues;
-  const step = steps[stepIdx];
-  const section: WorkbenchSection = pendingDraft.chain === 'postProcessChain' ? 'postProcessing' : 'processing';
-  const label = pendingDraft.chain === 'postProcessChain' ? 'Post-Processing' : 'Pre-Processing';
-  const fieldId = `proc-${step.id}-variableName`;
-  const message = `${label} #${stepIdx + 1} (${step.name}): ${pendingDraft.error}`;
-  const existingIdx = issues.findIndex((i) => i.fieldId === fieldId);
-  const nextIssue: ValidationIssue = { section, fieldId, equationSubTab: 'formula', message };
-  if (existingIdx >= 0) {
-    const copy = [...issues];
-    copy[existingIdx] = nextIssue;
-    return copy;
+
+  const merged = [...issues];
+  for (const pendingDraft of methodDrafts) {
+    const steps = method[pendingDraft.chain];
+    const stepIdx = steps.findIndex((s) => s.id === pendingDraft.stepId);
+    if (stepIdx < 0) continue;
+    const step = steps[stepIdx];
+    if (step.type !== 'Equation' || !step.enabled) continue;
+
+    const cleanLower = pendingDraft.draft.trim().toLowerCase();
+    let err = validateEquationVariableName(method, pendingDraft.stepId, pendingDraft.draft);
+    if (!err && cleanLower && (draftNameCounts.get(cleanLower) ?? 0) > 1) {
+      err = `Variable name "${pendingDraft.draft.trim()}" duplicates another pending equation`;
+    }
+    if (!err) continue;
+
+    const section: WorkbenchSection = pendingDraft.chain === 'postProcessChain' ? 'postProcessing' : 'processing';
+    const label = pendingDraft.chain === 'postProcessChain' ? 'Post-Processing' : 'Pre-Processing';
+    const fieldId = `proc-${step.id}-variableName`;
+    const message = `${label} #${stepIdx + 1} (${step.name}): ${err}`;
+    const existingIdx = merged.findIndex((i) => i.fieldId === fieldId);
+    const nextIssue: ValidationIssue = { section, fieldId, equationSubTab: 'formula', message };
+    if (existingIdx >= 0) {
+      merged[existingIdx] = nextIssue;
+    } else {
+      merged.push(nextIssue);
+    }
   }
-  return [...issues, nextIssue];
+  return merged;
 }
 
 interface WorkbenchStoreState {
@@ -812,9 +903,14 @@ interface WorkbenchStoreState {
   saveDialogIsSaveAs: boolean;
   wavelengthDrafts: Partial<Record<number, string>>;
   setWavelengthDraft: (id: number, text: string) => void;
-  equationVarDraft: PendingEquationVarDraft | null;
-  setEquationVarDraft: (draft: PendingEquationVarDraft | null) => void;
-  flushEquationVarDraft: () => { ok: boolean; renamedCount: number };
+  equationVarDrafts: Record<string, PendingEquationVarDraft>;
+  setEquationVarDraft: (draft: PendingEquationVarDraft) => void;
+  clearEquationVarDraft: (methodId: number, chain: ProcessChainKey, stepId: string) => void;
+  flushEquationVarDraft: (target?: {
+    methodId?: number;
+    chain?: ProcessChainKey;
+    stepId?: string;
+  }) => { ok: boolean; renamedCount: number };
   formatDrafts: Partial<Record<number, MethodRecord['tableFormat']>>;
   auditDialogOpen: boolean;
   eSignRequest: ESignRequest | null;
@@ -910,7 +1006,7 @@ interface WorkbenchStoreState {
 const SAVE_BLOCKED = 'Save blocked. Review the Issues list.';
 
 function canSave(state: WorkbenchStoreState, method: MethodRecord) {
-  const issues = getValidationIssuesWithPendingDraft(method, state.referenceSpectra, state.equationVarDraft);
+  const issues = getValidationIssuesWithPendingDraft(method, state.referenceSpectra, state.equationVarDrafts);
   if (!issues.some(issue => !issue.runOnly)) return true;
   state.closeSaveDialog();
   state.setRightDockOpen(true);
@@ -958,41 +1054,138 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   setWavelengthDraft: (id, text) => set(state => ({
     wavelengthDrafts: { ...state.wavelengthDrafts, [id]: text },
   })),
-  equationVarDraft: null,
-  setEquationVarDraft: (draft) => set({ equationVarDraft: draft }),
-  flushEquationVarDraft: () => {
-    const state = get();
-    const draft = state.equationVarDraft;
-    if (!draft) return { ok: true, renamedCount: 0 };
-    if (state.activeTab !== draft.methodId) return { ok: true, renamedCount: 0 };
-    const method = state.methods.find((m) => m.id === draft.methodId);
-    if (!method || isMethodReadOnly(method)) {
-      set({ equationVarDraft: null });
-      return { ok: true, renamedCount: 0 };
+  equationVarDrafts: {},
+  setEquationVarDraft: (draft) =>
+    set((state) => {
+      const key = makeEquationVarDraftKey(draft.methodId, draft.chain, draft.stepId);
+      return {
+        equationVarDrafts: {
+          ...state.equationVarDrafts,
+          [key]: draft,
+        },
+      };
+    }),
+  clearEquationVarDraft: (methodId, chain, stepId) =>
+    set((state) => {
+      const key = makeEquationVarDraftKey(methodId, chain, stepId);
+      if (!(key in state.equationVarDrafts)) return state;
+      const next = { ...state.equationVarDrafts };
+      delete next[key];
+      return { equationVarDrafts: next };
+    }),
+  flushEquationVarDraft: (target) => {
+    const initialState = get();
+    const targetMethodId =
+      target?.methodId ?? (typeof initialState.activeTab === 'number' ? initialState.activeTab : null);
+    if (targetMethodId === null) return { ok: true, renamedCount: 0 };
+
+    const matchingKeys = Object.entries(initialState.equationVarDrafts)
+      .filter(([, d]) => {
+        if (d.methodId !== targetMethodId) return false;
+        if (target?.chain && d.chain !== target.chain) return false;
+        if (target?.stepId && d.stepId !== target.stepId) return false;
+        return true;
+      })
+      .map(([k]) => k);
+
+    if (matchingKeys.length === 0) return { ok: true, renamedCount: 0 };
+
+    let totalRenamed = 0;
+    let remainingKeys = [...matchingKeys];
+    const maxPasses = matchingKeys.length + 1;
+
+    // Iterate until convergence (bounded by draft count + 1) so arbitrary-length chained renames
+    // like VarA -> VarB -> VarC -> VarD -> VarE resolve in a single save, while true cycles terminate cleanly.
+    for (let pass = 0; pass < maxPasses && remainingKeys.length > 0; pass++) {
+      let committedInPass = false;
+      const nextRemaining: string[] = [];
+
+      for (const key of remainingKeys) {
+        const state = get();
+        const draft = state.equationVarDrafts[key];
+        if (!draft) continue;
+        const method = state.methods.find((m) => m.id === draft.methodId);
+        if (!method || isMethodReadOnly(method)) {
+          set((s) => ({ equationVarDrafts: removeEquationVarDraftsForMethod(s.equationVarDrafts, draft.methodId) }));
+          continue;
+        }
+        const targetStep = method[draft.chain].find((s) => s.id === draft.stepId);
+        if (!targetStep || targetStep.type !== 'Equation') {
+          set((s) => {
+            const copy = { ...s.equationVarDrafts };
+            delete copy[key];
+            return { equationVarDrafts: copy };
+          });
+          continue;
+        }
+
+        const clean = draft.draft.trim();
+        const err = validateEquationVariableName(method, draft.stepId, clean);
+        if (err) {
+          set((s) => ({
+            equationVarDrafts: {
+              ...s.equationVarDrafts,
+              [key]: { ...draft, error: err },
+            },
+          }));
+          nextRemaining.push(key);
+          continue;
+        }
+
+        // Valid drafts always commit (for both enabled and disabled steps) so valid edits are never lost on Save
+        const origin = draft.origin.trim() || targetStep.params.variableName.trim();
+        let renamedCount = 0;
+        if (clean !== targetStep.params.variableName.trim() || clean !== origin) {
+          if (state.activeTab === draft.methodId) {
+            state.mutateActiveMethod((m) => {
+              const targetEq = m[draft.chain].find((s) => s.id === draft.stepId);
+              if (!targetEq || targetEq.type !== 'Equation') return;
+              targetEq.params.variableName = clean;
+              renamedCount = renameEquationReferences(m, origin, clean, draft.chain, draft.stepId);
+            });
+          } else {
+            set((s) => {
+              const idx = s.methods.findIndex((m) => m.id === draft.methodId);
+              if (idx === -1) return s;
+              const copy = deepClone(s.methods[idx]);
+              const targetEq = copy[draft.chain].find((x) => x.id === draft.stepId);
+              if (targetEq && targetEq.type === 'Equation') {
+                targetEq.params.variableName = clean;
+                renamedCount = renameEquationReferences(copy, origin, clean, draft.chain, draft.stepId);
+                syncEquationColumns(copy);
+                copy.dirty = true;
+                copy.updatedAt = nowIsoTimestamp();
+              }
+              const nextMethods = [...s.methods];
+              nextMethods[idx] = copy;
+              return { methods: nextMethods };
+            });
+          }
+          totalRenamed += renamedCount;
+        }
+        set((s) => {
+          const copy = { ...s.equationVarDrafts };
+          delete copy[key];
+          return { equationVarDrafts: copy };
+        });
+        committedInPass = true;
+      }
+
+      remainingKeys = nextRemaining;
+      if (!committedInPass) break;
     }
-    const targetStep = method[draft.chain].find((s) => s.id === draft.stepId);
-    if (!targetStep || targetStep.type !== 'Equation') {
-      set({ equationVarDraft: null });
-      return { ok: true, renamedCount: 0 };
-    }
-    const clean = draft.draft.trim();
-    const err = validateEquationVariableName(method, draft.stepId, clean);
-    if (err) {
-      set({ equationVarDraft: { ...draft, error: err } });
-      return { ok: false, renamedCount: 0 };
-    }
-    const origin = draft.origin.trim() || targetStep.params.variableName.trim();
-    let renamedCount = 0;
-    if (clean !== targetStep.params.variableName.trim() || clean !== origin) {
-      state.mutateActiveMethod((m) => {
-        const target = m[draft.chain].find((s) => s.id === draft.stepId);
-        if (!target || target.type !== 'Equation') return;
-        target.params.variableName = clean;
-        renamedCount = renameEquationReferences(m, origin, clean, draft.chain, draft.stepId);
-      });
-    }
-    set({ equationVarDraft: null });
-    return { ok: true, renamedCount };
+
+    // Only enabled steps with unresolved invalid drafts block Save; disabled invalid drafts remain dormant until re-enabled
+    const finalState = get();
+    const hasEnabledBlockingError = remainingKeys.some((key) => {
+      const draft = finalState.equationVarDrafts[key];
+      if (!draft) return false;
+      const method = finalState.methods.find((m) => m.id === draft.methodId);
+      const step = method?.[draft.chain].find((s) => s.id === draft.stepId);
+      return Boolean(step && step.type === 'Equation' && step.enabled);
+    });
+
+    return { ok: !hasEnabledBlockingError, renamedCount: totalRenamed };
   },
   formatDrafts: {},
   auditDialogOpen: false,
@@ -1034,16 +1227,16 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
 
   setActiveTab: (tab) => {
     const state = get();
-    if (state.activeTab !== tab && state.equationVarDraft?.methodId === state.activeTab) {
-      state.flushEquationVarDraft();
+    if (state.activeTab !== tab && typeof state.activeTab === 'number') {
+      state.flushEquationVarDraft({ methodId: state.activeTab });
     }
     set({ activeTab: tab });
   },
 
   openMethodTab: (id) => {
     const curState = get();
-    if (curState.activeTab !== id && curState.equationVarDraft?.methodId === curState.activeTab) {
-      curState.flushEquationVarDraft();
+    if (curState.activeTab !== id && typeof curState.activeTab === 'number') {
+      curState.flushEquationVarDraft({ methodId: curState.activeTab });
     }
     set((state) => {
       const m = state.methods.find((x) => x.id === id);
@@ -1070,7 +1263,13 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       const activeTab = state.activeTab === id ? (openTabs[openTabs.length - 1] ?? 'explorer') : state.activeTab;
       const wavelengthDrafts = { ...state.wavelengthDrafts };
       delete wavelengthDrafts[id];
-      return { openTabs, activeTab, wavelengthDrafts, formatDrafts: { ...state.formatDrafts, [id]: undefined } };
+      return {
+        openTabs,
+        activeTab,
+        wavelengthDrafts,
+        equationVarDrafts: removeEquationVarDraftsForMethod(state.equationVarDrafts, id),
+        formatDrafts: { ...state.formatDrafts, [id]: undefined },
+      };
     });
   },
 
@@ -1122,6 +1321,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
       activeTab,
       explorerSelectedId,
       wavelengthDrafts,
+      equationVarDrafts: removeEquationVarDraftsForMethod(state.equationVarDrafts, id),
       formatDrafts: { ...state.formatDrafts, [id]: undefined },
     });
 
@@ -1422,7 +1622,10 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   },
 
   setActiveSection: (sec) => {
-    get().flushEquationVarDraft();
+    const state = get();
+    if (typeof state.activeTab === 'number') {
+      state.flushEquationVarDraft({ methodId: state.activeTab });
+    }
     set({ activeSection: sec });
   },
   setRightDockOpen: (v) => set({ rightDockOpen: v }),
@@ -1430,8 +1633,8 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   setSelectedSampleId: (id) => set({ selectedSampleId: id }),
   setSelectedProcessId: (id) => {
     const state = get();
-    if (state.selectedProcessId !== id) {
-      state.flushEquationVarDraft();
+    if (state.selectedProcessId !== id && typeof state.activeTab === 'number' && state.selectedProcessId) {
+      state.flushEquationVarDraft({ methodId: state.activeTab, stepId: state.selectedProcessId });
     }
     set({ selectedProcessId: id });
   },
@@ -1498,6 +1701,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
     set({
       methods: nextMethods,
       history: nextHistory,
+      equationVarDrafts: pruneEquationVarDraftsForMethod(state.equationVarDrafts, nextDraft),
       toast: state.toast?.message === SAVE_BLOCKED ? null : state.toast,
     });
   },
@@ -1518,7 +1722,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
 
     set({
       methods: nextMethods,
-      equationVarDraft: null,
+      equationVarDrafts: pruneEquationVarDraftsForMethod(state.equationVarDrafts, prev, currentSnapshot),
       history: {
         ...state.history,
         [id]: {
@@ -1546,7 +1750,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
 
     set({
       methods: nextMethods,
-      equationVarDraft: null,
+      equationVarDrafts: pruneEquationVarDraftsForMethod(state.equationVarDrafts, next, currentSnapshot),
       history: {
         ...state.history,
         [id]: {
@@ -1594,6 +1798,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   },
 
   createClonedMethod: (sourceId, name, folderId) => {
+    get().flushEquationVarDraft({ methodId: sourceId });
     const state = get();
     const src = state.methods.find((m) => m.id === sourceId) ?? state.methods[0];
     if (!src) return;
@@ -1766,12 +1971,17 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set, get) => ({
   updateActiveMethodStatus: (status, incrementVersion = false) =>
     set((state) => {
       if (state.activeTab === 'explorer') return state;
+      const nextMethods = state.methods.map((m) =>
+        m.id === state.activeTab
+          ? { ...m, status, version: incrementVersion ? m.version + 1 : m.version, updatedAt: nowIsoTimestamp() }
+          : m
+      );
+      const updated = nextMethods.find((m) => m.id === state.activeTab);
       return {
-        methods: state.methods.map((m) =>
-          m.id === state.activeTab
-            ? { ...m, status, version: incrementVersion ? m.version + 1 : m.version, updatedAt: nowIsoTimestamp() }
-            : m
-        ),
+        methods: nextMethods,
+        equationVarDrafts: updated
+          ? pruneEquationVarDraftsForMethod(state.equationVarDrafts, updated)
+          : state.equationVarDrafts,
       };
     }),
 

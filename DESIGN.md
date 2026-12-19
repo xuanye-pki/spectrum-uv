@@ -116,6 +116,11 @@ typography:
     fontSize: 12px
     fontWeight: 500
     lineHeight: 16px
+  badge-sm:
+    fontFamily: "{typography.workspace-heading.fontFamily}"
+    fontSize: 10px
+    fontWeight: 500
+    lineHeight: 14px
   table-cell:
     fontFamily: "{typography.workspace-heading.fontFamily}"
     fontSize: 12px

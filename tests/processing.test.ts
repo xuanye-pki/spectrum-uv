@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createMethodSeed,
   getValidationIssuesWithPendingDraft,
+  makeEquationVarDraftKey,
   useWorkbenchStore,
 } from '@/store/useWorkbenchStore';
 import { validateMethodRecord } from '@/schemas/methodSchema';
@@ -1219,6 +1220,7 @@ describe('Round 5 acceptance regressions (EQ-501..EQ-509 & unified draft save)',
     expect(targetEq.type).toBe('Equation');
 
     // Invalid draft (Quant.Concentration) surfaces in Issues and blocks Save draft & Save As
+    const draftKey = makeEquationVarDraftKey(101, 'postProcessChain', targetEq.id);
     useWorkbenchStore.getState().setEquationVarDraft({
       methodId: 101,
       chain: 'postProcessChain',
@@ -1230,13 +1232,13 @@ describe('Round 5 acceptance regressions (EQ-501..EQ-509 & unified draft save)',
     const liveIssues = getValidationIssuesWithPendingDraft(
       useWorkbenchStore.getState().methods.find((x) => x.id === 101)!,
       useWorkbenchStore.getState().referenceSpectra,
-      useWorkbenchStore.getState().equationVarDraft
+      useWorkbenchStore.getState().equationVarDrafts
     );
     expect(liveIssues.some((i) => i.fieldId === `proc-${targetEq.id}-variableName`)).toBe(true);
     useWorkbenchStore.getState().openSaveDialog(true);
     expect(useWorkbenchStore.getState().saveDialogOpen).toBe(false);
     // Invalid draft is preserved (not silently reverted)
-    expect(useWorkbenchStore.getState().equationVarDraft?.draft).toBe('Quant.Concentration');
+    expect(useWorkbenchStore.getState().equationVarDrafts[draftKey]?.draft).toBe('Quant.Concentration');
 
     // Valid draft ("Beta") committed automatically on direct Ctrl+S / saveCurrentMethodDirect
     useWorkbenchStore.getState().setEquationVarDraft({
@@ -1267,5 +1269,624 @@ describe('Round 5 acceptance regressions (EQ-501..EQ-509 & unified draft save)',
 
     // Clean up store state back to original
     useWorkbenchStore.getState().undo();
+  });
+
+  it('EQ-601/602/603/604/609: aligns dynamic spectral function args by sample identity, handles missing rows, and rejects incompatible scopes', () => {
+    const m = createMethodSeed({ id: 960, methodType: 'Scan', name: 'Dynamic_Spectral_Args' });
+    m.samples = [
+      { id: 's1', sampleId: 'S1', type: 'Sample', concentration: '', factor: 260, cell: '1', status: 'Pending', description: '', comments: '', values: { WinEnd: '270' } },
+      { id: 's2', sampleId: 'S2', type: 'Sample', concentration: '', factor: 280, cell: '2', status: 'Pending', description: '', comments: '', values: { WinEnd: '300' } },
+      { id: 'std1', sampleId: 'STD_1', type: 'Standard', concentration: '10', factor: 250, cell: '3', status: 'Pending', description: '', comments: '', values: { WinEnd: '290' } },
+    ];
+    m.tableFormat = {
+      ...m.tableFormat,
+      columns: [
+        ...m.tableFormat.columns,
+        { key: 'WinEnd', name: 'WinEnd', kind: 'Data Entry', numeric: true, required: false },
+      ],
+    };
+
+    const mkEq = (idx: number, id: string, name: string, content: string) => {
+      const s = createDefaultProcessStep('Equation', m, 'preProcessChain', idx);
+      s.id = id;
+      s.name = name;
+      if (s.type === 'Equation') {
+        s.params.name = name;
+        s.params.variableName = name;
+        s.params.content = content;
+        s.params.equationResult.columnName = name;
+        s.params.equationResult.decimalSetting.decimalPlace = 6;
+      }
+      return s;
+    };
+
+    m.preProcessChain = [
+      mkEq(0, 'e_ref260', 'Ref260', 'Yval([Sample], 260)'),
+      mkEq(1, 'e_ref280', 'Ref280', 'Yval([Sample], 280)'),
+      mkEq(2, 'e_dyn', 'DynYval', 'Yval([Sample], [Factor.Sample])'),
+      mkEq(3, 'e_mean_split', 'MeanSplit', 'Mean([DynYval])'),
+      mkEq(4, 'e_mean_nested', 'MeanNested', 'Mean(Yval([Sample], [Factor.Sample]))'),
+      mkEq(5, 'e_area_dyn', 'DynArea', 'Area([Sample], [Factor.Sample], [WinEnd.Sample])'),
+      mkEq(6, 'e_area_mean_split', 'AreaMeanSplit', 'Mean([DynArea])'),
+      mkEq(7, 'e_area_mean_nested', 'AreaMeanNested', 'Mean(Area([Sample], [Factor.Sample], [WinEnd.Sample]))'),
+      mkEq(8, 'e_mean_range_dyn', 'DynRangeMean', 'Mean([Sample], [Factor.Sample], [WinEnd.Sample])'),
+      mkEq(9, 'e_bad_scope', 'BadScope', 'Yval([Sample], [Factor.Standard])'),
+    ];
+
+    const res = executeProcessingPipeline(m, 'preProcessChain');
+    const [rS1, rS2, rStd] = res.equationRows;
+
+    const s1At260 = rS1.equations[0].rawNumber!;
+    const s2At280 = rS2.equations[1].rawNumber!;
+    const expectedMean = (s1At260 + s2At280) / 2;
+
+    // EQ-601: Each sample evaluates Yval at its own Factor wavelength; Standard row is non-applicable (null)
+    expect(rS1.equations[2].rawNumber).toBeCloseTo(s1At260, 6);
+    expect(rS2.equations[2].rawNumber).toBeCloseTo(s2At280, 6);
+    expect(rStd.equations[2].rawNumber).toBeNull();
+
+    // EQ-602 & EQ-603: Split Mean([DynYval]) and nested Mean(Yval([Sample], [Factor.Sample])) agree identically on EVERY row
+    for (const row of [rS1, rS2, rStd]) {
+      expect(row.equations[3].rawNumber).toBeCloseTo(expectedMean, 6);
+      expect(row.equations[4].rawNumber).toBeCloseTo(expectedMean, 6);
+    }
+
+    // EQ-604: Dynamic integration ranges Area([Sample], [Factor.Sample], [WinEnd.Sample]) align per sample
+    const areaS1 = rS1.equations[5].rawNumber!;
+    const areaS2 = rS2.equations[5].rawNumber!;
+    expect(areaS1).toBeGreaterThan(0);
+    expect(areaS2).toBeGreaterThan(0);
+    expect(areaS1).not.toBeCloseTo(areaS2, 3);
+    expect(rStd.equations[5].rawNumber).toBeNull();
+    const expectedAreaMean = (areaS1 + areaS2) / 2;
+    expect(rS1.equations[6].rawNumber).toBeCloseTo(expectedAreaMean, 6);
+    expect(rS1.equations[7].rawNumber).toBeCloseTo(expectedAreaMean, 6);
+    expect(rS2.equations[7].rawNumber).toBeCloseTo(expectedAreaMean, 6);
+    expect(rS1.equations[8].rawNumber).not.toBeNull();
+    expect(rS2.equations[8].rawNumber).not.toBeNull();
+    expect(rStd.equations[8].rawNumber).toBeNull();
+
+    // Incompatible scope ([Sample] spectrum with [Factor.Standard]) is explicitly rejected at runtime
+    expect(rS1.equations[9].rawNumber).toBeNull();
+    expect(rS1.equations[9].errorReason).toContain('incompatible scopes');
+
+    // EQ-609: Missing dynamic numeric value for S2 must yield null for S2 (never borrow S1's 260)
+    m.samples[1].factor = undefined as unknown as number;
+    const missingRes = executeProcessingPipeline(m, 'preProcessChain');
+    const [mS1, mS2] = missingRes.equationRows;
+    expect(mS1.equations[2].rawNumber).toBeCloseTo(s1At260, 6);
+    expect(mS2.equations[2].rawNumber).toBeNull();
+    // Mean of only 1 valid sample equals S1's value (both split and nested)
+    expect(mS1.equations[3].rawNumber).toBeCloseTo(s1At260, 6);
+    expect(mS1.equations[4].rawNumber).toBeCloseTo(s1At260, 6);
+    expect(mS2.equations[4].rawNumber).toBeCloseTo(s1At260, 6);
+  });
+
+  it('EQ-605/606: aligns Standard, Blank, and Control row display with downstream stats and reference subtraction', () => {
+    const m = createMethodSeed({ id: 961, methodType: 'ScanningQuant', name: 'Group_Scope_Consistency' });
+    // Ensure we have Blank, multiple Standards, Control, and Samples
+    m.samples = [
+      { id: 'b1', sampleId: 'BLK_1', type: 'Blank', concentration: '', factor: 1, cell: '1', status: 'Pending', description: '', comments: '' },
+      { id: 'b2', sampleId: 'BLK_2', type: 'Blank', concentration: '', factor: 1, cell: '2', status: 'Pending', description: '', comments: '' },
+      { id: 'st1', sampleId: 'STD_10', type: 'Standard', concentration: '10', factor: 1, cell: '3', status: 'Pending', description: '', comments: '' },
+      { id: 'st2', sampleId: 'STD_50', type: 'Standard', concentration: '50', factor: 1, cell: '4', status: 'Pending', description: '', comments: '' },
+      { id: 'st3', sampleId: 'STD_100', type: 'Standard', concentration: '100', factor: 1, cell: '5', status: 'Pending', description: '', comments: '' },
+      { id: 'c1', sampleId: 'CTL_1', type: 'Control', concentration: '', factor: 1, cell: '6', status: 'Pending', description: '', comments: '' },
+      { id: 'sp1', sampleId: 'SMP_1', type: 'Sample', concentration: '', factor: 1, cell: '7', status: 'Pending', description: '', comments: '' },
+      { id: 'sp2', sampleId: 'SMP_2', type: 'Sample', concentration: '', factor: 1, cell: '8', status: 'Pending', description: '', comments: '' },
+    ];
+
+    const mkEq = (idx: number, id: string, name: string, content: string) => {
+      const s = createDefaultProcessStep('Equation', m, 'preProcessChain', idx);
+      s.id = id;
+      s.name = name;
+      if (s.type === 'Equation') {
+        s.params.name = name;
+        s.params.variableName = name;
+        s.params.content = content;
+        s.params.equationResult.columnName = name;
+        s.params.equationResult.decimalSetting.decimalPlace = 6;
+      }
+      return s;
+    };
+
+    m.preProcessChain = [
+      mkEq(0, 'e_std', 'Std260', 'Yval([Standard], 260)'),
+      mkEq(1, 'e_all', 'All260', 'Yval([All], 260)'),
+      mkEq(2, 'e_sd_split', 'SdStdSplit', 'SD([Std260])'),
+      mkEq(3, 'e_sd_nested', 'SdStdNested', 'SD(Yval([Standard], 260))'),
+      mkEq(4, 'e_blk', 'Blk260', 'Yval([Blank], 260)'),
+      mkEq(5, 'e_ctl', 'Ctl260', 'Yval([Control], 260)'),
+      mkEq(6, 'e_smp', 'Smp260', 'Yval([Sample], 260)'),
+      mkEq(7, 'e_sub_inline', 'SubInline', 'Yval([Sample], 260) - Yval([Blank], 260)'),
+      mkEq(8, 'e_sub_split', 'SubSplit', '[Smp260] - [Blk260]'),
+      mkEq(9, 'e_std_mean', 'StdMean', 'Mean(Yval([Standard], 260))'),
+    ];
+
+    const rows = executeProcessingPipeline(m, 'preProcessChain').equationRows;
+    const byId = Object.fromEntries(rows.map((r) => [r.sampleId, r]));
+
+    // EQ-605: Standard rows show their own individual response (matching [All]); non-Standard rows show null (—)
+    const stdVals = ['STD_10', 'STD_50', 'STD_100'].map((id) => byId[id].equations[0].rawNumber!);
+    const allStdVals = ['STD_10', 'STD_50', 'STD_100'].map((id) => byId[id].equations[1].rawNumber!);
+    expect(stdVals[0]).toBeCloseTo(allStdVals[0], 6);
+    expect(stdVals[1]).toBeCloseTo(allStdVals[1], 6);
+    expect(stdVals[2]).toBeCloseTo(allStdVals[2], 6);
+    expect(stdVals[0]).not.toBeCloseTo(stdVals[2], 3);
+    expect(byId['SMP_1'].equations[0].rawNumber).toBeNull();
+    expect(byId['BLK_1'].equations[0].rawNumber).toBeNull();
+
+    // Downstream SD([Std260]) and SD(Yval([Standard], 260)) equal the exact SD of the displayed Standard values
+    const meanStd = stdVals.reduce((a, b) => a + b, 0) / stdVals.length;
+    const expectedSd = Math.sqrt(stdVals.reduce((a, v) => a + (v - meanStd) ** 2, 0) / (stdVals.length - 1));
+    expect(byId['STD_10'].equations[2].rawNumber).toBeCloseTo(expectedSd, 6);
+    expect(byId['STD_10'].equations[3].rawNumber).toBeCloseTo(expectedSd, 6);
+    expect(byId['SMP_1'].equations[2].rawNumber).toBeCloseTo(expectedSd, 6);
+
+    // Scalar summary Mean(Yval([Standard], 260)) displays uniformly across all rows
+    for (const r of rows) {
+      expect(r.equations[9].rawNumber).toBeCloseTo(meanStd, 6);
+    }
+
+    // EQ-606: Blank / Control / Sample show per-row values ONLY on member rows
+    const blk1 = byId['BLK_1'].equations[4].rawNumber!;
+    const blk2 = byId['BLK_2'].equations[4].rawNumber!;
+    expect(blk1).toBeCloseTo(byId['BLK_1'].equations[1].rawNumber!, 6);
+    expect(blk2).toBeCloseTo(byId['BLK_2'].equations[1].rawNumber!, 6);
+    expect(byId['SMP_1'].equations[4].rawNumber).toBeNull();
+    expect(byId['STD_10'].equations[4].rawNumber).toBeNull();
+
+    expect(byId['CTL_1'].equations[5].rawNumber).toBeCloseTo(byId['CTL_1'].equations[1].rawNumber!, 6);
+    expect(byId['SMP_1'].equations[5].rawNumber).toBeNull();
+
+    expect(byId['SMP_1'].equations[6].rawNumber).toBeCloseTo(byId['SMP_1'].equations[1].rawNumber!, 6);
+    expect(byId['STD_10'].equations[6].rawNumber).toBeNull();
+
+    // Cross-group reference subtraction broadcasts Blank mean onto Sample rows identically inline and split
+    const blankMean = (blk1 + blk2) / 2;
+    for (const sid of ['SMP_1', 'SMP_2']) {
+      const expected = byId[sid].equations[6].rawNumber! - blankMean;
+      expect(byId[sid].equations[7].rawNumber).toBeCloseTo(expected, 6);
+      expect(byId[sid].equations[8].rawNumber).toBeCloseTo(expected, 6);
+    }
+    expect(byId['BLK_1'].equations[7].rawNumber).toBeNull();
+    expect(byId['STD_10'].equations[8].rawNumber).toBeNull();
+  });
+
+  it('EQ-607/608: keeps Target Table consistent for ranged Mean([Sample], x1, x2) and never wraps scalar equations into vectors', () => {
+    const m = createMethodSeed({ id: 962, methodType: 'Scan', name: 'Granularity_Consistency' });
+    const vars = buildEquationVariables(m, 'preProcessChain', 0);
+
+    const mQuant = createMethodSeed({ id: 963, methodType: 'ScanningQuant', name: 'Quant_Granularity' });
+    const quantVars = buildEquationVariables(mQuant, 'preProcessChain', 0);
+
+    // EQ-607: Mean([Sample]) and ranged Mean([Sample], x1, x2) both infer SampleResult; Standard infers StandardResult
+    expect(analyzeEquationTargetTable('Mean([Sample])', vars).targetTable).toBe('SampleResult');
+    expect(analyzeEquationTargetTable('Mean([Sample], 200, 400)', vars).targetTable).toBe('SampleResult');
+    expect(analyzeEquationTargetTable('Mean([Sample], 250, 270)', vars).targetTable).toBe('SampleResult');
+    expect(analyzeEquationTargetTable('Mean([Standard], 200, 400)', quantVars).targetTable).toBe('StandardResult');
+    expect(analyzeEquationTargetTable('Yval([Sample], [Concentration.Standard])', quantVars).conflictReason).toContain(
+      'incompatible variable scopes'
+    );
+    // Cross-sample reduction of a numeric vector infers SampleCustom (scalar)
+    expect(analyzeEquationTargetTable('Mean(Yval([Sample], 260))', vars).targetTable).toBe('SampleCustom');
+
+    // EQ-608: Scalar intermediate equation Mean([Equation1]) must NOT be re-wrapped as a repeated vector for SD([Equation2])
+    const mkEq = (idx: number, id: string, name: string, content: string) => {
+      const s = createDefaultProcessStep('Equation', m, 'preProcessChain', idx);
+      s.id = id;
+      s.name = name;
+      if (s.type === 'Equation') {
+        s.params.name = name;
+        s.params.variableName = name;
+        s.params.content = content;
+        s.params.equationResult.columnName = name;
+      }
+      return s;
+    };
+    m.preProcessChain = [
+      mkEq(0, 'e1', 'Eq1', 'Yval([Sample], 260)'),
+      mkEq(1, 'e2', 'Eq2', 'Mean([Eq1])'),
+      mkEq(2, 'e3', 'Eq3', 'SD([Eq2])'),
+      mkEq(3, 'e4', 'Eq4', 'SD(Mean(Yval([Sample], 260)))'),
+    ];
+    const rows = executeProcessingPipeline(m, 'preProcessChain').equationRows;
+    expect(rows[0].equations[1].rawNumber).not.toBeNull();
+    // Both split SD([Eq2]) and nested SD(Mean(Yval([Sample], 260))) fail with identical insufficient-data reason (NOT 0!)
+    expect(rows[0].equations[2].rawNumber).toBeNull();
+    expect(rows[0].equations[2].errorReason).toBe('SD requires at least 2 valid numeric values.');
+    expect(rows[0].equations[3].rawNumber).toBeNull();
+    expect(rows[0].equations[3].errorReason).toBe('SD requires at least 2 valid numeric values.');
+  });
+
+  it('P1-04: isolates equation variable drafts across equations, methods, close, delete, disable, clone, and Undo/Redo', () => {
+    const store = useWorkbenchStore.getState();
+    store.openMethodTab(101);
+    const m101 = useWorkbenchStore.getState().methods.find((x) => x.id === 101)!;
+    const eq1 = m101.postProcessChain[0];
+    expect(eq1.type).toBe('Equation');
+
+    // Add a second equation to method 101
+    let eq2Id = '';
+    useWorkbenchStore.getState().mutateActiveMethod((m) => {
+      const eq2 = createDefaultProcessStep('Equation', m, 'postProcessChain', m.postProcessChain.length);
+      if (eq2.type === 'Equation') {
+        eq2.name = 'Second_Eq';
+        eq2.params.name = 'Second_Eq';
+        eq2.params.variableName = 'Second_Var';
+        eq2.params.content = 'Yval([Sample], 280)';
+      }
+      eq2Id = eq2.id;
+      m.postProcessChain.push(eq2);
+    });
+
+    const key1 = makeEquationVarDraftKey(101, 'postProcessChain', eq1.id);
+    const key2 = makeEquationVarDraftKey(101, 'postProcessChain', eq2Id);
+
+    // Put invalid draft on Eq1
+    useWorkbenchStore.getState().setSelectedProcessId(eq1.id);
+    useWorkbenchStore.getState().setEquationVarDraft({
+      methodId: 101,
+      chain: 'postProcessChain',
+      stepId: eq1.id,
+      draft: 'Quant.Concentration',
+      origin: 'Purity_260_280',
+      error: 'Conflicts with Quant Results variable "Quant.Concentration"',
+    });
+
+    // Switch to Eq2 and edit Eq2 variable name -> Eq1 invalid draft MUST remain intact!
+    useWorkbenchStore.getState().setSelectedProcessId(eq2Id);
+    useWorkbenchStore.getState().setEquationVarDraft({
+      methodId: 101,
+      chain: 'postProcessChain',
+      stepId: eq2Id,
+      draft: 'Beta2',
+      origin: 'Second_Var',
+      error: null,
+    });
+    expect(useWorkbenchStore.getState().equationVarDrafts[key1]?.draft).toBe('Quant.Concentration');
+    expect(useWorkbenchStore.getState().equationVarDrafts[key2]?.draft).toBe('Beta2');
+
+    // Flush Eq2 commits Beta2 while preserving Eq1 invalid draft
+    const flushEq2 = useWorkbenchStore.getState().flushEquationVarDraft({
+      methodId: 101,
+      chain: 'postProcessChain',
+      stepId: eq2Id,
+    });
+    expect(flushEq2.ok).toBe(true);
+    expect(useWorkbenchStore.getState().equationVarDrafts[key2]).toBeUndefined();
+    expect(useWorkbenchStore.getState().equationVarDrafts[key1]?.draft).toBe('Quant.Concentration');
+
+    // Save is still blocked because Eq1 has an unresolved invalid draft
+    useWorkbenchStore.getState().saveCurrentMethodDirect();
+    expect(useWorkbenchStore.getState().methods.find((x) => x.id === 101)!.dirty).toBe(true);
+
+    // Undo on Eq2 rename does NOT wipe Eq1's invalid draft
+    useWorkbenchStore.getState().undo();
+    expect(useWorkbenchStore.getState().equationVarDrafts[key1]?.draft).toBe('Quant.Concentration');
+
+    // Switching to another method isolates drafts by methodId
+    useWorkbenchStore.getState().openMethodTab(102);
+    const m102 = useWorkbenchStore.getState().methods.find((x) => x.id === 102)!;
+    const m102Issues = getValidationIssuesWithPendingDraft(
+      m102,
+      useWorkbenchStore.getState().referenceSpectra,
+      useWorkbenchStore.getState().equationVarDrafts
+    );
+    expect(m102Issues.some((i) => i.fieldId === `proc-${eq1.id}-variableName`)).toBe(false);
+    expect(useWorkbenchStore.getState().equationVarDrafts[key1]?.draft).toBe('Quant.Concentration');
+
+    // Cloning method 101 gives a fresh methodId without inheriting pending invalid drafts
+    useWorkbenchStore.getState().createClonedMethod(101, 'Cloned_101');
+    const cloned = useWorkbenchStore.getState().methods.find((x) => x.name === 'Cloned_101')!;
+    expect(cloned.id).not.toBe(101);
+    const clonedIssues = getValidationIssuesWithPendingDraft(
+      cloned,
+      useWorkbenchStore.getState().referenceSpectra,
+      useWorkbenchStore.getState().equationVarDrafts
+    );
+    expect(clonedIssues.some((i) => i.message.includes('Quant.Concentration'))).toBe(false);
+
+    // Closing cloned tab and returning to 101 still preserves Eq1 draft; disabling Eq1 suppresses blocking issue until re-enabled
+    useWorkbenchStore.getState().closeMethodTab(cloned.id);
+    useWorkbenchStore.getState().deleteMethod(cloned.id);
+    useWorkbenchStore.getState().openMethodTab(101);
+    useWorkbenchStore.getState().mutateActiveMethod((m) => {
+      const target = m.postProcessChain.find((s) => s.id === eq1.id);
+      if (target) target.enabled = false;
+    });
+    const issuesWhenDisabled = getValidationIssuesWithPendingDraft(
+      useWorkbenchStore.getState().methods.find((x) => x.id === 101)!,
+      useWorkbenchStore.getState().referenceSpectra,
+      useWorkbenchStore.getState().equationVarDrafts
+    );
+    expect(issuesWhenDisabled.some((i) => i.fieldId === `proc-${eq1.id}-variableName`)).toBe(false);
+
+    // Re-enable Eq1 -> invalid draft issue returns immediately
+    useWorkbenchStore.getState().undo();
+    const issuesWhenReEnabled = getValidationIssuesWithPendingDraft(
+      useWorkbenchStore.getState().methods.find((x) => x.id === 101)!,
+      useWorkbenchStore.getState().referenceSpectra,
+      useWorkbenchStore.getState().equationVarDrafts
+    );
+    expect(issuesWhenReEnabled.some((i) => i.fieldId === `proc-${eq1.id}-variableName`)).toBe(true);
+
+    // Clearing Eq1 draft (Escape) removes only Eq1 draft; deleting Eq2 removes any Eq2 draft cleanly
+    useWorkbenchStore.getState().clearEquationVarDraft(101, 'postProcessChain', eq1.id);
+    expect(useWorkbenchStore.getState().equationVarDrafts[key1]).toBeUndefined();
+    useWorkbenchStore.getState().setEquationVarDraft({
+      methodId: 101,
+      chain: 'postProcessChain',
+      stepId: eq2Id,
+      draft: 'Quant.Concentration',
+      origin: 'Second_Var',
+      error: 'Reserved',
+    });
+    useWorkbenchStore.getState().mutateActiveMethod((m) => {
+      m.postProcessChain = m.postProcessChain.filter((s) => s.id !== eq2Id);
+    });
+    expect(useWorkbenchStore.getState().equationVarDrafts[key2]).toBeUndefined();
+
+    // Restore method 101 clean state
+    useWorkbenchStore.getState().undo();
+    useWorkbenchStore.getState().undo();
+  });
+
+  it('EQ-701/702/703: Index on spectrum preserves per-sample vector semantics and aligns Target Table with Yval', () => {
+    const m = createMethodSeed({ id: 970, methodType: 'Scan', name: 'Index_Spectrum_Parity' });
+    m.dataCollection.start = 200;
+    m.dataCollection.end = 400;
+    m.samples = [
+      { id: 'b1', sampleId: 'Blank_1', type: 'Blank', concentration: '', factor: 6, cell: '1', status: 'Pending', description: '', comments: '' },
+      { id: 's1', sampleId: 'S1', type: 'Sample', concentration: '', factor: 6, cell: '2', status: 'Pending', description: '', comments: '' },
+      { id: 's2', sampleId: 'S2', type: 'Sample', concentration: '', factor: 12, cell: '3', status: 'Pending', description: '', comments: '' },
+    ];
+
+    const vars = buildEquationVariables(m, 'preProcessChain', 0);
+    const mQuant = createMethodSeed({ id: 971, methodType: 'ScanningQuant', name: 'Index_Quant_Parity' });
+    const quantVars = buildEquationVariables(mQuant, 'preProcessChain', 0);
+
+    // EQ-701 & EQ-703: Target Table consistency across spectrum vs numeric-vector Index and Yval
+    expect(analyzeEquationTargetTable('Index([Sample], 10)', vars).targetTable).toBe('SampleResult');
+    expect(analyzeEquationTargetTable('Index([Standard], 10)', quantVars).targetTable).toBe('StandardResult');
+    expect(analyzeEquationTargetTable('Index([Factor.Sample], 1)', vars).targetTable).toBe('SampleCustom');
+    expect(analyzeEquationTargetTable('Yval([Factor.Sample], 1)', vars).targetTable).toBe('SampleCustom');
+
+    const mkEq = (idx: number, id: string, name: string, content: string) => {
+      const s = createDefaultProcessStep('Equation', m, 'preProcessChain', idx);
+      s.id = id;
+      s.name = name;
+      if (s.type === 'Equation') {
+        s.params.name = name;
+        s.params.variableName = name;
+        s.params.content = content;
+        s.params.equationResult.columnName = name;
+        s.params.equationResult.decimalSetting.decimalPlace = 6;
+      }
+      return s;
+    };
+
+    m.preProcessChain = [
+      mkEq(0, 'e_idx', 'Idx10', 'Index([Sample], 10)'),
+      mkEq(1, 'e_mean_split', 'MeanIdxSplit', 'Mean([Idx10])'),
+      mkEq(2, 'e_mean_nested', 'MeanIdxNested', 'Mean(Index([Sample], 10))'),
+      mkEq(3, 'e_idx_vec', 'IdxVec', 'Index([Factor.Sample], 1)'),
+      mkEq(4, 'e_yval_vec', 'YvalVec', 'Yval([Factor.Sample], 1)'),
+    ];
+
+    const rows = executeProcessingPipeline(m, 'preProcessChain').equationRows;
+    const [rBlank, rS1, rS2] = rows;
+
+    // EQ-701: Per-sample spectrum indexing shows member values on Sample rows and null (—) on Blank row
+    expect(rBlank.equations[0].rawNumber).toBeNull();
+    const s1Val = rS1.equations[0].rawNumber!;
+    const s2Val = rS2.equations[0].rawNumber!;
+    expect(s1Val).not.toBeCloseTo(s2Val, 5);
+
+    // EQ-702: Mean([Idx10]) and Mean(Index([Sample], 10)) both equal the exact cross-sample average on every row
+    const expectedMean = (s1Val + s2Val) / 2;
+    for (const r of rows) {
+      expect(r.equations[1].rawNumber).toBeCloseTo(expectedMean, 6);
+      expect(r.equations[2].rawNumber).toBeCloseTo(expectedMean, 6);
+      // EQ-703: Index([Factor.Sample], 1) and Yval([Factor.Sample], 1) both return scalar 6
+      expect(r.equations[3].rawNumber).toBe(6);
+      expect(r.equations[4].rawNumber).toBe(6);
+    }
+  });
+
+  it('EQ-704/705: MetaD reads geometric metadata from referenced spectrum points and rejects unavailable reference acquisition metadata', () => {
+    const m = createMethodSeed({ id: 972, methodType: 'Scan', name: 'MetaD_Reference_Parity' });
+    m.dataCollection.start = 200;
+    m.dataCollection.end = 400;
+    m.dataCollection.interval = 1;
+    m.dataCollection.slitWidth = 2;
+    m.dataCollection.scanSpeed = 480;
+
+    const refRec: ReferenceSpectrumRecord = {
+      id: 'ref_n_csv_704',
+      name: 'n.csv',
+      source: 'ImportedFile',
+      category: 'SampleResultData',
+      methodType: 'Scan',
+      profile: 'blank',
+      ordinate: 'A',
+      rangeLabel: '250–270 nm',
+      capturedAt: '2026-12-19',
+      points: [
+        { x: 250, y: 2 },
+        { x: 260, y: 2 },
+        { x: 270, y: 2 },
+      ],
+    };
+
+    const mkEq = (idx: number, id: string, name: string, content: string, bindRef = false) => {
+      const s = createDefaultProcessStep('Equation', m, 'preProcessChain', idx);
+      s.id = id;
+      s.name = name;
+      if (s.type === 'Equation') {
+        s.params.name = name;
+        s.params.variableName = name;
+        s.params.content = content;
+        s.params.equationResult.columnName = name;
+        if (bindRef) {
+          s.params.spectra = [{ spectrumId: refRec.id, name: refRec.name }];
+        }
+      }
+      return s;
+    };
+
+    m.preProcessChain = [
+      mkEq(0, 'm_npts', 'RefNpts', 'MetaD("n.csv", "Npts")', true),
+      mkEq(1, 'm_start', 'RefStart', 'MetaD("n.csv", "Start")', true),
+      mkEq(2, 'm_end', 'RefEnd', 'MetaD("n.csv", "End")', true),
+      mkEq(3, 'm_int', 'RefInterval', 'MetaD("n.csv", "Interval")', true),
+      mkEq(4, 'm_slit_ref', 'RefSlit', 'MetaD("n.csv", "Slit")', true),
+      mkEq(5, 'm_speed_ref', 'RefSpeed', 'MetaD("n.csv", "Speed")', true),
+      mkEq(6, 'm_slit_smp', 'SampleSlit', 'MetaD([Sample], "Slit")'),
+      mkEq(7, 'm_npts_smp', 'SampleNpts', 'MetaD([Sample], "Npts")'),
+    ];
+
+    const rows = executeProcessingPipeline(m, 'preProcessChain', {
+      referenceSpectra: [...REFERENCE_SPECTRUM_LIBRARY, refRec],
+    }).equationRows;
+    const sampleRow = rows.find((r) => r.sampleType === 'Sample')!;
+
+    // EQ-704: Reference spectrum geometric metadata matches n.csv (3 pts, 250-270, interval 10) instead of main spectrum
+    expect(sampleRow.equations[0].rawNumber).toBe(3);
+    expect(sampleRow.equations[1].rawNumber).toBe(250);
+    expect(sampleRow.equations[2].rawNumber).toBe(270);
+    expect(sampleRow.equations[3].rawNumber).toBe(10);
+
+    // EQ-705: Reference spectrum without Slit/Speed returns null with explicit unavailable reason (never borrows main method's 2/480)
+    expect(sampleRow.equations[4].rawNumber).toBeNull();
+    expect(sampleRow.equations[4].errorReason).toContain('Slit width is unavailable');
+    expect(sampleRow.equations[5].rawNumber).toBeNull();
+    expect(sampleRow.equations[5].errorReason).toContain('Scan speed is unavailable');
+
+    // Main method's own sample spectrum still reads method acquisition metadata and its own point count cleanly
+    expect(sampleRow.equations[6].rawNumber).toBe(2);
+    expect(sampleRow.equations[7].rawNumber).toBe(141);
+  });
+
+  it('UI-701/702/703: saves valid drafts on disabled steps, preserves dormant invalid drafts, and resolves multi-step rename chains in one save', () => {
+    // UI-701 & UI-702: Disabled step valid draft persists across save/close/reopen; invalid disabled draft stays dormant until re-enabled
+    useWorkbenchStore.getState().openMethodTab(101);
+    const m101 = useWorkbenchStore.getState().methods.find((x) => x.id === 101)!;
+    const purityStep = m101.postProcessChain[0];
+    expect(purityStep.type).toBe('Equation');
+
+    // Disable step and enter valid variable name draft "Renamed_Disabled"
+    useWorkbenchStore.getState().mutateActiveMethod((m) => {
+      m.postProcessChain[0].enabled = false;
+    });
+    useWorkbenchStore.getState().setEquationVarDraft({
+      methodId: 101,
+      chain: 'postProcessChain',
+      stepId: purityStep.id,
+      draft: 'Renamed_Disabled',
+      origin: 'Purity_260_280',
+      error: null,
+    });
+    useWorkbenchStore.getState().saveCurrentMethodDirect();
+    const afterSave = useWorkbenchStore.getState().methods.find((x) => x.id === 101)!;
+    expect(afterSave.dirty).toBe(false);
+    expect(afterSave.postProcessChain[0].type === 'Equation' && afterSave.postProcessChain[0].params.variableName).toBe(
+      'Renamed_Disabled'
+    );
+
+    // Close and reopen method tab -> persisted name stays "Renamed_Disabled"
+    useWorkbenchStore.getState().closeMethodTab(101);
+    useWorkbenchStore.getState().openMethodTab(101);
+    const reopened = useWorkbenchStore.getState().methods.find((x) => x.id === 101)!;
+    expect(reopened.postProcessChain[0].type === 'Equation' && reopened.postProcessChain[0].params.variableName).toBe(
+      'Renamed_Disabled'
+    );
+
+    // Put invalid draft on disabled step -> save still succeeds, re-enabling immediately restores validation issue
+    useWorkbenchStore.getState().setEquationVarDraft({
+      methodId: 101,
+      chain: 'postProcessChain',
+      stepId: purityStep.id,
+      draft: 'Quant.Concentration',
+      origin: 'Renamed_Disabled',
+      error: 'Conflicts with Quant Results variable "Quant.Concentration"',
+    });
+    useWorkbenchStore.getState().saveCurrentMethodDirect();
+    expect(useWorkbenchStore.getState().methods.find((x) => x.id === 101)!.dirty).toBe(false);
+    useWorkbenchStore.getState().mutateActiveMethod((m) => {
+      m.postProcessChain[0].enabled = true;
+    });
+    const reEnabledIssues = getValidationIssuesWithPendingDraft(
+      useWorkbenchStore.getState().methods.find((x) => x.id === 101)!,
+      useWorkbenchStore.getState().referenceSpectra,
+      useWorkbenchStore.getState().equationVarDrafts
+    );
+    expect(reEnabledIssues.some((i) => i.fieldId === `proc-${purityStep.id}-variableName`)).toBe(true);
+    useWorkbenchStore.getState().clearEquationVarDraft(101, 'postProcessChain', purityStep.id);
+
+    // Restore method 101 clean state
+    useWorkbenchStore.getState().mutateActiveMethod((m) => {
+      const s = m.postProcessChain[0];
+      if (s.type === 'Equation') {
+        s.enabled = true;
+        s.params.variableName = 'Purity_260_280';
+        s.params.condition.condition = 'Purity_260_280';
+      }
+    });
+    useWorkbenchStore.getState().saveCurrentMethodDirect();
+
+    // UI-703: 4-step chained rename VarA -> VarB -> VarC -> VarD -> VarE completes in a SINGLE save
+    useWorkbenchStore.getState().createBlankMethod({
+      instrumentSubType: 'Lambda 365+',
+      methodType: 'Scan',
+      name: 'Chain_Rename_Test',
+      folderId: 'qc',
+    });
+    const chainMethod = useWorkbenchStore.getState().methods.find((x) => x.name === 'Chain_Rename_Test')!;
+    const stepIds: string[] = [];
+    useWorkbenchStore.getState().mutateActiveMethod((m) => {
+      m.isNew = false;
+      m.preProcessChain = ['VarA', 'VarB', 'VarC', 'VarD'].map((name, idx) => {
+        const s = createDefaultProcessStep('Equation', m, 'preProcessChain', idx);
+        if (s.type === 'Equation') {
+          s.name = name;
+          s.params.name = name;
+          s.params.variableName = name;
+          s.params.content = 'Yval([Sample], 260)';
+          s.params.equationResult.columnName = name;
+        }
+        stepIds.push(s.id);
+        return s;
+      });
+    });
+
+    const targets = [
+      { idx: 0, origin: 'VarA', draft: 'VarB' },
+      { idx: 1, origin: 'VarB', draft: 'VarC' },
+      { idx: 2, origin: 'VarC', draft: 'VarD' },
+      { idx: 3, origin: 'VarD', draft: 'VarE' },
+    ];
+    for (const t of targets) {
+      useWorkbenchStore.getState().setEquationVarDraft({
+        methodId: chainMethod.id,
+        chain: 'preProcessChain',
+        stepId: stepIds[t.idx],
+        draft: t.draft,
+        origin: t.origin,
+        error: null,
+      });
+    }
+
+    // Single save resolves the entire 4-step chain without false save blocking
+    useWorkbenchStore.getState().saveCurrentMethodDirect();
+    const savedChain = useWorkbenchStore.getState().methods.find((x) => x.id === chainMethod.id)!;
+    expect(savedChain.dirty).toBe(false);
+    expect(
+      savedChain.preProcessChain.map((s) => (s.type === 'Equation' ? s.params.variableName : ''))
+    ).toEqual(['VarB', 'VarC', 'VarD', 'VarE']);
+
+    // Clean up temporary method
+    useWorkbenchStore.getState().closeMethodTab(chainMethod.id);
+    useWorkbenchStore.getState().deleteMethod(chainMethod.id);
   });
 });

@@ -109,6 +109,7 @@ export const typography = {
   bodyComfortable: { fontFamily, fontSize: 14, fontWeight: 400, lineHeight: '20px' },
   labelMd: { fontFamily, fontSize: 13, fontWeight: 500, lineHeight: '18px' },
   labelSm: { fontFamily, fontSize: 12, fontWeight: 500, lineHeight: '16px' },
+  badgeSm: { fontFamily, fontSize: 10, fontWeight: 500, lineHeight: '14px' },
   tableCell: { fontFamily, fontSize: 12, fontWeight: 400, lineHeight: '18px', fontFeatureSettings },
   scientificNumber: { fontFamily, fontSize: 13, fontWeight: 400, lineHeight: '18px', fontFeatureSettings },
   chartLabel: { fontFamily, fontSize: 12, fontWeight: 400, lineHeight: '16px', fontFeatureSettings },

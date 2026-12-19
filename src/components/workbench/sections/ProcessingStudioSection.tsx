@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Box,
   Button,
@@ -54,6 +54,7 @@ export function ProcessingStudioSection({
   const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<number | null>(null);
+  const stepItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const steps = method[chain];
   const allowedTypes = useMemo(
@@ -140,22 +141,33 @@ export function ProcessingStudioSection({
     });
   };
 
+  const selectAndFocusStep = (stepId: string) => {
+    setSelectedProcessId(stepId);
+    requestAnimationFrame(() => {
+      const el = stepItemRefs.current.get(stepId);
+      if (el) {
+        el.focus();
+        el.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  };
+
   const handlePipelineKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (steps.length === 0) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       const next = Math.min(steps.length - 1, activeIndex + 1);
-      setSelectedProcessId(steps[next].id);
+      selectAndFocusStep(steps[next].id);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       const prev = Math.max(0, activeIndex - 1);
-      setSelectedProcessId(steps[prev].id);
+      selectAndFocusStep(steps[prev].id);
     } else if (event.key === 'Home') {
       event.preventDefault();
-      setSelectedProcessId(steps[0].id);
+      selectAndFocusStep(steps[0].id);
     } else if (event.key === 'End') {
       event.preventDefault();
-      setSelectedProcessId(steps[steps.length - 1].id);
+      selectAndFocusStep(steps[steps.length - 1].id);
     }
   };
 
@@ -308,7 +320,7 @@ export function ProcessingStudioSection({
             <Stack
               role="listbox"
               aria-label={`${title} pipeline steps`}
-              tabIndex={0}
+              tabIndex={steps.length === 0 ? 0 : -1}
               onKeyDown={handlePipelineKeyDown}
               spacing={0.75}
               sx={{
@@ -339,6 +351,10 @@ export function ProcessingStudioSection({
                   return (
                     <Paper
                       key={step.id}
+                      ref={(node: HTMLDivElement | null) => {
+                        if (node) stepItemRefs.current.set(step.id, node);
+                        else stepItemRefs.current.delete(step.id);
+                      }}
                       role="option"
                       aria-selected={selected}
                       tabIndex={selected ? 0 : -1}
@@ -363,6 +379,7 @@ export function ProcessingStudioSection({
                       }}
                       onClick={() => setSelectedProcessId(step.id)}
                       onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           setSelectedProcessId(step.id);

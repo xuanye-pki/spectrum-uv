@@ -68,12 +68,12 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   const notify = useWorkbenchStore((s) => s.notify);
 
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
-  const equationVarDraft = useWorkbenchStore((s) => s.equationVarDraft);
+  const equationVarDrafts = useWorkbenchStore((s) => s.equationVarDrafts);
   const flushEquationVarDraft = useWorkbenchStore((s) => s.flushEquationVarDraft);
   const readOnly = isMethodReadOnly(method);
   const issues = useMemo(
-    () => getValidationIssuesWithPendingDraft(method, referenceSpectra, equationVarDraft),
-    [method, referenceSpectra, equationVarDraft]
+    () => getValidationIssuesWithPendingDraft(method, referenceSpectra, equationVarDrafts),
+    [method, referenceSpectra, equationVarDrafts]
   );
   const draft = useWorkbenchStore(s => s.formatDrafts[method.id]);
   if (draft) return <FormatTableWorkspace key={method.id} method={method} draft={draft} />;
@@ -187,7 +187,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
     const latestIssues = getValidationIssuesWithPendingDraft(
       latestMethod,
       state.referenceSpectra,
-      state.equationVarDraft
+      state.equationVarDrafts
     );
     if (!flush.ok || latestIssues.length > 0) {
       setRightDockOpen(true);

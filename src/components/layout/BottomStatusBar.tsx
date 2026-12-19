@@ -17,8 +17,8 @@ export function BottomStatusBar() {
   const activeMethod = !inMethods || activeTab === 'explorer' ? null : (methods.find((m) => m.id === activeTab) ?? null);
   const formatting = useWorkbenchStore(s => !!activeMethod && !!s.formatDrafts[activeMethod.id]);
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
-  const equationVarDraft = useWorkbenchStore((s) => s.equationVarDraft);
-  const issues = getValidationIssuesWithPendingDraft(activeMethod, referenceSpectra, equationVarDraft);
+  const equationVarDrafts = useWorkbenchStore((s) => s.equationVarDrafts);
+  const issues = getValidationIssuesWithPendingDraft(activeMethod, referenceSpectra, equationVarDrafts);
 
   return (
     <Box

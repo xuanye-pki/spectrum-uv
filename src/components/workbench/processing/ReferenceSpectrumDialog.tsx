@@ -204,6 +204,9 @@ export function ReferenceSpectrumDialog({
       if (next) {
         setSelectedIdList([next.id]);
         setPreviewId(next.id);
+      } else if (selectedIdList.length > 0 && filtered.some((r) => r.id === selectedIdList[0])) {
+        // Single-row mode forbids deselecting the active visible row; re-assert grid selection
+        syncGridSelection(selectedIdList);
       }
       return;
     }
@@ -370,7 +373,7 @@ export function ReferenceSpectrumDialog({
                   : {
                       mode: 'singleRow',
                       checkboxes: false,
-                      enableClickSelection: true,
+                      enableClickSelection: 'enableSelection',
                     }
               }
               getRowId={(p) => p.data.id}

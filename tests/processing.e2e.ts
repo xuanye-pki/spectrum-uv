@@ -1,0 +1,257 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Processing configuration E2E workflows', () => {
+  test('equation authoring workflow: create, insert variable, condition, studio search isolation, rename, save, undo/redo', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // Navigate to Post-Processing on default method DNA_Purity_260_280
+    await page.getByRole('button', { name: /Post-Processing/ }).click();
+
+    const varInput = page.getByLabel('Variable Name');
+    const exprBox = page.getByRole('combobox', { name: 'Formula expression' });
+    await expect(varInput).toHaveValue('Purity_260_280');
+
+    // Verify baseline conditional badges in docked Preview (7 Pass/Check badges)
+    const previewTab = page.getByRole('tab', { name: 'Preview' });
+    await previewTab.click();
+    const badgeRows = page.locator('table tbody tr').filter({ hasText: /\(Pass\)|\(Check\)/ });
+    await expect(badgeRows).toHaveCount(7);
+
+    // Rename Purity_260_280 -> Beta directly and save with Ctrl+S (preserving all 7 conditional badges)
+    await varInput.fill('Beta');
+    await page.keyboard.press('Control+s');
+    await expect(varInput).toHaveValue('Beta');
+    await expect(badgeRows).toHaveCount(7);
+
+    // Blur input so global Ctrl+Z / Ctrl+Y triggers method history
+    await page.getByRole('tab', { name: 'Formula' }).focus();
+    await page.keyboard.press('Control+z');
+    await expect(varInput).toHaveValue('Purity_260_280');
+    await expect(badgeRows).toHaveCount(7);
+
+    await page.keyboard.press('Control+y');
+    await expect(varInput).toHaveValue('Beta');
+    await expect(badgeRows).toHaveCount(7);
+
+    // Add a new Equation step, insert variable via Reference Catalog, configure condition, and verify Studio independent search
+    await page.getByRole('button', { name: 'Add Equation' }).click();
+    await expect(varInput).toHaveValue(/Equation/);
+
+    await page.getByRole('button', { name: 'Reference Catalog' }).click();
+    await page.getByLabel('Search variables').fill('Sample');
+    await page.getByRole('button', { name: /\[Sample\]/ }).first().click();
+    await expect(exprBox).toHaveValue('[Sample]');
+    await exprBox.fill('Yval([Sample], 260)');
+
+    // Configure Conditional formatting on the new equation
+    await page.getByRole('tab', { name: 'Conditional' }).click();
+    await page.getByLabel('Criterion', { exact: true }).fill('0.5');
+
+    // Expand Equation Studio and verify left Variable search & right Function search stay independent (UI-610)
+    await page.getByRole('button', { name: 'Expand' }).click();
+    const studioDialog = page.getByRole('dialog');
+    await expect(studioDialog).toBeVisible();
+    const studioVarSearch = studioDialog.getByLabel('Search variables');
+    const studioFnSearch = studioDialog.getByLabel('Search functions');
+    await studioVarSearch.fill('Sample');
+    await studioFnSearch.fill('Yval');
+    await expect(studioVarSearch).toHaveValue('Sample');
+    await expect(studioFnSearch).toHaveValue('Yval');
+    await studioDialog.getByRole('button', { name: 'Close Equation Studio' }).click();
+    await expect(studioDialog).toHaveCount(0);
+  });
+
+  test('error recovery workflow: isolated invalid drafts across equations & methods, blocked saves, jump & fix', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Post-Processing/ }).click();
+
+    const varInput = page.getByLabel('Variable Name');
+    const listbox = page.getByRole('listbox', { name: /Post-Processing pipeline steps/ });
+    const options = listbox.getByRole('option');
+
+    // Type reserved variable name in Eq1
+    await varInput.fill('Quant.Concentration');
+    await expect(page.getByRole('tab', { name: 'Issues (1)' })).toBeVisible();
+
+    const openWorkspaces = page.getByRole('navigation', { name: 'Open workspaces' });
+    const dnaTabBtn = openWorkspaces.getByRole('button', { name: /^DNA_Purity_260_280/ });
+    const saveBlockedAlert = page.getByText('Save blocked. Review the Issues list.');
+
+    // Ctrl+S, Save draft, and Save As must all explicitly block save while preserving the invalid draft (UI-704)
+    await page.keyboard.press('Control+s');
+    await expect(saveBlockedAlert).toBeVisible();
+    await expect(varInput).toHaveValue('Quant.Concentration');
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(saveBlockedAlert).toBeVisible();
+    await expect(varInput).toHaveValue('Quant.Concentration');
+    await page.getByRole('button', { name: 'Save As', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(saveBlockedAlert).toBeVisible();
+    await expect(varInput).toHaveValue('Quant.Concentration');
+
+    // Add Eq2 and edit its Variable Name -> Eq1's invalid draft MUST remain isolated and intact (UI-601/602)
+    await page.getByRole('button', { name: 'Add Equation' }).click();
+    await expect(options).toHaveCount(2);
+    await expect(dnaTabBtn).toContainText('DNA_Purity_260_280');
+    await varInput.fill('Beta');
+    await page.getByRole('combobox', { name: 'Formula expression' }).fill('Yval([Sample], 260)');
+    await expect(page.getByRole('tab', { name: 'Issues (1)' })).toBeVisible();
+
+    // Verify method remains unsaved when attempting Save draft while Eq1 is still invalid
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(saveBlockedAlert).toBeVisible();
+    await expect(openWorkspaces.getByRole('button', { name: 'DNA_Purity_260_280 Unsaved changes' })).toBeVisible();
+
+    // Switch to another open method tab (Protein_BCA_562 / 102) -> issues stay isolated per method (UI-603)
+    await openWorkspaces.getByRole('button', { name: /^Protein_BCA_562/ }).click();
+    await expect(page.getByRole('tab', { name: 'Issues (0)' })).toBeVisible();
+
+    // Return to DNA_Purity_260_280 -> Eq1 invalid draft & issue are still preserved
+    await dnaTabBtn.click();
+    await expect(page.getByRole('tab', { name: 'Issues (1)' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Issues (1)' }).click();
+    await page.getByText(/Quant\.Concentration/).first().click();
+
+    // Validation jump focuses Eq1's Variable Name input with the preserved invalid draft
+    await expect(varInput).toHaveValue('Quant.Concentration');
+    await expect(varInput).toBeFocused();
+
+    // Fix the invalid variable name -> Issues clear to 0, Ctrl+S actually persists & shows saved toast (UI-704)
+    await varInput.fill('Purity_Fixed');
+    await page.keyboard.press('Control+s');
+    await expect(page.getByRole('tab', { name: 'Issues (0)' })).toBeVisible();
+    await expect(page.getByText('Method "DNA_Purity_260_280" saved')).toBeVisible();
+    await expect(openWorkspaces.getByRole('button', { name: 'DNA_Purity_260_280 Unsaved changes' })).toHaveCount(0);
+
+    // Disable Eq1, rename it to Disabled_Renamed, save, close tab, and reopen -> persisted name is restored (UI-701)
+    await options.nth(0).locator('input[type="checkbox"]').uncheck();
+    await varInput.fill('Disabled_Renamed');
+    await page.keyboard.press('Control+s');
+    await expect(page.getByText('Method "DNA_Purity_260_280" saved')).toBeVisible();
+    await expect(openWorkspaces.getByRole('button', { name: 'DNA_Purity_260_280 Unsaved changes' })).toHaveCount(0);
+
+    await openWorkspaces.getByRole('button', { name: 'Close DNA_Purity_260_280' }).click();
+    await openWorkspaces.getByRole('button', { name: 'Methods', exact: true }).click();
+    await page.locator('.ag-row').filter({ hasText: 'DNA_Purity_260_280' }).first().dblclick();
+    await page.getByRole('button', { name: /Post-Processing/ }).click();
+    await expect(varInput).toHaveValue('Disabled_Renamed');
+  });
+
+  test('reference spectrum workflow: single-select Ctrl lock, CSV import, multi-insert without duplication, and undo', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // 1. Pre-Processing Difference single-select Ctrl-click lock (UI-608)
+    await page.getByRole('button', { name: /Pre-Processing/ }).click();
+    await page.getByRole('button', { name: 'Add Step' }).click();
+    await page.getByRole('menuitem', { name: /Difference/ }).click();
+    await page.getByRole('button', { name: 'Browse' }).click();
+
+    const refDialog = page.getByRole('dialog');
+    await expect(refDialog).toBeVisible();
+    const methanolRow = refDialog.locator('.ag-row').filter({ hasText: 'Methanol_HPLC_Solvent_Ref' }).first();
+    await methanolRow.click();
+    await expect(methanolRow).toHaveAttribute('aria-selected', 'true');
+    await expect(refDialog.getByText('1 selected')).toBeVisible();
+    const useBtn = refDialog.getByRole('button', { name: 'Use Spectrum' });
+    await expect(useBtn).toBeEnabled();
+
+    // Ctrl+click on selected single-row item must NOT leave grid unselected while button stays enabled
+    await methanolRow.click({ modifiers: ['Control'] });
+    await expect(methanolRow).toHaveAttribute('aria-selected', 'true');
+    await expect(refDialog.getByText('1 selected')).toBeVisible();
+    await expect(useBtn).toBeEnabled();
+    await useBtn.click();
+    await expect(refDialog).toHaveCount(0);
+
+    // 2. Post-Processing Equation: import CSV, filter, insert, insert second spectrum without duplicating first, then Undo (UI-609)
+    await page.getByRole('button', { name: /Post-Processing/ }).click();
+    await page.getByRole('button', { name: 'Add Equation' }).click();
+    const exprBox = page.getByRole('combobox', { name: 'Formula expression' });
+    await exprBox.fill('');
+
+    await page.getByRole('button', { name: 'Spectrum', exact: true }).click();
+    await expect(refDialog).toBeVisible();
+
+    const csvPayload = 'Wavelength (nm),Absorbance (A)\n250,0.50\n260,1.00\n270,0.50\n';
+    await refDialog.locator('input[type="file"]').setInputFiles({
+      name: 'ref_a.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csvPayload, 'utf-8'),
+    });
+
+    await refDialog.getByLabel('Filter spectra').fill('ref_a.csv');
+    const importedRow = refDialog.locator('.ag-row').filter({ hasText: 'ref_a.csv' }).first();
+    await importedRow.locator('input[type="checkbox"]').check();
+    await refDialog.getByRole('button', { name: /Insert Spectrum/ }).click();
+    await expect(exprBox).toHaveValue('"ref_a.csv"');
+
+    // Open again and insert a second spectrum: must NOT re-insert "ref_a.csv"
+    await exprBox.fill('Yval("ref_a.csv", 260) - Yval(, 260)');
+    await exprBox.evaluate((el: HTMLTextAreaElement) => {
+      const pos = el.value.lastIndexOf(', 260)');
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+    await page.getByRole('button', { name: 'Spectrum', exact: true }).click();
+    await expect(refDialog).toBeVisible();
+    const secondRow = refDialog.locator('.ag-row').filter({ hasText: 'Methanol_HPLC_Solvent_Ref' }).first();
+    await secondRow.locator('input[type="checkbox"]').check();
+    await refDialog.getByRole('button', { name: /Insert Spectrum/ }).click();
+
+    await expect(exprBox).toHaveValue('Yval("ref_a.csv", 260) - Yval("Methanol_HPLC_Solvent_Ref", 260)');
+    await expect(page.getByText('ref_a.csv').first()).toBeVisible();
+    await expect(page.getByText('Methanol_HPLC_Solvent_Ref').first()).toBeVisible();
+
+    // Undo reverts the second insertion cleanly
+    await page.getByRole('tab', { name: 'Formula' }).focus();
+    await page.keyboard.press('Control+z');
+    await expect(exprBox).toHaveValue('Yval("ref_a.csv", 260) - Yval(, 260)');
+  });
+
+  test('pipeline keyboard navigation keeps focus in sync and Light/Dark x Standard/Compact remain functional', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Post-Processing/ }).click();
+
+    // Add 2 more equations (3 total)
+    await page.getByRole('button', { name: 'Add Equation' }).click();
+    await page.getByRole('button', { name: 'Add Equation' }).click();
+
+    const listbox = page.getByRole('listbox', { name: /Post-Processing pipeline steps/ });
+    const options = listbox.getByRole('option');
+    await expect(options).toHaveCount(3);
+
+    // Click step 1, ArrowDown -> step 2 selected AND focused, Enter stays on step 2 (UI-606)
+    await options.nth(0).click();
+    await options.nth(0).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(options.nth(1)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(options.nth(1)).toBeFocused();
+
+    // End -> step 3 selected AND focused; Home -> step 1 selected AND focused (UI-607)
+    await page.keyboard.press('End');
+    await expect(options.nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(options.nth(2)).toBeFocused();
+
+    await page.keyboard.press('Home');
+    await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await expect(options.nth(0)).toBeFocused();
+
+    // Light/Dark x Standard/Compact basic regression (UI-611)
+    for (const toggleName of ['Switch to compact density', 'Switch to dark theme', 'Switch to standard density', 'Switch to light theme']) {
+      await page.getByRole('button', { name: toggleName, exact: true }).click();
+      await expect(page.getByLabel('Variable Name')).toBeVisible();
+      await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+    }
+  });
+});

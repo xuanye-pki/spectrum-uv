@@ -46,7 +46,7 @@ export default function MethodsWorkspace() {
         const latest = useWorkbenchStore.getState();
         const cur = latest.methods.find((m) => m.id === latest.activeTab) ?? null;
         if (!cur) return;
-        const issues = getValidationIssuesWithPendingDraft(cur, latest.referenceSpectra, latest.equationVarDraft);
+        const issues = getValidationIssuesWithPendingDraft(cur, latest.referenceSpectra, latest.equationVarDrafts);
         if (!flush.ok || issues.length > 0) {
           latest.setRightDockOpen(true);
           latest.setRightDockTab('validation');

@@ -44,7 +44,7 @@ import type {
   ProcessChainKey,
 } from '@/schemas/processingSchema';
 import { colors, typography } from '@/theme/designTokens';
-import { useWorkbenchStore } from '@/store/useWorkbenchStore';
+import { makeEquationVarDraftKey, useWorkbenchStore } from '@/store/useWorkbenchStore';
 import {
   ABSCISSA_SHORT_UNIT,
   analyzeEquationTargetTable,
@@ -180,8 +180,10 @@ export function EquationEditor({
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
   const saveFavoriteEquation = useWorkbenchStore((s) => s.saveFavoriteEquation);
   const equationSubTabRequest = useWorkbenchStore((s) => s.equationSubTabRequest);
-  const equationVarDraft = useWorkbenchStore((s) => s.equationVarDraft);
+  const draftKey = makeEquationVarDraftKey(method.id, chain, step.id);
+  const activeStoreDraft = useWorkbenchStore((s) => s.equationVarDrafts[draftKey] ?? null);
   const setEquationVarDraft = useWorkbenchStore((s) => s.setEquationVarDraft);
+  const clearEquationVarDraft = useWorkbenchStore((s) => s.clearEquationVarDraft);
   const flushEquationVarDraft = useWorkbenchStore((s) => s.flushEquationVarDraft);
   const notify = useWorkbenchStore((s) => s.notify);
 
@@ -199,19 +201,11 @@ export function EquationEditor({
   const formulaLocked = readOnly || Boolean(p.favoriteId);
   const varOriginRef = useRef(p.variableName);
 
-  const activeStoreDraft =
-    equationVarDraft &&
-    equationVarDraft.methodId === method.id &&
-    equationVarDraft.chain === chain &&
-    equationVarDraft.stepId === step.id
-      ? equationVarDraft
-      : null;
-
   const displayedVarName = activeStoreDraft ? activeStoreDraft.draft : p.variableName;
   const displayedVarError = useMemo(
     () =>
       activeStoreDraft
-        ? activeStoreDraft.error
+        ? validateEquationVariableName(method, step.id, activeStoreDraft.draft) ?? activeStoreDraft.error
         : validateEquationVariableName(method, step.id, p.variableName),
     [activeStoreDraft, method, step.id, p.variableName]
   );
@@ -309,7 +303,7 @@ export function EquationEditor({
   };
 
   const commitVariableRename = () => {
-    const res = flushEquationVarDraft();
+    const res = flushEquationVarDraft({ methodId: method.id, chain, stepId: step.id });
     if (res.ok) {
       setRenameNotice(res.renamedCount > 0 ? `Updated ${res.renamedCount} reference(s)` : '');
     }
@@ -596,7 +590,7 @@ export function EquationEditor({
             const err = validateEquationVariableName(method, step.id, nextVal);
             setRenameNotice('');
             if (nextVal === p.variableName && !err) {
-              setEquationVarDraft(null);
+              clearEquationVarDraft(method.id, chain, step.id);
             } else {
               setEquationVarDraft({
                 methodId: method.id,
@@ -616,7 +610,7 @@ export function EquationEditor({
               (e.currentTarget as HTMLInputElement).blur();
             } else if (e.key === 'Escape') {
               e.preventDefault();
-              setEquationVarDraft(null);
+              clearEquationVarDraft(method.id, chain, step.id);
               setRenameNotice('');
             }
           }}
@@ -640,7 +634,7 @@ export function EquationEditor({
           <Typography variant="caption" color="text.secondary">
             Linked to favorite template (formula read-only)
           </Typography>
-          <Button size="small" variant="text" onClick={detachFavorite} sx={{ minHeight: 20, py: 0, fontSize: 11 }}>
+          <Button size="small" variant="text" onClick={detachFavorite} sx={{ minHeight: 20, py: 0, fontSize: typography.labelSm.fontSize }}>
             Detach to customize
           </Button>
         </Stack>
@@ -788,7 +782,7 @@ export function EquationEditor({
                     insertToken(`Yval([${yvalTarget}], ${wl})`);
                     setYvalOpen(false);
                   }}
-                  sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: 11 }}
+                  sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: typography.labelSm.fontSize }}
                   className="tabular-nums"
                 >
                   {wl} nm
@@ -1038,7 +1032,7 @@ export function EquationEditor({
               component="code"
               sx={{
                 fontFamily: 'var(--wb-mono-font)',
-                fontSize: 12,
+                fontSize: typography.code.fontSize,
                 fontWeight: 600,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -1057,7 +1051,7 @@ export function EquationEditor({
                       px: 0.5,
                       border: '1px solid var(--wb-rule-strong)',
                       borderRadius: '2px',
-                      fontSize: 10,
+                      fontSize: typography.badgeSm.fontSize,
                       color: 'var(--wb-muted)',
                       bgcolor: 'var(--wb-subtle)',
                     }}
@@ -1073,7 +1067,7 @@ export function EquationEditor({
                   border: '1px solid',
                   borderColor: v.kind === 'Spectrum' ? 'var(--wb-info)' : 'var(--wb-rule-strong)',
                   borderRadius: '2px',
-                  fontSize: 10,
+                  fontSize: typography.badgeSm.fontSize,
                   color: v.kind === 'Spectrum' ? 'var(--wb-info)' : 'var(--wb-muted)',
                 }}
               >
@@ -1084,7 +1078,7 @@ export function EquationEditor({
               variant="caption"
               color="text.secondary"
               noWrap
-              sx={{ gridColumn: '1 / -1', fontSize: 11 }}
+              sx={{ gridColumn: '1 / -1', fontSize: typography.bodySm.fontSize }}
               title={unavailTag ? `${v.description} (${unavailTag})` : v.description}
             >
               {unavailTag ? `${v.description} · ${unavailTag}` : v.description}
@@ -1124,7 +1118,7 @@ export function EquationEditor({
               sx={{
                 justifyContent: 'flex-start',
                 fontFamily: 'var(--wb-mono-font)',
-                fontSize: 11.5,
+                fontSize: typography.code.fontSize,
                 py: 0.3,
                 px: 0.75,
               }}
@@ -1328,7 +1322,7 @@ export function EquationEditor({
                     ml: 0.5,
                     px: 1,
                     py: 0.25,
-                    fontSize: 12,
+                    fontSize: typography.bodySm.fontSize,
                     fontWeight: 600,
                     borderRadius: 'var(--wb-radius)',
                     border: '1px solid var(--wb-rule)',

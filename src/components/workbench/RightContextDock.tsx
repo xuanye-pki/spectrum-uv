@@ -70,7 +70,9 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
       return;
     }
     setTimeout(() => {
-      const target = document.getElementById(issue.fieldId);
+      const target =
+        document.getElementById(issue.fieldId) ??
+        document.getElementById(`studio-${issue.fieldId}`);
       if (target) {
         if (issue.section === 'accessories') target.click();
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });

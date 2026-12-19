@@ -56,7 +56,26 @@ export default function MethodsWorkspace() {
           latest.setRightDockTab('validation');
           latest.notify(`Cannot start run: ${issues.length} validation error(s) found`, 'error');
         } else {
-          latest.notify(`Running "${cur.name}" on Lambda 365+`, 'success');
+          void latest.runMethodAsTask(cur.id).then((res) => {
+            if (!res.ok) {
+              latest.notify(res.error ?? 'Failed to start acquisition', 'error');
+              return;
+            }
+            latest.notify(`Running "${cur.name}" on ${cur.instrumentSubType}`, 'success', {
+              actions: [
+                {
+                  label: 'Open Tasks',
+                  to: '/tasks',
+                  onClick: () => {
+                    if (res.taskId !== undefined) {
+                      useWorkbenchStore.getState().selectTask(res.taskId);
+                    }
+                  },
+                },
+              ],
+              durationMs: 5000,
+            });
+          });
         }
       }
     };

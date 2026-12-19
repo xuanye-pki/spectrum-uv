@@ -1,6 +1,6 @@
 import { methodRecordToDto } from '@/adapters';
-import { EnumTaskStatus, type PbDtoCalibration, type PbDtoTask } from '@/contracts';
-import { validateMethodRecord, type ValidationIssue } from '@/schemas/methodSchema';
+import { EnumMethodType, EnumTaskStatus, type PbDtoCalibration, type PbDtoTask } from '@/contracts';
+import { validateMethodRecord, type MethodType, type ValidationIssue } from '@/schemas/methodSchema';
 import { deepClone } from '@/store/seeds/methodSeeds';
 import type {
   ITaskService,
@@ -9,6 +9,15 @@ import type {
   TaskListQuery,
 } from '../contracts';
 
+const METHOD_TYPE_TO_ENUM: Record<MethodType, EnumMethodType> = {
+  ScanningQuant: EnumMethodType.ScanningQuant,
+  WavelengthQuant: EnumMethodType.WavelengthQuant,
+  TimeDrive: EnumMethodType.TimeDrive,
+  Scan: EnumMethodType.Scan,
+  WavelengthProgram: EnumMethodType.WavelengthProgram,
+  ThermalDenaturation: EnumMethodType.ThermalDenaturation,
+};
+
 export class LocalTaskService implements ITaskService {
   private tasks: PbDtoTask[] = [];
   private calibrations = new Map<number, PbDtoCalibration>();
@@ -16,6 +25,10 @@ export class LocalTaskService implements ITaskService {
 
   async listTasks(query?: TaskListQuery): Promise<PbDtoTask[]> {
     let list = this.tasks;
+    if (query?.methodType && query.methodType !== 'ALL') {
+      const targetEnum = METHOD_TYPE_TO_ENUM[query.methodType];
+      list = list.filter((t) => t.methodType === targetEnum);
+    }
     if (query?.search?.trim()) {
       const needle = query.search.trim().toLowerCase();
       list = list.filter(

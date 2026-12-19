@@ -3,6 +3,7 @@ import { createComplianceSlice } from './slices/complianceSlice';
 import { createDocumentSlice } from './slices/documentSlice';
 import { createLibrarySlice } from './slices/librarySlice';
 import { createProcessingSlice } from './slices/processingSlice';
+import { createTaskSlice } from './slices/taskSlice';
 import { createTelemetrySlice } from './slices/telemetrySlice';
 import { createUiSlice } from './slices/uiSlice';
 import type { WorkbenchStoreState } from './types';
@@ -24,6 +25,9 @@ export type {
   PendingEquationVarDraft,
   ProcessingSlice,
   RightDockTab,
+  TaskExecutionLogEntry,
+  TaskRunRecord,
+  TaskSlice,
   TelemetrySlice,
   ToastAction,
   ToastNotice,
@@ -38,4 +42,5 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()((...args) => ({
   ...createProcessingSlice(...args),
   ...createComplianceSlice(...args),
   ...createTelemetrySlice(...args),
+  ...createTaskSlice(...args),
 }));

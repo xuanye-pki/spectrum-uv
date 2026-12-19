@@ -195,7 +195,30 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
       notify(`Cannot start run: ${latestIssues.length} validation error(s) found`, 'error');
       return;
     }
-    notify(`Running "${latestMethod.name}" on Lambda 365+ (${latestMethod.samples.length} samples)`, 'success');
+    void state.runMethodAsTask(latestMethod.id).then((res) => {
+      if (!res.ok) {
+        notify(res.error ?? 'Failed to start acquisition', 'error');
+        return;
+      }
+      notify(
+        `Running "${latestMethod.name}" on ${latestMethod.instrumentSubType} (${latestMethod.samples.length} samples)`,
+        'success',
+        {
+          actions: [
+            {
+              label: 'Open Tasks',
+              to: '/tasks',
+              onClick: () => {
+                if (res.taskId !== undefined) {
+                  useWorkbenchStore.getState().selectTask(res.taskId);
+                }
+              },
+            },
+          ],
+          durationMs: 5000,
+        }
+      );
+    });
   };
 
   const undoCount = history?.undo.length ?? 0;

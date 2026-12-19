@@ -1,9 +1,12 @@
 import type {
   AccessoryTelemetrySnapshot,
+  EnumTaskStatus,
+  PbDtoTask,
   PeltierTelemetrySnapshot,
   RealTimeInstrumentTelemetry,
   TelemetryConnectionState,
 } from '@/contracts';
+import type { ResultTableKey, TaskResultBundle } from '@/utils/taskResults';
 import type {
   InstrumentSubType,
   MethodFolder,
@@ -240,11 +243,62 @@ export interface TelemetrySlice {
   applyPeltierTelemetry: (snapshot: PeltierTelemetrySnapshot | null) => void;
 }
 
+export interface TaskExecutionLogEntry {
+  id: string;
+  time: string;
+  level: 'info' | 'positive' | 'caution' | 'negative';
+  stage: string;
+  message: string;
+}
+
+export interface TaskRunRecord {
+  id: number;
+  dto: PbDtoTask;
+  methodId: number;
+  methodName: string;
+  methodVersion: number;
+  methodType: MethodType;
+  instrumentSubType: InstrumentSubType;
+  methodSnapshot: MethodRecord;
+  progress: number;
+  completedSamples: number;
+  totalSamples: number;
+  executionLogs: TaskExecutionLogEntry[];
+  resultBundle: TaskResultBundle;
+}
+
+export interface TaskSlice {
+  tasks: TaskRunRecord[];
+  selectedTaskId: number | null;
+  activeResultTable: ResultTableKey;
+  selectedResultRowKey: string | null;
+  selectedPeakKey: string | null;
+  taskSearch: string;
+  taskStatusFilter: 'ALL' | EnumTaskStatus;
+
+  selectTask: (taskId: number | null) => void;
+  setActiveResultTable: (table: ResultTableKey) => void;
+  selectResultRow: (rowKey: string | null) => void;
+  selectPeak: (peakKey: string | null) => void;
+  setTaskSearch: (search: string) => void;
+  setTaskStatusFilter: (status: 'ALL' | EnumTaskStatus) => void;
+  runMethodAsTask: (
+    methodId: number,
+    options?: { taskName?: string; immediate?: boolean }
+  ) => Promise<{ ok: boolean; taskId?: number; error?: string }>;
+  abortTask: (taskId: number) => Promise<void>;
+  updateTaskLifecycleStatus: (
+    taskId: number,
+    status: typeof EnumTaskStatus.Reviewed | typeof EnumTaskStatus.Approved
+  ) => Promise<void>;
+}
+
 export type WorkbenchStoreState = UiSlice &
   LibrarySlice &
   DocumentSlice &
   ProcessingSlice &
   ComplianceSlice &
-  TelemetrySlice;
+  TelemetrySlice &
+  TaskSlice;
 
 export type WorkbenchSliceCreator<T> = StateCreator<WorkbenchStoreState, [], [], T>;

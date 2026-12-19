@@ -114,8 +114,43 @@ export interface ComputedSpectra {
   stepMetaById: Record<string, StepPreviewMeta>;
 }
 
+export interface SampleSpectrumRecord {
+  rowId: string;
+  sampleId: string;
+  sampleType: string;
+  raw: SpectrumPoint[];
+  processed: SpectrumPoint[];
+  peaks: DetectedFeature[];
+}
+
+export interface TaskChartSeriesInput {
+  rowKey: string;
+  label: string;
+  sampleType: string;
+  raw: SpectrumPoint[];
+  processed: SpectrumPoint[];
+  wavelengthValues?: Record<number, number>;
+}
+
+export interface TaskResultsChartMode {
+  kind: 'taskResults';
+  seriesList: TaskChartSeriesInput[];
+  selectedRowKey: string | null;
+  showAllOverlay: boolean;
+  showRaw: boolean;
+  xUnit: AbscissaUnit;
+  yUnit: ProcessOrdinateUnit;
+  rawCompatible: boolean;
+  peakThreshold: number | null;
+  peaks: DetectedFeature[];
+  highlightedPeak: DetectedFeature | null;
+  discrete?: boolean;
+  wavelengths?: number[];
+}
+
 export interface PipelineExecutionResult extends ComputedSpectra {
   equationRows: EquationPreviewRow[];
+  sampleSpectra: SampleSpectrumRecord[];
 }
 
 export interface ComputeSpectraOptions {
@@ -383,7 +418,7 @@ function decimateForChart(points: SpectrumPoint[], maxDisplay = 600): SpectrumPo
   return out;
 }
 
-function generateSampleBaseCurve(
+export function generateSampleBaseCurve(
   m: MethodRecord,
   scale: number,
   phaseOffset = 0,
@@ -427,7 +462,7 @@ function generateSampleBaseCurve(
   return raw;
 }
 
-function applySpectralStep(
+export function applySpectralStep(
   points: SpectrumPoint[],
   step: Exclude<ProcessStep, { type: 'Equation' } | { type: 'PeakTable' }>,
   xUnit: AbscissaUnit,
@@ -760,7 +795,7 @@ function applySpectralStep(
   return { points: processed, xUnit: nextXUnit, yUnit: nextYUnit, breaksRawCompatibility, meta, usedImportedReference };
 }
 
-function detectPeaksAndBases(
+export function detectPeaksAndBases(
   processed: SpectrumPoint[],
   params: PeakTableParams,
   yUnit: ProcessOrdinateUnit
@@ -874,6 +909,7 @@ export function executeProcessingPipeline(
   let rowSpectra = rows.map((row, idx) =>
     generateSampleBaseCurve(m, sampleScales[idx], idx * 0.35, row.type === 'Blank')
   );
+  const rawRowSpectra = rowSpectra.map((pts) => pts.map((p) => ({ ...p })));
   const rowDiscrete: Array<Map<number, number>> = rows.map((row, idx) => {
     const map = new Map<number, number>();
     const sc = sampleScales[idx];
@@ -1375,6 +1411,19 @@ export function executeProcessingPipeline(
   const finalStart = currentMain.length ? Math.min(currentMain[0].x, currentMain[currentMain.length - 1].x) : base.xRange[0];
   const finalEnd = currentMain.length ? Math.max(currentMain[0].x, currentMain[currentMain.length - 1].x) : base.xRange[1];
 
+  const sampleSpectra: SampleSpectrumRecord[] = rows.map((row, idx) => {
+    const procPts = rowSpectra[idx] ?? [];
+    const rowPeaks = peakParams && procPts.length > 0 ? detectPeaksAndBases(procPts, peakParams, yUnit).peaks : [];
+    return {
+      rowId: rowKeys[idx],
+      sampleId: row.sampleId || `Row ${idx + 1}`,
+      sampleType: row.type,
+      raw: rawRowSpectra[idx] ?? [],
+      processed: procPts,
+      peaks: rowPeaks,
+    };
+  });
+
   return {
     raw: rawMain,
     processed: currentMain,
@@ -1394,6 +1443,7 @@ export function executeProcessingPipeline(
     hasImportedReference,
     stepMetaById,
     equationRows,
+    sampleSpectra,
   };
 }
 
@@ -1422,7 +1472,8 @@ export function buildSpectrumChartOption(
         kind: 'ramp' | 'calibration';
         line: number[][];
         points?: number[][];
-      },
+      }
+    | TaskResultsChartMode,
   themeMode: ThemeMode = 'light',
   options: ComputeSpectraOptions = {}
 ): EChartsOption {
@@ -1445,6 +1496,356 @@ export function buildSpectrumChartOption(
   };
   const axisLine = { lineStyle: { color: palette.borderStrong } };
   const splitLine = { lineStyle: { color: palette.border, width: spacing.chart.gridLine } };
+
+  if (typeof mode === 'object' && mode.kind === 'taskResults') {
+    const seriesCycle = isDark
+      ? [
+          colors.series.tealDark,
+          colors.series.blueDark,
+          colors.series.violetDark,
+          colors.series.amberDark,
+          colors.series.roseDark,
+          colors.series.slateDark,
+        ]
+      : [
+          colors.series.teal,
+          colors.series.blue,
+          colors.series.violet,
+          colors.series.amber,
+          colors.series.rose,
+          colors.series.slate,
+        ];
+
+    const selectedEntry =
+      mode.seriesList.find((item) => item.rowKey === mode.selectedRowKey) ?? mode.seriesList[0] ?? null;
+
+    if (mode.discrete && mode.wavelengths && mode.wavelengths.length > 0) {
+      const wls = [...mode.wavelengths].sort((a, b) => a - b);
+      const visibleItems = mode.showAllOverlay
+        ? mode.seriesList.slice(0, 8)
+        : selectedEntry
+          ? [selectedEntry]
+          : [];
+      const discSeries: EChartsOption['series'] = visibleItems.map((entry, idx) => {
+        const isSel = selectedEntry ? entry.rowKey === selectedEntry.rowKey : idx === 0;
+        const curveColor = isSel ? primaryCurve : seriesCycle[(idx + 1) % seriesCycle.length];
+        return {
+          id: `sample::${entry.rowKey}`,
+          name: entry.label,
+          type: 'line',
+          symbol: 'circle',
+          symbolSize: isSel ? 8 : 5,
+          z: isSel ? 6 : 2,
+          data: wls.map((wl) => ({
+            name: entry.rowKey,
+            value: [wl, entry.wavelengthValues?.[wl] ?? 0],
+          })),
+          lineStyle: {
+            width: isSel ? spacing.chart.selectedLine : 1.25,
+            color: curveColor,
+            opacity: isSel ? 1 : 0.48,
+          },
+          itemStyle: {
+            color: curveColor,
+            opacity: isSel ? 1 : 0.6,
+          },
+        };
+      });
+
+      const minWl = Math.min(...wls);
+      const maxWl = Math.max(...wls);
+      const pad = Math.max(5, (maxWl - minWl) * 0.1);
+      return {
+        animation: false,
+        backgroundColor: 'transparent',
+        tooltip: {
+          trigger: 'axis',
+          confine: true,
+          backgroundColor: palette.surface,
+          borderColor: palette.borderStrong,
+          textStyle: { ...axisText, color: palette.onSurface },
+          valueFormatter: (val) => (typeof val === 'number' ? val.toFixed(4) : String(val ?? '—')),
+        },
+        legend: {
+          type: 'scroll',
+          top: 0,
+          left: 0,
+          itemWidth: 14,
+          itemHeight: 8,
+          itemGap: 10,
+          textStyle: { fontSize: 11, fontFamily: typography.chartLabel.fontFamily, color: palette.textSecondary },
+        },
+        grid: { left: 62, right: 16, top: 38, bottom: 40 },
+        xAxis: {
+          type: 'value',
+          name: 'Wavelength (nm)',
+          nameLocation: 'middle',
+          nameGap: 24,
+          nameTextStyle: axisText,
+          min: minWl - pad,
+          max: maxWl + pad,
+          axisLabel: axisText,
+          axisLine,
+          splitLine,
+        },
+        yAxis: {
+          type: 'value',
+          scale: true,
+          name: ORDINATE_UNIT_LABELS[mode.yUnit],
+          nameLocation: 'middle',
+          nameGap: 46,
+          nameRotate: 90,
+          nameTextStyle: axisText,
+          axisLabel: axisText,
+          axisLine: { ...axisLine, show: true },
+          splitLine,
+        },
+        series: discSeries,
+      };
+    }
+
+    if (!selectedEntry || selectedEntry.processed.length === 0) {
+      return { animation: false, series: [] };
+    }
+
+    const visibleItems = mode.showAllOverlay
+      ? mode.seriesList.slice(0, 8)
+      : [selectedEntry];
+    if (mode.showAllOverlay && !visibleItems.some((item) => item.rowKey === selectedEntry.rowKey)) {
+      visibleItems.push(selectedEntry);
+    }
+
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    for (const item of visibleItems) {
+      for (const pt of item.processed) {
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+      }
+    }
+    if (!Number.isFinite(minX) || !Number.isFinite(maxX)) {
+      minX = 200;
+      maxX = 400;
+    }
+
+    const taskMarkLines: Array<Record<string, unknown>> = [];
+    if (mode.peakThreshold !== null) {
+      taskMarkLines.push({
+        yAxis: mode.peakThreshold,
+        lineStyle: { color: thresholdColor, type: 'dotted', width: spacing.chart.line },
+        label: {
+          position: 'insideEndTop',
+          distance: 4,
+          formatter: `Threshold ${mode.peakThreshold} ${mode.yUnit}`,
+          color: thresholdColor,
+          fontSize: 11,
+        },
+      });
+    }
+    if (mode.highlightedPeak) {
+      taskMarkLines.push({
+        xAxis: mode.highlightedPeak.x,
+        lineStyle: { color: palette.accent, type: 'dashed', width: spacing.chart.selectedLine },
+        label: { show: false },
+      });
+    }
+
+    const taskSeries: EChartsOption['series'] = [];
+
+    if (mode.showRaw && mode.rawCompatible && selectedEntry.raw.length > 0) {
+      const decRaw = decimateForChart(selectedEntry.raw);
+      taskSeries.push({
+        id: `raw::${selectedEntry.rowKey}`,
+        name: `${selectedEntry.label} (Raw)`,
+        type: 'line',
+        data: decRaw.map((p) => [p.x, p.y]),
+        showSymbol: false,
+        z: 1,
+        lineStyle: { width: spacing.chart.line, type: 'dashed', color: rawCurve },
+        itemStyle: { color: rawCurve },
+      });
+    }
+
+    visibleItems.forEach((entry, idx) => {
+      const isSel = entry.rowKey === selectedEntry.rowKey;
+      const curveColor = isSel ? primaryCurve : seriesCycle[(idx + 1) % seriesCycle.length];
+      const decProc = decimateForChart(entry.processed);
+      taskSeries.push({
+        id: `sample::${entry.rowKey}`,
+        name: entry.label,
+        type: 'line',
+        data: decProc.map((p) => [p.x, p.y]),
+        showSymbol: false,
+        triggerLineEvent: true,
+        z: isSel ? 6 : 2,
+        lineStyle: {
+          width: isSel ? spacing.chart.selectedLine : 1.25,
+          color: curveColor,
+          opacity: isSel ? 1 : 0.42,
+        },
+        itemStyle: { color: curveColor },
+        markLine:
+          isSel && taskMarkLines.length > 0
+            ? { symbol: 'none', silent: true, data: taskMarkLines as never }
+            : undefined,
+      });
+    });
+
+    if (mode.peaks.length > 0) {
+      const isHighlighted = (p: DetectedFeature) =>
+        Boolean(
+          mode.highlightedPeak &&
+            mode.highlightedPeak.kind === p.kind &&
+            Math.abs(mode.highlightedPeak.x - p.x) < 1e-6 &&
+            Math.abs(mode.highlightedPeak.y - p.y) < 1e-6
+        );
+
+      const indexedPeaks = mode.peaks.map((peak, index) => ({ peak, index }));
+      const peakPts = indexedPeaks.filter(({ peak }) => peak.kind === 'Peak' && !isHighlighted(peak));
+      const basePts = indexedPeaks.filter(({ peak }) => peak.kind === 'Base' && !isHighlighted(peak));
+
+      if (peakPts.length > 0) {
+        taskSeries.push({
+          id: 'peaks::markers',
+          name: 'Peaks',
+          type: 'scatter',
+          z: 8,
+          data: peakPts.map(({ peak, index }) => ({
+            name: `peak:${index}`,
+            value: [peak.x, peak.y],
+          })),
+          symbolSize: spacing.chart.marker * 2.2,
+          itemStyle: { color: peakMarkerColor, borderColor: palette.surface, borderWidth: 1.5 },
+          label: {
+            show: true,
+            position: 'top',
+            formatter: (params: unknown) => {
+              const val = (params as { value: [number, number] }).value;
+              return `${val[0].toFixed(1)}`;
+            },
+            fontSize: 11,
+            fontFamily: typography.chartLabel.fontFamily,
+            color: palette.onSurface,
+          },
+        });
+      }
+
+      if (basePts.length > 0) {
+        taskSeries.push({
+          id: 'bases::markers',
+          name: 'Bases',
+          type: 'scatter',
+          symbol: 'diamond',
+          z: 8,
+          data: basePts.map(({ peak, index }) => ({
+            name: `peak:${index}`,
+            value: [peak.x, peak.y],
+          })),
+          symbolSize: spacing.chart.marker * 2.2,
+          itemStyle: { color: baselineColor, borderColor: palette.surface, borderWidth: 1.5 },
+          label: {
+            show: true,
+            position: 'bottom',
+            formatter: (params: unknown) => {
+              const val = (params as { value: [number, number] }).value;
+              return `${val[0].toFixed(1)}`;
+            },
+            fontSize: 11,
+            fontFamily: typography.chartLabel.fontFamily,
+            color: palette.textSecondary,
+          },
+        });
+      }
+
+      if (mode.highlightedPeak) {
+        const pk = mode.highlightedPeak;
+        const pkIdx = mode.peaks.findIndex(
+          (item) => item.kind === pk.kind && Math.abs(item.x - pk.x) < 1e-6 && Math.abs(item.y - pk.y) < 1e-6
+        );
+        taskSeries.push({
+          id: 'peaks::selected',
+          name: `Selected ${pk.kind}`,
+          type: 'scatter',
+          symbol: pk.kind === 'Base' ? 'diamond' : 'circle',
+          data: [{ name: `peak:${pkIdx}`, value: [pk.x, pk.y] }],
+          symbolSize: spacing.chart.marker * 3.2,
+          z: 10,
+          itemStyle: {
+            color: palette.accent,
+            borderColor: palette.surface,
+            borderWidth: 2,
+          },
+          label: {
+            show: true,
+            position: pk.kind === 'Base' ? 'bottom' : 'top',
+            distance: 6,
+            formatter: `${pk.x.toFixed(1)} ${ABSCISSA_SHORT_UNIT[mode.xUnit]} (${pk.y.toFixed(3)})`,
+            fontSize: 11,
+            fontWeight: 600,
+            fontFamily: typography.chartLabel.fontFamily,
+            color: palette.accent,
+          },
+        });
+      }
+    }
+
+    return {
+      animation: false,
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'axis',
+        confine: true,
+        backgroundColor: palette.surface,
+        borderColor: palette.borderStrong,
+        textStyle: {
+          color: palette.onSurface,
+          fontFamily: typography.chartLabel.fontFamily,
+          fontSize: typography.chartLabel.fontSize,
+        },
+        valueFormatter: (val) => (typeof val === 'number' ? val.toFixed(4) : String(val ?? '—')),
+      },
+      legend: {
+        type: 'scroll',
+        top: 0,
+        left: 0,
+        itemWidth: 14,
+        itemHeight: 8,
+        itemGap: 10,
+        pageIconSize: 10,
+        textStyle: {
+          fontSize: 11,
+          fontFamily: typography.chartLabel.fontFamily,
+          color: palette.textSecondary,
+        },
+      },
+      grid: { left: 62, right: 16, top: 38, bottom: 40 },
+      xAxis: {
+        type: 'value',
+        name: ABSCISSA_UNIT_LABELS[mode.xUnit],
+        nameLocation: 'middle',
+        nameGap: 24,
+        nameTextStyle: axisText,
+        min: minX,
+        max: maxX,
+        axisLabel: axisText,
+        axisLine,
+        splitLine,
+      },
+      yAxis: {
+        type: 'value',
+        scale: true,
+        name: ORDINATE_UNIT_LABELS[mode.yUnit],
+        nameLocation: 'middle',
+        nameGap: 46,
+        nameRotate: 90,
+        nameTextStyle: axisText,
+        axisLabel: axisText,
+        axisLine: { ...axisLine, show: true },
+        splitLine,
+      },
+      series: taskSeries,
+    };
+  }
 
   if (typeof mode === 'object') {
     const ramp = mode.kind === 'ramp';

@@ -3,7 +3,8 @@
 ## Context Pointers
 
 - Read `DESIGN.md` before creating or modifying any UI layout, theme token, status badge, AG Grid table, ECharts plot, or dialog.
-- Read `HANDOFF.md` when resuming multi-session feature work or aligning new method tabs with TouchUI (`/home/xuanye/workspaces/pe/UV-Touch/TouchUI/src/ClientApp`).
+- Read `HANDOFF.md` when resuming multi-session feature work or aligning new method tabs with TouchUI (`TouchUI/src/ClientApp` in the `UV-Touch` repository).
+- Use relative paths in documentation. For external repositories, name the repository and give the path relative to its root.
 
 ## Product & UI Invariants
 

@@ -1,15 +1,14 @@
 # Spectrum UV Desktop — Session Handoff
 
 > **Last Updated:** 2026-12-19  
-> **Project Path:** `/home/xuanye/workspaces/pe/spectrum-uv`  
-> **Reference TouchUI Codebase:** `/home/xuanye/workspaces/pe/UV-Touch/TouchUI/src/ClientApp`  
+> **Reference TouchUI Codebase:** `TouchUI/src/ClientApp` in the `UV-Touch` repository.\
 > **Design & Agent Contracts:** See [`DESIGN.md`](DESIGN.md) and [`AGENTS.md`](AGENTS.md)
 
 ---
 
 ## 1. Project Goal & Scope
 
-Build a **desktop-first** frontend for the UV-Touch spectroscopy application in `/home/xuanye/workspaces/pe/spectrum-uv`, keeping **100% functional and ES (21 CFR Part 11) parity** with TouchUI while redesigning the UX for mouse/keyboard and widescreen laboratory workstations using the **Precision Scientific Workbench** design language (adapted from `flow-pilot/web`).
+Build a **desktop-first** frontend for the UV-Touch spectroscopy application, keeping **100% functional and ES (21 CFR Part 11) parity** with TouchUI while redesigning the UX for mouse/keyboard and widescreen laboratory workstations using the **Precision Scientific Workbench** design language (adapted from `flow-pilot/web`).
 
 **Current milestone:** Working interactive **Method Creation & Method Editing** workbench built on the production tech stack, aligned with `DESIGN.md` and browser-verified across Light/Dark themes and Standard/Compact densities.
 
@@ -154,8 +153,9 @@ spectrum-uv/
 
 ## 4. Verification Commands
 
+Run these commands from the root of the `spectrum-uv` repository.
+
 ```bash
-cd /home/xuanye/workspaces/pe/spectrum-uv
 pnpm type-check                              # tsc --noEmit
 pnpm test                                    # Vitest unit suite (113 tests)
 pnpm build                                   # tsc --noEmit && vite build
@@ -189,4 +189,4 @@ pnpm dev                                     # Local dev server (http://localhos
 
 ## 6. Quick Starter Prompt for Next Session
 
-> Read `/home/xuanye/workspaces/pe/spectrum-uv/AGENTS.md`, `DESIGN.md`, and `HANDOFF.md`. Then continue with the next prioritized item in the backlog (e.g., dedicated Results / Replicates / Custom workspaces, `.sp` binary spectrum decoding, or TouchUI backend integration) and verify with `pnpm type-check && pnpm test && pnpm build` plus `pnpm test:e2e`.
+> Read `AGENTS.md`, `DESIGN.md`, and `HANDOFF.md` in the repository root. Then continue with the next prioritized item in the backlog (e.g., dedicated Results / Replicates / Custom workspaces, `.sp` binary spectrum decoding, or TouchUI backend integration) and verify with `pnpm type-check && pnpm test && pnpm build` plus `pnpm test:e2e`.

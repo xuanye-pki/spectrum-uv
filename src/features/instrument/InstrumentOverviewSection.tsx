@@ -1,0 +1,362 @@
+import { Box, Button, Paper, Stack, Typography } from '@mui/material';
+import {
+  ArrowRight,
+  ArrowLeftRight,
+  ClipboardCheck,
+  Lightbulb,
+  Plug,
+  PlugZap,
+  Settings,
+  SlidersHorizontal,
+  Star,
+} from 'lucide-react';
+import type {
+  AccessoryTelemetrySnapshot,
+  InstrumentAccessoryDescriptor,
+  InstrumentRecord,
+  PeltierTelemetrySnapshot,
+  RealTimeInstrumentTelemetry,
+} from '@/contracts';
+import { getInstrumentCapabilities } from '@/contracts';
+import type { InstrumentControlSection } from '@/store/types';
+import { FormSectionCard } from '@/components/form';
+import { AccessoryIcon, InstrumentIpvBadge, InstrumentStatusBadge } from './InstrumentBadges';
+
+interface InstrumentOverviewSectionProps {
+  instrument: InstrumentRecord;
+  isConnected: boolean;
+  hasOtherConnected: boolean;
+  isDefault: boolean;
+  interlocked?: boolean;
+  telemetry: RealTimeInstrumentTelemetry;
+  peltierTelemetry: PeltierTelemetrySnapshot | null;
+  accessoryTelemetry: AccessoryTelemetrySnapshot;
+  busy: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
+  onSetDefault: () => void;
+  onLampAfterSelfCheck: () => void;
+  onConfigureIpv: () => void;
+  onOpenSection: (section: InstrumentControlSection) => void;
+  onEdit: () => void;
+}
+
+function getAccessorySectionTarget(
+  acc: InstrumentAccessoryDescriptor
+): InstrumentControlSection | null {
+  switch (acc.type) {
+    case 'Peltier':
+      return 'peltier';
+    case 'CellChanger':
+      return 'cellChanger';
+    case 'AutoSampler':
+      return 'autoSampler';
+    case 'Sipper':
+      return 'sipper';
+    case 'Stirrer':
+      return 'stirrer';
+    default:
+      return null;
+  }
+}
+
+export function InstrumentOverviewSection({
+  instrument,
+  isConnected,
+  hasOtherConnected,
+  isDefault,
+  interlocked = false,
+  telemetry,
+  peltierTelemetry,
+  accessoryTelemetry,
+  busy,
+  onConnect,
+  onDisconnect,
+  onSetDefault,
+  onLampAfterSelfCheck,
+  onConfigureIpv,
+  onOpenSection,
+  onEdit,
+}: InstrumentOverviewSectionProps) {
+  const caps = getInstrumentCapabilities(instrument.subType);
+  const disabledActions = busy || interlocked;
+
+  const getAccessoryLiveSummary = (acc: InstrumentAccessoryDescriptor): string => {
+    if (!isConnected) {
+      return acc.connected ? 'Configured · Connect instrument to control' : 'Not detected';
+    }
+    switch (acc.type) {
+      case 'Peltier': {
+        if (!peltierTelemetry) return 'Standby';
+        const block =
+          peltierTelemetry.blockTempC !== null ? `${peltierTelemetry.blockTempC.toFixed(1)} °C` : '—';
+        return `${peltierTelemetry.statusDesc} · Block ${block}`;
+      }
+      case 'CellChanger':
+        return `Position: Cell ${accessoryTelemetry.cellChanger?.position ?? 1}`;
+      case 'AutoSampler':
+        return `${accessoryTelemetry.autoSampler?.state ?? 'Ready'} · Pos ${accessoryTelemetry.autoSampler?.position ?? 1} · Depth ${accessoryTelemetry.autoSampler?.probeDepthMm ?? 45} mm`;
+      case 'Sipper':
+        return `State: ${accessoryTelemetry.sipper?.state ?? 'Ready'}`;
+      case 'Stirrer':
+        return `Speed: ${accessoryTelemetry.stirrer?.state ?? 'Stopped'}`;
+    }
+  };
+
+  return (
+    <Stack spacing={2}>
+      <FormSectionCard
+        title={instrument.displayName}
+        meta={`${instrument.subType} · ${instrument.serialNumber || 'Unverified'}`}
+      >
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 1 }}
+        >
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.75 }}>
+            <InstrumentStatusBadge status={instrument.status} verified={Boolean(instrument.verifiedAt)} />
+            <InstrumentIpvBadge status={instrument.ipvStatus} />
+            {isDefault && <span className="wb-pill">Default</span>}
+            {instrument.deviceSource === 'simulator' && <span className="wb-pill">Simulator</span>}
+          </Stack>
+
+          <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
+            {isConnected ? (
+              <>
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={<SlidersHorizontal size={14} />}
+                  disabled={interlocked}
+                  onClick={() => onOpenSection('manual')}
+                >
+                  Manual Control
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<ClipboardCheck size={14} />}
+                  disabled={disabledActions}
+                  onClick={onConfigureIpv}
+                >
+                  IPV Settings
+                </Button>
+                {caps.supportsLampAfterSelfCheck && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="inherit"
+                    startIcon={<Lightbulb size={14} />}
+                    disabled={disabledActions}
+                    onClick={onLampAfterSelfCheck}
+                  >
+                    Lamp After Self-Check
+                  </Button>
+                )}
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<Settings size={14} />}
+                  disabled={busy}
+                  onClick={onEdit}
+                >
+                  Edit Configuration
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<Plug size={14} />}
+                  disabled={disabledActions}
+                  onClick={onDisconnect}
+                >
+                  Disconnect
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={hasOtherConnected ? <ArrowLeftRight size={14} /> : <PlugZap size={14} />}
+                  disabled={disabledActions || instrument.status === 'offline' || instrument.status === 'lost'}
+                  onClick={onConnect}
+                >
+                  {hasOtherConnected ? 'Switch Instrument' : 'Connect'}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<Star size={14} />}
+                  disabled={busy}
+                  onClick={onSetDefault}
+                >
+                  {isDefault ? 'Clear Default' : 'Set as Default'}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<ClipboardCheck size={14} />}
+                  disabled={disabledActions}
+                  onClick={onConfigureIpv}
+                >
+                  IPV Settings
+                </Button>
+                {caps.supportsLampAfterSelfCheck && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="inherit"
+                    startIcon={<Lightbulb size={14} />}
+                    onClick={onLampAfterSelfCheck}
+                  >
+                    Lamp After Self-Check
+                  </Button>
+                )}
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<Settings size={14} />}
+                  disabled={busy}
+                  onClick={onEdit}
+                >
+                  Edit Configuration
+                </Button>
+              </>
+            )}
+          </Stack>
+        </Stack>
+
+        {isConnected ? (
+          <Box sx={{ containerType: 'inline-size', width: '100%' }}>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(0, 1fr)',
+                gap: 1,
+                '@container (min-width: 440px)': {
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                },
+              }}
+            >
+              <Paper variant="outlined" sx={{ p: 1.25, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
+                <Typography variant="caption" color="text.secondary">Wavelength</Typography>
+                <Typography variant="h3" className="tabular-nums" sx={{ mt: 0.25 }}>
+                  {telemetry.wavelengthNm.toFixed(1)} nm
+                </Typography>
+              </Paper>
+              <Paper variant="outlined" sx={{ p: 1.25, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
+                <Typography variant="caption" color="text.secondary">Signal</Typography>
+                <Typography variant="h3" className="tabular-nums" sx={{ mt: 0.25 }}>
+                  {telemetry.measurementValue !== null ? telemetry.measurementValue.toFixed(4) : '—'} {telemetry.ordinateUnit}
+                </Typography>
+              </Paper>
+              <Paper variant="outlined" sx={{ p: 1.25, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
+                <Typography variant="caption" color="text.secondary">Lamps</Typography>
+                <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', mt: 0.5 }}>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                    <Box component="i" className={`wb-dot ${telemetry.uvLampOn ? 'good' : ''}`} />
+                    <Typography variant="body2">UV</Typography>
+                  </Stack>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                    <Box component="i" className={`wb-dot ${telemetry.visibleLampOn ? 'good' : ''}`} />
+                    <Typography variant="body2">Vis</Typography>
+                  </Stack>
+                </Stack>
+              </Paper>
+            </Box>
+          </Box>
+        ) : (
+          <Paper variant="outlined" sx={{ p: 1.25, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
+            <Typography variant="body2" color="text.secondary">
+              {hasOtherConnected
+                ? 'Switch to this instrument to unlock Manual Control, Self-Check, and live accessory controls.'
+                : 'Connect this instrument to unlock Manual Control, Self-Check, and live accessory controls.'}
+            </Typography>
+          </Paper>
+        )}
+      </FormSectionCard>
+
+      <FormSectionCard
+        title="Attached Accessories"
+        meta={`${instrument.accessories.length} configured`}
+      >
+        {instrument.accessories.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            No accessories attached to this instrument.
+          </Typography>
+        ) : (
+          <Box sx={{ containerType: 'inline-size', width: '100%' }}>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(0, 1fr)',
+                gap: 1.5,
+                '@container (min-width: 520px)': {
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                },
+                '@container (min-width: 860px)': {
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                },
+              }}
+            >
+              {instrument.accessories.map((acc) => {
+                const targetSection = getAccessorySectionTarget(acc);
+                return (
+                  <Paper
+                    key={acc.type}
+                    variant="outlined"
+                    sx={{
+                      p: 1.5,
+                      bgcolor: 'var(--wb-subtle)',
+                      borderColor: 'var(--wb-rule)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 1,
+                    }}
+                  >
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+                      <Box component="i" className={`wb-dot ${isConnected && acc.connected ? 'good' : ''}`} />
+                      <AccessoryIcon type={acc.type} size={15} />
+                      <Typography variant="subtitle2" noWrap sx={{ fontSize: 13, fontWeight: 600 }}>
+                        {acc.name}
+                      </Typography>
+                    </Stack>
+
+                    <Typography variant="body2" className="tabular-nums" color="text.secondary">
+                      {getAccessoryLiveSummary(acc)}
+                    </Typography>
+
+                    <Box sx={{ mt: 'auto', display: 'flex', justifyContent: 'flex-end' }}>
+                      {targetSection ? (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          disabled={!isConnected || interlocked}
+                          endIcon={<ArrowRight size={13} />}
+                          onClick={() => onOpenSection(targetSection)}
+                        >
+                          Control
+                        </Button>
+                      ) : (
+                        <Typography variant="caption" color="text.secondary">
+                          Configured in Method Accessories
+                        </Typography>
+                      )}
+                    </Box>
+                  </Paper>
+                );
+              })}
+            </Box>
+          </Box>
+        )}
+      </FormSectionCard>
+    </Stack>
+  );
+}

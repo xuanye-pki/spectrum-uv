@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createComplianceSlice } from './slices/complianceSlice';
 import { createDocumentSlice } from './slices/documentSlice';
+import { createInstrumentSlice } from './slices/instrumentSlice';
 import { createLibrarySlice } from './slices/librarySlice';
 import { createProcessingSlice } from './slices/processingSlice';
 import { createTaskSlice } from './slices/taskSlice';
@@ -21,6 +22,8 @@ export type {
   FolderDropFeedback,
   FolderMutationResult,
   HistoryStack,
+  InstrumentControlSection,
+  InstrumentSlice,
   LibrarySlice,
   PendingEquationVarDraft,
   ProcessingSlice,
@@ -43,4 +46,5 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()((...args) => ({
   ...createComplianceSlice(...args),
   ...createTelemetrySlice(...args),
   ...createTaskSlice(...args),
+  ...createInstrumentSlice(...args),
 }));

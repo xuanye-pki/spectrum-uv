@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, Popover, Stack, Typography } from '@mui/material';
-import { ChevronDown, TriangleAlert } from 'lucide-react';
+import { ChevronDown, Lightbulb, TriangleAlert } from 'lucide-react';
 import type { AccessoryTelemetrySnapshot, PeltierTelemetrySnapshot } from '@/contracts';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
@@ -180,18 +180,27 @@ export function TelemetryReadings() {
           <Box sx={group}><Readout label="Slit" value={reading(live.slitWidthNm)} unit={live.slitUnit} /></Box>
         )}
         {available && count === items.length && remaining >= 136 && (
-          <Box sx={group}>
-            {(['UV', 'Vis'] as const).map((lamp) => {
-              const on = lamp === 'UV' ? live.uvLampOn : live.visibleLampOn;
-              const title = `${lamp} lamp: ${on ? 'On' : 'Off'}`;
-              return (
-                <Box key={lamp} component="span" role="img" aria-label={title} title={title}
-                  sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
-                  <Box component="i" className={on ? 'wb-dot good' : 'wb-dot'} />
-                  {lamp}
-                </Box>
-              );
-            })}
+          <Box sx={{ ...group, color: 'text.secondary' }}>
+            <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}>
+              <Lightbulb size={14} strokeWidth={1.5} aria-hidden="true" />
+              {([
+                ['UV', 'UV lamp (Deuterium)', live.uvLampOn],
+                ['Vis', 'Visible lamp (Tungsten)', live.visibleLampOn],
+              ] as const).map(([label, name, on]) => {
+                const title = `${name}: ${on ? 'On' : 'Off'}`;
+                return (
+                  <Box key={label} component="span" role="img" aria-label={title} title={title}
+                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                    <Box component="span" aria-hidden="true" sx={{
+                      width: 5, height: 5, borderRadius: '50%',
+                      bgcolor: on ? 'var(--wb-good)' : 'transparent',
+                      border: on ? 'none' : '1px solid var(--wb-neutral)',
+                    }} />
+                    {label}
+                  </Box>
+                );
+              })}
+            </Stack>
           </Box>
         )}
       </Stack>

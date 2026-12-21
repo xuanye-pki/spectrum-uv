@@ -1,10 +1,26 @@
 import type {
   AccessoryTelemetrySnapshot,
+  AutosamplerControlSetting,
+  CellChangerCalibrationPoint,
+  CellChangerControlSetting,
   EnumTaskStatus,
+  InstrumentCommandLogEntry,
+  InstrumentIpvSetup,
+  InstrumentRecord,
+  LampAfterSelfCheckSetting,
+  ManualControlSetting,
   PbDtoTask,
+  PeltierControlSetting,
   PeltierTelemetrySnapshot,
   RealTimeInstrumentTelemetry,
+  RegisterInstrumentInput,
+  SelfCheckRunResult,
+  SipperControlSetting,
+  StirrerSpeed,
   TelemetryConnectionState,
+  TestConnectionInput,
+  TestConnectionResult,
+  UpdateInstrumentInput,
 } from '@/contracts';
 import type { ResultTableKey, TaskResultBundle } from '@/utils/taskResults';
 import type {
@@ -22,6 +38,7 @@ import type {
 } from '@/schemas/processingSchema';
 import type { DensityMode, ThemeMode } from '@/theme/designTokens';
 import type { ModulePath } from '@/workbench/navigation/systemMenu';
+import type { SignedTicket } from '@/services/contracts';
 import type { StateCreator } from 'zustand';
 
 export interface AuditLogItem {
@@ -61,7 +78,10 @@ export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
 export interface ESignRequest {
   actionLabel: string;
   description: string;
-  onConfirm: (reason: string, signer: string) => void;
+  auditCode?: string;
+  targetId?: string;
+  targetName?: string;
+  onConfirm: (reason: string, signer: string, signedTicket?: SignedTicket) => void;
 }
 
 export interface HistoryStack {
@@ -294,12 +314,119 @@ export interface TaskSlice {
   ) => Promise<void>;
 }
 
+export type InstrumentControlSection =
+  | 'fleet'
+  | 'overview'
+  | 'manual'
+  | 'peltier'
+  | 'cellChanger'
+  | 'autoSampler'
+  | 'sipper'
+  | 'stirrer';
+
+export type InstrumentControlStateKey =
+  | 'manual'
+  | 'peltier'
+  | 'cellChanger'
+  | 'autoSampler'
+  | 'sipper'
+  | 'stirrer'
+  | 'ipv';
+
+export interface InstrumentSlice {
+  instruments: InstrumentRecord[];
+  instrumentsLoaded: boolean;
+  selectedInstrumentId: string | null;
+  connectedInstrumentId: string | null;
+  connectionSessionId: number;
+  defaultInstrumentId: string | null;
+  instrumentSection: InstrumentControlSection;
+  instrumentManualDirty: boolean;
+  controlStateInstrumentId: string | null;
+  controlStateLoading: boolean;
+  controlSectionErrors: Partial<Record<InstrumentControlStateKey, string>>;
+  manualControl: ManualControlSetting | null;
+  peltierControl: PeltierControlSetting | null;
+  cellChangerControl: CellChangerControlSetting | null;
+  cellChangerCalibrationTrace: CellChangerCalibrationPoint[];
+  autosamplerControl: AutosamplerControlSetting | null;
+  sipperControl: SipperControlSetting | null;
+  stirrerSpeed: StirrerSpeed | null;
+  ipvSetups: InstrumentIpvSetup[];
+  instrumentCommandLogs: InstrumentCommandLogEntry[];
+  instrumentBusy: boolean;
+  selfCheckRunning: boolean;
+  instrumentStateUnknown: boolean;
+  instrumentLoadError: string | null;
+  instrumentPartialErrors: string[];
+
+  loadInstruments: () => Promise<void>;
+  retryControlState: (section?: InstrumentControlStateKey) => Promise<void>;
+  selectInstrument: (id: string | null) => void;
+  setInstrumentSection: (section: InstrumentControlSection) => void;
+  setInstrumentManualDirty: (dirty: boolean) => void;
+  setSelfCheckRunning: (running: boolean) => void;
+  finalizeSelfCheckResult: (instrument: InstrumentRecord, result: SelfCheckRunResult) => Promise<void>;
+  appendInstrumentLog: (entry: Omit<InstrumentCommandLogEntry, 'id' | 'time'>) => void;
+  setDefaultInstrument: (id: string | null) => Promise<void>;
+  testInstrumentConnection: (input: TestConnectionInput) => Promise<TestConnectionResult>;
+  registerInstrument: (
+    input: RegisterInstrumentInput
+  ) => Promise<{ ok: boolean; data?: InstrumentRecord; error?: string }>;
+  updateInstrument: (
+    id: string,
+    input: UpdateInstrumentInput
+  ) => Promise<{ ok: boolean; data?: InstrumentRecord; error?: string }>;
+  archiveInstrument: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  connectInstrument: (
+    id: string,
+    options?: { force?: boolean }
+  ) => Promise<{ ok: boolean; data?: InstrumentRecord; error?: string }>;
+  disconnectInstrument: (id?: string) => Promise<void>;
+  updateLampAfterSelfCheck: (id: string, setting: LampAfterSelfCheckSetting) => Promise<void>;
+  applyManualControl: (setting: ManualControlSetting) => Promise<boolean>;
+  runAutoZero: () => Promise<void>;
+  applyPeltierSetting: (setting: PeltierControlSetting) => Promise<void>;
+  togglePeltierPower: (on: boolean, pendingSetting?: PeltierControlSetting) => Promise<void>;
+  applyPeltierProbeOffset: (probe: 1 | 2, offsetC: number) => Promise<void>;
+  runPeltierAutoTune: () => Promise<void>;
+  moveCellChanger: (position: number) => Promise<void>;
+  runCellChangerCalibration: () => Promise<{
+    steps: number[];
+    trace: CellChangerCalibrationPoint[];
+  } | null>;
+  saveCellChangerCalibration: (
+    steps: number[],
+    signer?: string,
+    reason?: string,
+    signedTicket?: SignedTicket,
+    expectedInstrumentId?: string,
+    expectedSessionId?: number
+  ) => Promise<void>;
+  fillSipper: (setting: SipperControlSetting) => Promise<void>;
+  flushSipper: (setting: SipperControlSetting) => Promise<void>;
+  applyStirrerSpeed: (speed: StirrerSpeed) => Promise<void>;
+  updateAutosamplerSetting: (setting: AutosamplerControlSetting) => Promise<void>;
+  gotoAutosamplerPosition: (position: number | 'home' | 'rinse') => Promise<void>;
+  setAutosamplerProbeDepth: (depthMm: number) => Promise<void>;
+  setDefaultIpvSetup: (instrumentId: string, setupName: string | null) => Promise<void>;
+  performIpv: (
+    instrumentId: string,
+    setupName: string,
+    signer?: string,
+    reason?: string,
+    signedTicket?: SignedTicket,
+    expectedSessionId?: number
+  ) => Promise<void>;
+}
+
 export type WorkbenchStoreState = UiSlice &
   LibrarySlice &
   DocumentSlice &
   ProcessingSlice &
   ComplianceSlice &
   TelemetrySlice &
-  TaskSlice;
+  TaskSlice &
+  InstrumentSlice;
 
 export type WorkbenchSliceCreator<T> = StateCreator<WorkbenchStoreState, [], [], T>;

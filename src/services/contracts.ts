@@ -1,15 +1,31 @@
 import type {
   AccessoryTelemetrySnapshot,
+  AutosamplerControlSetting,
+  CellChangerCalibrationPoint,
+  CellChangerControlSetting,
   DtoReport,
   DtoReportTemplate,
   ISpectrumFileDecoder,
   ITrayHardwareService,
+  InstrumentIpvSetup,
+  InstrumentRecord,
+  LampAfterSelfCheckSetting,
+  ManualControlSetting,
   MethodDetailDto,
   PbDtoCalibration,
   PbDtoTask,
+  PeltierControlSetting,
   PeltierTelemetrySnapshot,
   RealTimeInstrumentTelemetry,
+  RegisterInstrumentInput,
+  SelfCheckRunResult,
+  SelfCheckStepState,
+  SipperControlSetting,
+  StirrerSpeed,
   TelemetryConnectionState,
+  TestConnectionInput,
+  TestConnectionResult,
+  UpdateInstrumentInput,
 } from '@/contracts';
 import type {
   InstrumentSubType,
@@ -195,8 +211,121 @@ export interface IInstrumentTelemetryService {
   onConnectionConflict(listener: (message: string) => void): () => void;
 }
 
+export interface IInstrumentService {
+  listInstruments(): Promise<InstrumentRecord[]>;
+  getDefaultInstrumentId(): Promise<string | null>;
+  setDefaultInstrument(id: string | null): Promise<ServiceMutationResult<string | null>>;
+  testConnection(input: TestConnectionInput): Promise<TestConnectionResult>;
+  registerInstrument(input: RegisterInstrumentInput): Promise<ServiceMutationResult<InstrumentRecord>>;
+  updateInstrument(id: string, input: UpdateInstrumentInput): Promise<ServiceMutationResult<InstrumentRecord>>;
+  archiveInstrument(id: string): Promise<ServiceMutationResult>;
+  lockAndConnect(id: string, options?: { force?: boolean }): Promise<ServiceMutationResult<InstrumentRecord>>;
+  unlockAndDisconnect(id: string): Promise<ServiceMutationResult>;
+  updateLampAfterSelfCheck(
+    id: string,
+    setting: LampAfterSelfCheckSetting
+  ): Promise<ServiceMutationResult<InstrumentRecord>>;
+  runSelfCheck(
+    id: string,
+    options?: {
+      onStep?: (steps: SelfCheckStepState[]) => void;
+      signal?: AbortSignal;
+      timeoutMs?: number;
+    }
+  ): Promise<SelfCheckRunResult>;
+
+  getManualSetting(id: string): Promise<ManualControlSetting>;
+  applyManualSetting(
+    id: string,
+    setting: ManualControlSetting
+  ): Promise<ServiceMutationResult<ManualControlSetting>>;
+  autoZero(id: string): Promise<ServiceMutationResult<{ measurementValue: number }>>;
+
+  getPeltierSetting(id: string): Promise<PeltierControlSetting>;
+  applyPeltierSetting(
+    id: string,
+    setting: PeltierControlSetting
+  ): Promise<ServiceMutationResult<PeltierControlSetting>>;
+  setPeltierPower(id: string, on: boolean): Promise<ServiceMutationResult<PeltierControlSetting>>;
+  setPeltierProbeOffset(
+    id: string,
+    probe: 1 | 2,
+    offsetC: number
+  ): Promise<ServiceMutationResult<PeltierControlSetting>>;
+  autoTunePeltier(id: string): Promise<ServiceMutationResult>;
+
+  getCellChangerSetting(id: string): Promise<CellChangerControlSetting>;
+  moveCellChanger(id: string, position: number): Promise<ServiceMutationResult<CellChangerControlSetting>>;
+  runCellChangerCalibration(
+    id: string
+  ): Promise<ServiceMutationResult<{ steps: number[]; trace: CellChangerCalibrationPoint[] }>>;
+  saveCellChangerCalibration(
+    id: string,
+    steps: number[],
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<CellChangerControlSetting>>;
+
+  getSipperSetting(id: string): Promise<SipperControlSetting>;
+  fillSipper(id: string, setting: SipperControlSetting): Promise<ServiceMutationResult>;
+  flushSipper(id: string, setting: SipperControlSetting): Promise<ServiceMutationResult>;
+
+  getStirrerSpeed(id: string): Promise<StirrerSpeed>;
+  applyStirrerSpeed(id: string, speed: StirrerSpeed): Promise<ServiceMutationResult<StirrerSpeed>>;
+
+  getAutosamplerSetting(id: string): Promise<AutosamplerControlSetting>;
+  updateAutosamplerSetting(
+    id: string,
+    setting: AutosamplerControlSetting
+  ): Promise<ServiceMutationResult<AutosamplerControlSetting>>;
+  gotoAutosamplerPosition(
+    id: string,
+    position: number | 'home' | 'rinse'
+  ): Promise<ServiceMutationResult<AutosamplerControlSetting>>;
+  setAutosamplerProbeDepth(
+    id: string,
+    depthMm: number
+  ): Promise<ServiceMutationResult<AutosamplerControlSetting>>;
+
+  listIpvSetups(subType: InstrumentSubType): Promise<InstrumentIpvSetup[]>;
+  setDefaultIpvSetup(
+    id: string,
+    setupName: string | null
+  ): Promise<ServiceMutationResult<InstrumentRecord>>;
+  performIpv(
+    id: string,
+    setupName: string,
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<InstrumentRecord>>;
+}
+
+export interface ESignVerificationRequest {
+  username: string;
+  password: string;
+  actionLabel: string;
+  reason?: string;
+  signType?: number;
+  auditCode?: string;
+  targetId?: string;
+  targetName?: string;
+  timeoutMs?: number;
+}
+
+export interface ESignVerificationResult {
+  ok: boolean;
+  signedTicket?: SignedTicket;
+  signer?: string;
+  simulated?: boolean;
+  error?: string;
+}
+
+export interface IAuthService {
+  verifyESign(req: ESignVerificationRequest): Promise<ESignVerificationResult>;
+}
+
 export interface WorkbenchServices {
   readonly mode: ServiceMode;
+  readonly auth: IAuthService;
+  readonly instruments: IInstrumentService;
   readonly methods: IMethodService;
   readonly tasks: ITaskService;
   readonly reports: IReportService;
@@ -220,6 +349,9 @@ export interface ServiceRegistryConfig {
 }
 
 export const TOUCH_UI_ENDPOINTS = {
+  auth: {
+    verifyESign: '/api/eventlog/signature/sign',
+  },
   method: {
     searchMethods: '/api/datastorage/methods',
     removeMethod: '/api/datastorage/method/delete',
@@ -263,6 +395,17 @@ export const TOUCH_UI_ENDPOINTS = {
   },
   accessory: {
     queryTrayLayouts: '/api/datastorage/accessory/autosampler/traylayouts',
+  },
+  instrument: {
+    list: '/api/instruments',
+    selection: '/api/instruments/selection',
+    testConnection: '/api/instruments/test-connection',
+    defaultInstrumentRoot: '/api/instruments/default',
+    defaultInstrument: '/api/instruments/:id/default',
+    selfCheck: '/api/instruments/:id/self-check',
+    lampAfterSelfCheck: '/api/datastorage/instrument/lamp-after-self-check',
+    ipvSetups: '/api/datastorage/ipv/setups',
+    ipvPerform: '/api/datastorage/ipv/perform',
   },
   signalR: {
     instrumentHub: '/ws/instrument/instrctrl',

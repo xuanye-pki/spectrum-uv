@@ -5,7 +5,6 @@ import { MethodsExplorer } from '@/components/explorer/MethodsExplorer';
 import { MethodWorkbench } from '@/components/workbench/MethodWorkbench';
 import { NewMethodDialog } from '@/components/dialogs/NewMethodDialog';
 import { SaveMethodDialog } from '@/components/dialogs/SaveMethodDialog';
-import { ESignDialog } from '@/components/dialogs/ESignDialog';
 
 export default function MethodsWorkspace() {
   const activeTab = useWorkbenchStore((s) => s.activeTab);
@@ -91,7 +90,6 @@ export default function MethodsWorkspace() {
       </Box>
       <NewMethodDialog />
       <SaveMethodDialog />
-      <ESignDialog />
     </>
   );
 }

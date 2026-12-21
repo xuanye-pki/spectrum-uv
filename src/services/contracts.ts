@@ -189,7 +189,7 @@ export interface IInstrumentTelemetryService {
   setAlignment(enabled: boolean): Promise<{ ok: boolean; message?: string }>;
   onConnectionStateChange(listener: (state: TelemetryConnectionState) => void): () => void;
   onRealTimeDisplay(listener: (telemetry: RealTimeInstrumentTelemetry) => void): () => void;
-  onPeltierDisplay(listener: (snapshot: PeltierTelemetrySnapshot) => void): () => void;
+  onPeltierDisplay(listener: (snapshot: PeltierTelemetrySnapshot | null) => void): () => void;
   onAccessoryStatus(listener: (snapshot: AccessoryTelemetrySnapshot) => void): () => void;
   onServiceMessage(listener: (event: ServiceMessageEvent) => void): () => void;
   onConnectionConflict(listener: (message: string) => void): () => void;

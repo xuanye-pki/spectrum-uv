@@ -122,7 +122,7 @@ describe('Local / Mock Services', () => {
     const unsubState = telemetry.onConnectionStateChange((s) => states.push(s));
     const unsubRt = telemetry.onRealTimeDisplay((rt) => wavelengths.push(rt.wavelengthNm));
     const unsubPeltier = telemetry.onPeltierDisplay((p) => {
-      if (p.blockTempC !== null) peltierTemps.push(p.blockTempC);
+      if (p && p.blockTempC !== null) peltierTemps.push(p.blockTempC);
     });
 
     await telemetry.connect('inst-365-01');

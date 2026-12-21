@@ -1,8 +1,11 @@
 import { Box, Button, FormControlLabel, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
-import { Activity, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Moon, ShieldCheck, Sun } from 'lucide-react';
+import { motion, spacing } from '@/theme/designTokens';
+import { TelemetryReadings } from './TelemetryReadings';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function TopTelemetryBar() {
+  const collapsed = useWorkbenchStore((s) => s.sidebarCollapsed);
   const alignEnabled = useWorkbenchStore((s) => s.alignEnabled);
   const setAlignEnabled = useWorkbenchStore((s) => s.setAlignEnabled);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
@@ -19,7 +22,7 @@ export function TopTelemetryBar() {
       sx={{
         height: 'var(--wb-toolbar-top)',
         flexShrink: 0,
-        px: 'var(--wb-inset)',
+        pr: 'var(--wb-inset)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -28,8 +31,22 @@ export function TopTelemetryBar() {
         gap: 1.5,
       }}
     >
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+      <Stack direction="row" sx={{ alignItems: 'center', flex: 1, minWidth: 0 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: 'center',
+            flexShrink: 0,
+            width: collapsed ? spacing.shell.activityBar : spacing.shell.sidebarExpanded,
+            pl: 'var(--wb-inset)',
+            overflow: 'hidden',
+            whiteSpace: 'nowrap',
+            transition: `width ${motion.stateChange.duration}ms ${motion.stateChange.timingFunction}`,
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+            '@media (max-width: 679px)': { width: spacing.shell.activityBar },
+          }}
+        >
           <Box
             aria-hidden="true"
             sx={{
@@ -47,61 +64,18 @@ export function TopTelemetryBar() {
           >
             UV
           </Box>
-          <Typography variant="subtitle1" noWrap sx={{ fontSize: 14, fontWeight: 600 }}>
-            Spectrum UV
-          </Typography>
+          {!collapsed && (
+            <Typography
+              variant="subtitle1"
+              noWrap
+              sx={{ fontSize: 14, fontWeight: 600, '@media (max-width: 679px)': { display: 'none' } }}
+            >
+              Spectrum UV
+            </Typography>
+          )}
         </Stack>
 
-        <Box
-          sx={{
-            width: '1px',
-            height: 14,
-            bgcolor: 'var(--wb-rule-strong)',
-            opacity: 0.6,
-            mx: 0.5,
-            display: { xs: 'none', lg: 'block' },
-          }}
-        />
-
-        <Stack
-          direction="row"
-          spacing={1.5}
-          className="tabular-nums"
-          sx={{
-            display: { xs: 'none', lg: 'flex' },
-            alignItems: 'center',
-            color: 'text.secondary',
-            flexShrink: 1,
-            minWidth: 0,
-            overflow: 'hidden',
-          }}
-        >
-          <Typography variant="body2" noWrap sx={{ flexShrink: 0 }}>
-            λ{' '}
-            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>
-              {alignEnabled ? '0.00 nm' : '260.00 nm'}
-            </Box>
-          </Typography>
-          <Typography variant="body2" noWrap sx={{ flexShrink: 0 }}>
-            Signal{' '}
-            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>
-              0.4285 A
-            </Box>
-          </Typography>
-          <Typography variant="body2" noWrap sx={{ flexShrink: 0, display: { lg: 'none', xl: 'block' } }}>
-            Slit{' '}
-            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>
-              1.00 nm
-            </Box>
-          </Typography>
-          <Typography variant="body2" noWrap sx={{ display: { lg: 'none', xl: 'inline-flex' }, alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-            <Activity size={14} aria-hidden="true" />
-            Lamps{' '}
-            <Box component="strong" sx={{ color: 'text.primary', fontWeight: 600 }}>
-              UV + Vis
-            </Box>
-          </Typography>
-        </Stack>
+        <TelemetryReadings />
       </Stack>
 
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
@@ -148,10 +122,12 @@ export function TopTelemetryBar() {
           </IconButton>
         </Tooltip>
 
-        <Box className="wb-pill" sx={{ display: { xs: 'none', sm: 'inline-flex' }, bgcolor: 'var(--wb-surface)' }}>
-          <ShieldCheck size={13} aria-hidden="true" />
-          <span>Supervisor · 21 CFR Part 11</span>
-        </Box>
+        <Tooltip title="Supervisor · 21 CFR Part 11">
+          <Box className="wb-pill" sx={{ display: { xs: 'none', md: 'inline-flex' }, bgcolor: 'var(--wb-surface)' }}>
+            <ShieldCheck size={13} aria-hidden="true" />
+            <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>Supervisor · 21 CFR Part 11</Box>
+          </Box>
+        </Tooltip>
       </Stack>
     </Box>
   );

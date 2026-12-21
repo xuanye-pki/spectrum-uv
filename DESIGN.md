@@ -273,7 +273,7 @@ Brand primary `#4600B9` (`colors.primary`) anchors product identity. Light mode 
 | Brand | `colors.primary` / `on-primary` | Product mark (`UV`) across both modes. |
 | Interaction accent | `accent`, `accent-hover`, `accent-pressed`, `accent-surface`, `accent-border`, `focus` | Primary commands, active selection, active document tab bar, focus rings. |
 | Canvas | `canvas` | Primary editor workspace background behind flat panels. |
-| Chrome | `chrome` | Outer application shell: top telemetry bar, collapsible system sidebar, inactive document tabs. |
+| Chrome | `chrome` | Outer application shell: global toolbar, collapsible system sidebar, inactive document tabs. |
 | Surface | `surface` / `surface-subtle` | Panels, tables, charts, inspectors, dialogs; subtle fill for nested read-only/summary blocks and dialog footers. |
 | Text | `on-surface` / `text-secondary` | Primary values and headings vs. secondary metadata and units. |
 | Border | `border` / `border-strong` | `border` for panel dividers and grid lines; `border-strong` for interactive input outlines, outlined buttons, and dialog frames. |
@@ -338,6 +338,9 @@ The workbench shell suppresses the browser context menu by default. Preserve nat
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
+- **Brand alignment** follows the system sidebar width (196px expanded, 48px collapsed). Center the UV mark in the collapsed rail and hide the product name. Below 680px use the mark alone to protect measurement space.
+- **Live readings** stay on one line in the 34px global toolbar. Keep wavelength and signal first, using 14px semibold tabular values and 12px secondary labels and units. Display unavailable values as `—`. Show UV and Vis lamp states independently. Hide slit width first, then lamp indicators as space narrows.
+- **Accessory telemetry** follows reported devices, independent of method settings. Put warnings first, followed by the monitored temperature, vial, cell position, stirrer and sipper states. Omit the entire group when absent. Collapse overflow into `+N` with a warning icon for hidden faults. Open the accessory summary to inspect all reported states, temperature channels, target and probe depth. Keep instrument identity and operating status in the footer.
 - **Instrument status** appears at the far right of the bottom status bar (surface), after Audit trail. Pair the status dot with the model and state label. Keep wavelength, signal, slit, and lamp readings in the global toolbar.
 - **Density**: `Standard` (default: `30px` controls, `28px` grid rows) and `Compact` (`26px` controls, `24px` grid rows) switch independently of Light/Dark mode via the Global Toolbar and persist in `localStorage`.
 - **Resizable Splitters**: `8px` hit area with a `1px` center rule (`border`) that highlights instantly (`0ms`) to `accent` on hover, drag, or keyboard focus.

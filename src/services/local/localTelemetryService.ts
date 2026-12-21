@@ -37,7 +37,7 @@ export class LocalInstrumentTelemetryService implements IInstrumentTelemetryServ
 
   private stateListeners = new Set<(state: TelemetryConnectionState) => void>();
   private realTimeListeners = new Set<(t: RealTimeInstrumentTelemetry) => void>();
-  private peltierListeners = new Set<(p: PeltierTelemetrySnapshot) => void>();
+  private peltierListeners = new Set<(p: PeltierTelemetrySnapshot | null) => void>();
   private accessoryListeners = new Set<(a: AccessoryTelemetrySnapshot) => void>();
   private messageListeners = new Set<(e: ServiceMessageEvent) => void>();
   private conflictListeners = new Set<(msg: string) => void>();
@@ -54,6 +54,9 @@ export class LocalInstrumentTelemetryService implements IInstrumentTelemetryServ
   }
 
   async disconnect(): Promise<void> {
+    this.emitPeltier(null);
+    this.accessories = {};
+    this.accessoryListeners.forEach((cb) => cb({}));
     this.setState('disconnected');
   }
 
@@ -93,9 +96,9 @@ export class LocalInstrumentTelemetryService implements IInstrumentTelemetryServ
   }
 
   /** Test/simulation helper to push PTCK / Routine Peltier temperature telemetry. */
-  emitPeltier(snapshot: PeltierTelemetrySnapshot): void {
-    this.peltier = { ...snapshot };
-    this.peltierListeners.forEach((cb) => cb({ ...snapshot }));
+  emitPeltier(snapshot: PeltierTelemetrySnapshot | null): void {
+    this.peltier = snapshot && { ...snapshot };
+    this.peltierListeners.forEach((cb) => cb(this.getLatestPeltier()));
   }
 
   /** Test/simulation helper to push accessory status updates. */
@@ -124,7 +127,7 @@ export class LocalInstrumentTelemetryService implements IInstrumentTelemetryServ
     return () => this.realTimeListeners.delete(listener);
   }
 
-  onPeltierDisplay(listener: (snapshot: PeltierTelemetrySnapshot) => void): () => void {
+  onPeltierDisplay(listener: (snapshot: PeltierTelemetrySnapshot | null) => void): () => void {
     this.peltierListeners.add(listener);
     return () => this.peltierListeners.delete(listener);
   }

@@ -11,6 +11,7 @@ test('live readings and accessory details follow instrument events and available
   const details = header.getByRole('button', { name: 'Accessory details' });
   await expect(header.getByText('260.00')).toBeVisible();
   await expect(details).toHaveCount(0);
+  await expect(header.getByRole('img', { name: 'UV lamp (Deuterium): On' })).toBeVisible();
   const align = header.getByText('Align');
   const alignX = (await align.boundingBox())!.x;
   await align.click();
@@ -41,7 +42,10 @@ test('live readings and accessory details follow instrument events and available
   }, registry);
   await expect(header.getByText('510.25')).toBeVisible();
   await expect(header.getByText('—')).toBeVisible();
-  await expect(header.getByRole('img', { name: 'UV lamp: Off' })).toBeVisible();
+  const uvOff = header.getByRole('img', { name: 'UV lamp (Deuterium): Off' });
+  const visOn = header.getByRole('img', { name: 'Visible lamp (Tungsten): On' });
+  await expect(uvOff).toHaveAttribute('title', 'UV lamp (Deuterium): Off');
+  await expect(visOn).toHaveAttribute('title', 'Visible lamp (Tungsten): On');
   await expect(details).toContainText('36.85');
   await details.click();
   const dialog = page.getByRole('dialog', { name: 'Accessory details' });
@@ -61,10 +65,13 @@ test('live readings and accessory details follow instrument events and available
   expect((await align.boundingBox())!.x).toBe(alignX);
   await expect(header.getByText('0.4123')).toBeVisible();
   await header.getByText('Spectrum UV').click();
+  await page.setViewportSize({ width: 1920, height: 900 });
   for (const mode of ['LightStandard', 'LightCompact', 'DarkCompact', 'DarkStandard']) {
     if (mode === 'LightCompact') await header.getByText('Standard').click();
     if (mode === 'DarkCompact') await header.getByLabel('Switch to dark theme').click();
     if (mode === 'DarkStandard') await header.getByText('Compact').click();
+    await expect(uvOff).toBeVisible();
+    await expect(visOn).toBeVisible();
     await header.screenshot({ path: info.outputPath(mode + '.png'), animations: 'disabled' });
   }
   for (const width of [1280, 1024, 900, 768]) {

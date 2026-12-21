@@ -17,3 +17,26 @@ test('system navigation remains available from the sidebar and keyboard', async 
   await page.keyboard.press('Control+b');
   await expect(collapse).toBeVisible();
 });
+
+test('instrument status stays to the right of the audit trail', async ({ page }, info) => {
+  await page.goto('/');
+  const header = page.getByRole('banner');
+  const footer = page.getByRole('contentinfo', { name: 'Workbench Status' });
+  const instrument = footer.getByRole('status', { name: 'Instrument status' });
+  await expect(instrument.getByText('Lambda 365+', { exact: true })).toBeVisible();
+  await expect(instrument.getByText('Ready', { exact: true })).toBeVisible();
+  await expect(header.getByText('Lambda 365+', { exact: true })).toHaveCount(0);
+
+  const audit = footer.getByRole('button', { name: /Audit trail/ });
+  for (const mode of ['LightStandard', 'LightCompact', 'DarkCompact', 'DarkStandard']) {
+    if (mode === 'LightCompact') await header.getByText('Standard', { exact: true }).click();
+    if (mode === 'DarkCompact') await header.getByLabel('Switch to dark theme').click();
+    if (mode === 'DarkStandard') await header.getByText('Compact', { exact: true }).click();
+
+    await expect(instrument).toBeInViewport({ ratio: 1 });
+    const button = await audit.boundingBox();
+    const status = await instrument.boundingBox();
+    expect(status!.x).toBeGreaterThan(button!.x + button!.width);
+    await footer.screenshot({ path: info.outputPath(mode + '.png'), animations: 'disabled' });
+  }
+});

@@ -9,7 +9,6 @@ export function TopTelemetryBar() {
   const toggleThemeMode = useWorkbenchStore((s) => s.toggleThemeMode);
   const density = useWorkbenchStore((s) => s.density);
   const toggleDensity = useWorkbenchStore((s) => s.toggleDensity);
-  const instrumentTelemetry = useWorkbenchStore((s) => s.instrumentTelemetry);
 
   const isCompact = density === 'compact';
   const isDark = themeMode === 'dark';
@@ -50,22 +49,6 @@ export function TopTelemetryBar() {
           </Box>
           <Typography variant="subtitle1" noWrap sx={{ fontSize: 14, fontWeight: 600 }}>
             Spectrum UV
-          </Typography>
-        </Stack>
-
-        <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.6, mx: 0.5 }} />
-
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
-          <Box
-            component="i"
-            className={`wb-dot ${instrumentTelemetry.instrumentStatus === 'Acquiring' ? 'info' : 'good'}`}
-            aria-hidden="true"
-          />
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {instrumentTelemetry.instrumentSubType}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {instrumentTelemetry.instrumentStatus}
           </Typography>
         </Stack>
 

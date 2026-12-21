@@ -324,7 +324,7 @@ The workbench shell suppresses the browser context menu by default. Preserve nat
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Top Telemetry Bar (34px, chrome): Menu, UV Brand, Instrument, Tools  │
+│ Global Toolbar (34px, chrome): UV Brand, Live Readings, Tools        │
 ├──────────┬───────────────────────────────────────────────────────────┤
 │ System   │ Document Tab Strip (36px, chrome, square tabs)            │
 │ Sidebar  ├───────────────────────────────────────────────────────────┤
@@ -334,11 +334,12 @@ The workbench shell suppresses the browser context menu by default. Preserve nat
 │  chrome) │ Sections      │ (canvas bg + flat cards) │ Dock (320px,   │
 │          │ (220px, surf) │                          │ surface)       │
 ├──────────┴───────────────┴──────────────────────────┴────────────────┤
-│ Bottom Status Bar (25px, surface): Status, Draft, Issues, Audit      │
+│ Bottom Status Bar (25px): Method, Draft, Issues, Audit, Instrument   │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Density**: `Standard` (default: `30px` controls, `28px` grid rows) and `Compact` (`26px` controls, `24px` grid rows) switch independently of Light/Dark mode via the Top Telemetry Bar and persist in `localStorage`.
+- **Instrument status** appears at the far right of the bottom status bar (surface), after Audit trail. Pair the status dot with the model and state label. Keep wavelength, signal, slit, and lamp readings in the global toolbar.
+- **Density**: `Standard` (default: `30px` controls, `28px` grid rows) and `Compact` (`26px` controls, `24px` grid rows) switch independently of Light/Dark mode via the Global Toolbar and persist in `localStorage`.
 - **Resizable Splitters**: `8px` hit area with a `1px` center rule (`border`) that highlights instantly (`0ms`) to `accent` on hover, drag, or keyboard focus.
 - **Container Queries**: Multi-column layouts inside resizable center panes (such as `ProcessingStudioSection`) must use CSS container queries (`containerType: 'inline-size'` + `@container`) instead of viewport media queries so panels never squish when side docks are open.
 

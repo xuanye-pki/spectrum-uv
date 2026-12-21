@@ -11,10 +11,14 @@ export function BottomStatusBar() {
   const inMethods = current?.path === METHODS_PATH;
   const activeTab = useWorkbenchStore((s) => s.activeTab);
   const methods = useWorkbenchStore((s) => s.methods);
+  const instrumentTelemetry = useWorkbenchStore((s) => s.instrumentTelemetry);
   const auditLogs = useWorkbenchStore((s) => s.auditLogs);
   const setAuditDialogOpen = useWorkbenchStore((s) => s.setAuditDialogOpen);
 
   const activeMethod = !inMethods || activeTab === 'explorer' ? null : (methods.find((m) => m.id === activeTab) ?? null);
+  const methodModel = activeMethod && activeMethod.instrumentSubType !== instrumentTelemetry.instrumentSubType
+    ? activeMethod.instrumentSubType
+    : null;
   const formatting = useWorkbenchStore(s => !!activeMethod && !!s.formatDrafts[activeMethod.id]);
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
   const equationVarDrafts = useWorkbenchStore((s) => s.equationVarDrafts);
@@ -42,7 +46,11 @@ export function BottomStatusBar() {
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
         <Typography variant="body2" noWrap sx={{ color: 'inherit' }}>
           {activeMethod
-            ? `${activeMethod.name} (v${activeMethod.version}) · ${activeMethod.instrumentSubType} · ${isMethodReadOnly(activeMethod) ? 'Read-only controlled' : 'Editing'}`
+            ? [
+                `${activeMethod.name} (v${activeMethod.version})`,
+                methodModel,
+                isMethodReadOnly(activeMethod) ? 'Read-only controlled' : 'Editing',
+              ].filter(Boolean).join(' · ')
             : inMethods ? `Methods library · ${methods.length} methods` : current?.label}
         </Typography>
         <Typography
@@ -111,6 +119,26 @@ export function BottomStatusBar() {
           <ScrollText size={13} aria-hidden="true" />
           <span>Audit trail ({auditLogs.length})</span>
         </Box>
+
+        <Stack
+          direction="row"
+          spacing={0.75}
+          role="status"
+          aria-label="Instrument status"
+          sx={{ alignItems: 'center', borderLeft: '1px solid var(--wb-rule-strong)', pl: 2, whiteSpace: 'nowrap' }}
+        >
+          <Box
+            component="i"
+            className={`wb-dot ${instrumentTelemetry.instrumentStatus === 'Acquiring' ? 'info' : 'good'}`}
+            aria-hidden="true"
+          />
+          <Typography variant="body2" sx={{ color: 'var(--wb-text)', fontWeight: 600 }}>
+            {instrumentTelemetry.instrumentSubType}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {instrumentTelemetry.instrumentStatus}
+          </Typography>
+        </Stack>
       </Stack>
     </Box>
   );

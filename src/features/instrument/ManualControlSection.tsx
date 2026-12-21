@@ -100,12 +100,6 @@ export function ManualControlSection({
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
 
-  useEffect(() => {
-    return () => {
-      onDirtyChange?.(false);
-    };
-  }, [onDirtyChange]);
-
   const handleAlignmentChange = (checked: boolean) => {
     if (checked) {
       if (wavelengthText.trim() && Number(wavelengthText) > 0) {

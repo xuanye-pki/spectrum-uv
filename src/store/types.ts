@@ -78,6 +78,9 @@ export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
 export interface ESignRequest {
   actionLabel: string;
   description: string;
+  auditCode?: string;
+  targetId?: string;
+  targetName?: string;
   onConfirm: (reason: string, signer: string, signedTicket?: SignedTicket) => void;
 }
 
@@ -353,6 +356,7 @@ export interface InstrumentSlice {
   instrumentCommandLogs: InstrumentCommandLogEntry[];
   instrumentBusy: boolean;
   selfCheckRunning: boolean;
+  instrumentStateUnknown: boolean;
   instrumentLoadError: string | null;
   instrumentPartialErrors: string[];
 

@@ -22,7 +22,10 @@ function Workspace({ item }: { item: MenuItem }) {
 
 function Workbench({ current }: { current: MenuItem }) {
   const [opened, setOpened] = useState([current]);
-  const [pendingClose, setPendingClose] = useState<MenuItem[] | null>(null);
+  const [pendingClose, setPendingClose] = useState<{
+    items: MenuItem[];
+    onConfirmed?: () => void;
+  } | null>(null);
   const instrumentManualDirty = useWorkbenchStore((s) => s.instrumentManualDirty);
   const setInstrumentManualDirty = useWorkbenchStore((s) => s.setInstrumentManualDirty);
 
@@ -32,12 +35,13 @@ function Workbench({ current }: { current: MenuItem }) {
   }, [current]);
 
   const tabs = opened.filter((item) => item.path !== METHODS_PATH);
-  function close(items: MenuItem[]) {
+  function close(items: MenuItem[], onConfirmed?: () => void): boolean {
     if (instrumentManualDirty && items.some((entry) => entry.path === '/instrument')) {
-      setPendingClose(items);
-      return;
+      setPendingClose({ items, onConfirmed });
+      return false;
     }
     setOpened((prev) => prev.filter((entry) => !items.includes(entry)));
+    return true;
   }
 
   return (
@@ -71,11 +75,12 @@ function Workbench({ current }: { current: MenuItem }) {
             variant="contained"
             color="warning"
             onClick={() => {
-              const items = pendingClose;
+              const pending = pendingClose;
               setPendingClose(null);
-              if (!items) return;
+              if (!pending) return;
               setInstrumentManualDirty(false);
-              setOpened((prev) => prev.filter((entry) => !items.includes(entry)));
+              setOpened((prev) => prev.filter((entry) => !pending.items.includes(entry)));
+              pending.onConfirmed?.();
             }}
           >
             Discard &amp; Close

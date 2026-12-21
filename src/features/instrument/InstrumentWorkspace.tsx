@@ -84,6 +84,7 @@ export default function InstrumentWorkspace() {
   const ipvSetups = useWorkbenchStore((s) => s.ipvSetups);
   const instrumentBusy = useWorkbenchStore((s) => s.instrumentBusy);
   const selfCheckRunning = useWorkbenchStore((s) => s.selfCheckRunning);
+  const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
   const instrumentLoadError = useWorkbenchStore((s) => s.instrumentLoadError);
   const instrumentPartialErrors = useWorkbenchStore((s) => s.instrumentPartialErrors);
   const tasks = useWorkbenchStore((s) => s.tasks);
@@ -181,6 +182,7 @@ export default function InstrumentWorkspace() {
     instrumentTelemetry.instrumentStatus === 'Acquiring' ||
     tasks.some((t) => t.dto.status === EnumTaskStatus.InProgress);
   const isInterlocked = isAcquiring || selfCheckRunning;
+  const isControlInterlocked = isInterlocked || instrumentStateUnknown;
 
   const guardUnsaved = (action: () => void) => {
     if (instrumentSection === 'manual' && manualDirty) {
@@ -269,6 +271,9 @@ export default function InstrumentWorkspace() {
     requestESign({
       actionLabel: 'Save Cell Changer Calibration',
       description: `Apply ${stepsSnapshot.length} calibrated cell positions to ${targetName}.`,
+      auditCode: 'CELL_CHANGER_CALIBRATION',
+      targetId,
+      targetName,
       onConfirm: (reason, signer, signedTicket) => {
         void saveCellChangerCalibration(
           stepsSnapshot,
@@ -334,15 +339,15 @@ export default function InstrumentWorkspace() {
               <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
                 <Box
                   component="i"
-                  className={`wb-dot ${isAcquiring ? 'info' : selfCheckRunning ? 'warning' : 'good'}`}
+                  className={`wb-dot ${isAcquiring ? 'info' : selfCheckRunning || instrumentStateUnknown ? 'warning' : 'good'}`}
                   aria-hidden="true"
                 />
                 <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
                   {connectedInstrument.displayName}
                 </Typography>
-                {isInterlocked && (
+                {isControlInterlocked && (
                   <span className="wb-pill">
-                    {selfCheckRunning ? 'Self-Check' : 'Acquiring'}
+                    {selfCheckRunning ? 'Self-Check' : isAcquiring ? 'Acquiring' : 'State Unverified'}
                   </span>
                 )}
               </Stack>
@@ -366,7 +371,7 @@ export default function InstrumentWorkspace() {
                 size="small"
                 variant="outlined"
                 startIcon={<RotateCcw size={14} />}
-                disabled={instrumentBusy || isInterlocked || isEnergyMode}
+                disabled={instrumentBusy || isControlInterlocked || isEnergyMode}
                 onClick={() => void runAutoZero()}
               >
                 AutoZero
@@ -375,7 +380,7 @@ export default function InstrumentWorkspace() {
                 size="small"
                 variant="outlined"
                 startIcon={<ShieldAlert size={14} />}
-                disabled={instrumentBusy || isInterlocked}
+                disabled={instrumentBusy || isControlInterlocked}
                 onClick={() => setSelfCheckOpen(true)}
               >
                 Run Self-Check
@@ -424,7 +429,12 @@ export default function InstrumentWorkspace() {
                     <List dense disablePadding>
                       <ListItemButton
                         selected={instrumentSection === 'fleet'}
-                        onClick={() => guardUnsaved(() => setInstrumentSection('fleet'))}
+                        onClick={() =>
+                          guardUnsaved(() => {
+                            setManualDirty(false);
+                            setInstrumentSection('fleet');
+                          })
+                        }
                         sx={{
                           borderRadius: 'var(--wb-radius)',
                           mb: 0.25,
@@ -454,6 +464,7 @@ export default function InstrumentWorkspace() {
                             onClick={() => {
                               if (inst.id === selectedInstrument?.id && instrumentSection !== 'fleet') return;
                               guardUnsaved(() => {
+                                setManualDirty(false);
                                 selectInstrument(inst.id);
                                 if (inst.id !== connectedInstrumentId || instrumentSection === 'fleet') {
                                   setInstrumentSection('overview');
@@ -462,7 +473,6 @@ export default function InstrumentWorkspace() {
                             }}
                             onContextMenu={(e) => {
                               e.preventDefault();
-                              selectInstrument(inst.id);
                               setContextMenu({
                                 anchor: {
                                   anchorEl: e.currentTarget,
@@ -541,7 +551,10 @@ export default function InstrumentWorkspace() {
                       <Tabs
                         value={activeAccessoryItem ? false : instrumentSection}
                         onChange={(_, val: InstrumentControlSection) =>
-                          guardUnsaved(() => setInstrumentSection(val))
+                          guardUnsaved(() => {
+                            if (val !== 'manual') setManualDirty(false);
+                            setInstrumentSection(val);
+                          })
                         }
                         sx={{
                           minHeight: 36,
@@ -588,7 +601,10 @@ export default function InstrumentWorkspace() {
                             selected={instrumentSection === item.key}
                             onClick={() => {
                               setAccessoryMenuAnchor(null);
-                              guardUnsaved(() => setInstrumentSection(item.key));
+                              guardUnsaved(() => {
+                                setManualDirty(false);
+                                setInstrumentSection(item.key);
+                              });
                             }}
                           >
                             <ListItemIcon sx={{ minWidth: 26 }}>{item.icon}</ListItemIcon>
@@ -601,7 +617,10 @@ export default function InstrumentWorkspace() {
                     <Tabs
                       value={instrumentSection}
                       onChange={(_, val: InstrumentControlSection) =>
-                        guardUnsaved(() => setInstrumentSection(val))
+                        guardUnsaved(() => {
+                          if (val !== 'manual') setManualDirty(false);
+                          setInstrumentSection(val);
+                        })
                       }
                       variant="scrollable"
                       scrollButtons="auto"
@@ -640,6 +659,25 @@ export default function InstrumentWorkspace() {
                   p: 'var(--wb-workspace-inset)',
                 }}
               >
+                {instrumentStateUnknown && connectedInstrument && (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Button
+                        size="small"
+                        color="inherit"
+                        disabled={instrumentBusy || isInterlocked}
+                        onClick={() => void connectInstrument(connectedInstrument.id, { force: true })}
+                      >
+                        Reconnect
+                      </Button>
+                    }
+                    sx={{ mb: 2 }}
+                  >
+                    Instrument state is unverified after a failed self-check or disconnect. Control commands are locked until reconnected.
+                  </Alert>
+                )}
+
                 {(instrumentLoadError || topPartialErrors.length > 0) && (
                   <Alert
                     severity={instrumentLoadError ? 'error' : 'warning'}
@@ -706,7 +744,7 @@ export default function InstrumentWorkspace() {
                   <ManualControlSection
                     instrument={selectedInstrument}
                     setting={manualControl}
-                    interlocked={isInterlocked}
+                    interlocked={isControlInterlocked}
                     onApply={applyManualControl}
                     onAutoZero={runAutoZero}
                     onDirtyChange={setManualDirty}
@@ -738,7 +776,7 @@ export default function InstrumentWorkspace() {
                   <PeltierControlSection
                     setting={peltierControl}
                     telemetry={peltierTelemetry}
-                    interlocked={isInterlocked}
+                    interlocked={isControlInterlocked}
                     onApplySetting={applyPeltierSetting}
                     onTogglePower={togglePeltierPower}
                     onApplyProbeOffset={applyPeltierProbeOffset}
@@ -770,7 +808,7 @@ export default function InstrumentWorkspace() {
                     setting={cellChangerControl}
                     calibrationTrace={cellChangerCalibrationTrace}
                     themeMode={themeMode}
-                    interlocked={isInterlocked}
+                    interlocked={isControlInterlocked}
                     onMove={moveCellChanger}
                     onRunCalibration={runCellChangerCalibration}
                     onRequestSaveCalibration={handleRequestSaveCalibration}
@@ -799,7 +837,7 @@ export default function InstrumentWorkspace() {
                   <AutosamplerControlSection
                     instrument={selectedInstrument}
                     setting={autosamplerControl}
-                    interlocked={isInterlocked}
+                    interlocked={isControlInterlocked}
                     onUpdateSetting={updateAutosamplerSetting}
                     onGotoPosition={gotoAutosamplerPosition}
                     onSetDepth={setAutosamplerProbeDepth}
@@ -827,7 +865,7 @@ export default function InstrumentWorkspace() {
                 controlStateReady && sipperControl && !controlSectionErrors.sipper ? (
                   <SipperControlSection
                     setting={sipperControl}
-                    interlocked={isInterlocked}
+                    interlocked={isControlInterlocked}
                     onFill={fillSipper}
                     onFlush={flushSipper}
                   />
@@ -854,7 +892,7 @@ export default function InstrumentWorkspace() {
                 controlStateReady && stirrerSpeed !== null && !controlSectionErrors.stirrer ? (
                   <StirrerControlSection
                     speed={stirrerSpeed}
-                    interlocked={isInterlocked}
+                    interlocked={isControlInterlocked}
                     onApply={applyStirrerSpeed}
                   />
                 ) : (
@@ -1010,7 +1048,7 @@ export default function InstrumentWorkspace() {
         open={ipvTarget !== null}
         instrument={ipvTarget}
         setups={ipvSetups}
-        canPerform={Boolean(ipvTarget && ipvTarget.id === connectedInstrumentId && !isInterlocked)}
+        canPerform={Boolean(ipvTarget && ipvTarget.id === connectedInstrumentId && !isControlInterlocked)}
         onClose={() => setIpvTarget(null)}
         onSetDefault={async (setupName) => {
           if (!ipvTarget) return;
@@ -1023,6 +1061,9 @@ export default function InstrumentWorkspace() {
           requestESign({
             actionLabel: 'Perform Instrument IPV',
             description: `Execute "${setupName}" on ${target.displayName}.`,
+            auditCode: 'INSTRUMENT_IPV_PERFORM',
+            targetId: target.id,
+            targetName: target.displayName,
             onConfirm: (reason, signer, signedTicket) => {
               void performIpv(target.id, setupName, signer, reason, signedTicket, targetSession);
             },

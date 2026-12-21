@@ -167,6 +167,12 @@ test.describe('Instrument Control Workspace E2E', () => {
     await expect(page.getByLabel('Wavelength')).toHaveValue('399');
     await expect(page.getByText('Modified')).toBeVisible();
 
+    // Right-clicking another instrument and cancelling menu with Esc preserves draft (R5 P2-01)
+    await page.getByRole('button', { name: /Lambda 35 Peak · QC-2/ }).click({ button: 'right' });
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel('Wavelength')).toHaveValue('399');
+    await expect(page.getByText('Modified')).toBeVisible();
+
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });

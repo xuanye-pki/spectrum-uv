@@ -303,6 +303,11 @@ export interface ESignVerificationRequest {
   password: string;
   actionLabel: string;
   reason?: string;
+  signType?: number;
+  auditCode?: string;
+  targetId?: string;
+  targetName?: string;
+  timeoutMs?: number;
 }
 
 export interface ESignVerificationResult {

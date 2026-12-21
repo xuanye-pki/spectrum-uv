@@ -323,6 +323,8 @@ describe('Instrument Store & HTTP Round-2 Regression Guards', () => {
       instrumentCommandLogs: [],
       auditLogs: [],
       selfCheckRunning: false,
+      instrumentStateUnknown: false,
+      instrumentManualDirty: false,
       toast: null,
       instrumentTelemetry: {
         ...useWorkbenchStore.getState().instrumentTelemetry,
@@ -741,15 +743,65 @@ describe('Instrument Store & HTTP Round-2 Regression Guards', () => {
       fetchImpl: async (input, init) => {
         capturedUrl = String(input);
         capturedBody = String(init?.body ?? '');
-        return new Response(JSON.stringify({ signedTicket: 'srv-77', signer: 'qa' }), { status: 200 });
+        return new Response(JSON.stringify({ ID: 901, OwnerName: 'qa_lead' }), { status: 200 });
       },
     });
-    await httpAuth.auth.verifyESign({
+    const authRes = await httpAuth.auth.verifyESign({
       username: 'qa',
       password: ' pass with spaces ',
       actionLabel: 'Perform IPV',
+      reason: 'Quarterly check',
+      auditCode: 'INSTRUMENT_IPV_PERFORM',
+      targetId: 'inst-1',
+      targetName: 'Bench A',
     });
     expect(capturedUrl).toBe('http://localhost:8080/api/eventlog/signature/sign');
-    expect(JSON.parse(capturedBody).password).toBe(' pass with spaces ');
+    const parsed = JSON.parse(capturedBody);
+    expect(parsed.UserName).toBe('qa');
+    expect(parsed.PinCode).toBe(' pass with spaces ');
+    expect(parsed.SignatureName).toBe('Perform IPV');
+    expect(parsed.SignType).toBe(1);
+    expect(parsed.TargetId).toBe('inst-1');
+    expect(authRes.ok).toBe(true);
+    expect(authRes.signedTicket).toBe(901);
+    expect(authRes.signer).toBe('qa_lead');
+  });
+
+  it('keeps controls locked in instrumentStateUnknown when self-check fails and disconnect also fails (R5 P1-01)', async () => {
+    const services = resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const benchA = useWorkbenchStore.getState().instruments.find((i) => i.id === 'local-lambda-365-plus')!;
+
+    vi.spyOn(services.instruments, 'unlockAndDisconnect').mockResolvedValueOnce({
+      ok: false,
+      error: 'Disconnect RPC failed',
+    });
+
+    await useWorkbenchStore.getState().finalizeSelfCheckResult(benchA, {
+      ok: false,
+      simulated: false,
+      steps: [],
+      summary: 'Self-check timed out',
+      error: 'Instrument self-check timed out.',
+    });
+
+    expect(useWorkbenchStore.getState().instrumentStateUnknown).toBe(true);
+
+    // Control writes MUST be blocked while instrument state is unverified
+    const manual = useWorkbenchStore.getState().manualControl!;
+    const applySpy = vi.spyOn(services.instruments, 'applyManualSetting');
+    const applied = await useWorkbenchStore.getState().applyManualControl({
+      ...manual,
+      wavelengthNm: 450,
+    });
+    expect(applied).toBe(false);
+    expect(applySpy).not.toHaveBeenCalled();
+
+    // Recovery via reconnect clears instrumentStateUnknown and restores control
+    const reconnected = await useWorkbenchStore
+      .getState()
+      .connectInstrument('local-lambda-365-plus', { force: true });
+    expect(reconnected.ok).toBe(true);
+    expect(useWorkbenchStore.getState().instrumentStateUnknown).toBe(false);
   });
 });

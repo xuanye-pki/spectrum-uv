@@ -10,6 +10,19 @@ test('live readings and accessory details follow instrument events and available
   const header = page.getByRole('banner');
   const details = header.getByRole('button', { name: 'Accessory details' });
   await expect(header.getByText('260.00')).toBeVisible();
+  // Default connected Bench A starts with attached accessories; clearing them hides the accessory summary.
+  await expect(details).toBeVisible();
+  const registry = '/src/services/registry.ts';
+  await page.evaluate(async (path) => {
+    const { telemetry } = (await import(path)).getWorkbenchServices();
+    telemetry.emitPeltier(null);
+    telemetry.emitAccessories({
+      autoSampler: undefined,
+      cellChanger: undefined,
+      sipper: undefined,
+      stirrer: undefined,
+    });
+  }, registry);
   await expect(details).toHaveCount(0);
   await expect(header.getByRole('img', { name: 'UV lamp (Deuterium): On' })).toBeVisible();
   const align = header.getByText('Align');
@@ -29,7 +42,6 @@ test('live readings and accessory details follow instrument events and available
     await page.screenshot({ path: info.outputPath(action + '.png'), clip: { x: 0, y: 0, width: 600, height: 125 } });
   }
 
-  const registry = '/src/services/registry.ts';
   await page.evaluate(async (path) => {
     const { telemetry } = (await import(path)).getWorkbenchServices();
     telemetry.emitRealTime({ ...telemetry.getLatestRealTime(), wavelengthNm: 510.25, measurementValue: null, uvLampOn: false });

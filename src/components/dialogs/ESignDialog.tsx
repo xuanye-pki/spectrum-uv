@@ -64,6 +64,9 @@ export function ESignDialog() {
         password: pwd,
         actionLabel: activeReq.actionLabel,
         reason: reason.trim() || undefined,
+        auditCode: activeReq.auditCode,
+        targetId: activeReq.targetId,
+        targetName: activeReq.targetName,
       });
       // Ignore stale verification results if the request was dismissed or superseded
       if (
@@ -117,6 +120,7 @@ export function ESignDialog() {
               label="Username"
               name="username"
               required
+              disabled={verifying}
               autoComplete="username"
               autoCorrect="off"
               autoCapitalize="none"
@@ -132,6 +136,7 @@ export function ESignDialog() {
               name="password"
               type={showPwd ? 'text' : 'password'}
               required
+              disabled={verifying}
               autoComplete="current-password"
               value={pwd}
               onChange={(e) => {
@@ -142,6 +147,7 @@ export function ESignDialog() {
                 <IconButton
                   type="button"
                   size="small"
+                  disabled={verifying}
                   aria-label={showPwd ? 'Hide password' : 'Show password'}
                   aria-pressed={showPwd}
                   onClick={() => setShowPwd((v) => !v)}
@@ -154,6 +160,7 @@ export function ESignDialog() {
             <FormInput
               label="Signature Reason / Audit Comment"
               name="reason"
+              disabled={verifying}
               placeholder="e.g., Validated per SOP and locked for routine testing"
               value={reason}
               onChange={(e) => setReason(e.target.value)}

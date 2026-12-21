@@ -98,7 +98,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     };
   }
 
-  function getInterlockReason(): string | null {
+  function getInterlockReason(options?: { allowRecovery?: boolean }): string | null {
     if (get().selfCheckRunning) {
       return 'Operation blocked while System Self-Check is running.';
     }
@@ -107,6 +107,9 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       get().tasks.some((t) => t.dto.status === EnumTaskStatus.InProgress);
     if (acquiring) {
       return 'Operation blocked while acquisition task is in progress.';
+    }
+    if (!options?.allowRecovery && get().instrumentStateUnknown) {
+      return 'Instrument state is unverified after a failed self-check or disconnect. Reconnect or disconnect to recover.';
     }
     return null;
   }
@@ -305,6 +308,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     instrumentCommandLogs: [],
     instrumentBusy: false,
     selfCheckRunning: false,
+    instrumentStateUnknown: false,
     instrumentLoadError: null,
     instrumentPartialErrors: [],
 
@@ -423,7 +427,9 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         result.ok ? result.summary : (result.error ?? result.summary)
       );
       if (!result.ok && !result.simulated) {
-        set({ selfCheckRunning: false });
+        // Enter unverified state BEFORE attempting disconnect so control remains
+        // locked if disconnect itself fails.
+        set({ selfCheckRunning: false, instrumentStateUnknown: true });
         await get().disconnectInstrument(instrument.id);
       }
     },
@@ -566,7 +572,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     connectInstrument: async (id: string, options?: { force?: boolean }) => {
-      const blocked = getInterlockReason();
+      const blocked = getInterlockReason({ allowRecovery: true });
       if (blocked) {
         get().notify(blocked, 'warning');
         return { ok: false, error: blocked };
@@ -596,6 +602,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
           selectedInstrumentId: id,
           instrumentSection: 'overview',
           instrumentManualDirty: false,
+          instrumentStateUnknown: false,
         });
         await loadControlState(id);
         get().addAuditLog('Instrument Connected', res.data.displayName, `${res.data.subType} locked by Supervisor`);
@@ -613,7 +620,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     disconnectInstrument: async (id?: string) => {
-      const blocked = getInterlockReason();
+      const blocked = getInterlockReason({ allowRecovery: true });
       if (blocked) {
         get().notify(blocked, 'warning');
         return;
@@ -624,8 +631,12 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       try {
         const target = get().instruments.find((i) => i.id === targetId);
         const svc = getWorkbenchServices().instruments;
-        const res = await svc.unlockAndDisconnect(targetId);
+        const res = await safeServiceCall(
+          () => svc.unlockAndDisconnect(targetId),
+          'Failed to disconnect instrument'
+        );
         if (!res.ok) {
+          set({ instrumentStateUnknown: true });
           get().notify(res.error ?? 'Failed to disconnect instrument', 'error');
           return;
         }
@@ -639,6 +650,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
           connectionSessionId: nextSession,
           instrumentSection: 'fleet',
           instrumentManualDirty: false,
+          instrumentStateUnknown: false,
           alignEnabled: false,
           instrumentPartialErrors: [],
         });

@@ -11,7 +11,7 @@ import { METHODS_PATH, type MenuItem } from '@/workbench/navigation/systemMenu';
 interface Props {
   current: MenuItem;
   tabs: MenuItem[];
-  onClose: (items: MenuItem[]) => void;
+  onClose: (items: MenuItem[], onConfirmed?: () => void) => boolean;
 }
 
 export function DocumentTabBar({ current, tabs, onClose }: Props) {
@@ -45,19 +45,24 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
       if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
       return;
     }
+    const navigateAfterClose = () => {
+      if (!keys.includes(selected)) return;
+      const remaining = visibleTabs.filter((key) => !keys.includes(key));
+      const next = remaining.find((key) => visibleTabs.indexOf(key) > visibleTabs.indexOf(selected))
+        ?? remaining.at(-1) ?? 'explorer';
+      if (typeof next === 'number' || next === 'explorer') {
+        setActiveTab(next);
+        if (current.path !== METHODS_PATH) navigate(METHODS_PATH, { replace: true });
+      } else {
+        navigate(next, { replace: true });
+      }
+    };
     const workspaces = tabs.filter((item) => keys.includes(item.path));
-    if (workspaces.length) onClose(workspaces);
-    if (!keys.includes(selected)) return;
-
-    const remaining = visibleTabs.filter((key) => !keys.includes(key));
-    const next = remaining.find((key) => visibleTabs.indexOf(key) > visibleTabs.indexOf(selected))
-      ?? remaining.at(-1) ?? 'explorer';
-    if (typeof next === 'number' || next === 'explorer') {
-      setActiveTab(next);
-      if (current.path !== METHODS_PATH) navigate(METHODS_PATH, { replace: true });
-    } else {
-      navigate(next, { replace: true });
+    if (workspaces.length) {
+      const closedImmediately = onClose(workspaces, navigateAfterClose);
+      if (!closedImmediately) return;
     }
+    navigateAfterClose();
   }
 
   useEffect(() => {

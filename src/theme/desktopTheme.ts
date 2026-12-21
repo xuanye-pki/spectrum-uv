@@ -201,7 +201,7 @@ export function createWorkbenchTheme(mode: ThemeMode = 'light', density: Density
             '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
             [`& .${outlinedInputClasses.notchedOutline}`]: {
               borderWidth: '1px',
-              borderColor: color.borderStrong,
+              borderColor: `color-mix(in srgb, ${color.borderStrong} 55%, ${color.status.neutral})`,
               transition: theme.transitions.create(['border-color'], {
                 duration: motion.stateChange.duration,
                 easing: motion.stateChange.timingFunction,

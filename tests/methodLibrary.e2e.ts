@@ -63,7 +63,7 @@ test('side widths survive collapse and reload independently and reset on double-
     await expect.poll(widths).toEqual(libraryWidths);
   }
   await editor.click();
-  await expect.poll(widths).toEqual([220, 320]);
+  await expect.poll(widths).toEqual([240, 320]);
   const dockTabs = page.locator('.MuiTabs-root').filter({ has: page.getByRole('tab', { name: 'Preview' }) });
   const headerHeight = (await dockTabs.locator('..').boundingBox())!.height;
   await expect(page.getByText('Method Sections', { exact: true }).locator('..')).toHaveCSS('height', `${headerHeight}px`);
@@ -81,7 +81,7 @@ test('side widths survive collapse and reload independently and reset on double-
   await expect.poll(widths).toEqual(libraryWidths);
   await editor.click();
   await expect.poll(widths).toEqual(editorWidths);
-  for (const [tab, defaults] of [[editor, [220, 320]], [library, [244, 310]]] as const) {
+  for (const [tab, defaults] of [[editor, [240, 320]], [library, [244, 310]]] as const) {
     await tab.click();
     for (const handle of await handles.all()) await handle.dblclick();
     await expect.poll(widths).toEqual(defaults);

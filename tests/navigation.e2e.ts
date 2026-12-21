@@ -40,3 +40,19 @@ test('instrument status stays to the right of the audit trail', async ({ page },
     await footer.screenshot({ path: info.outputPath(mode + '.png'), animations: 'disabled' });
   }
 });
+
+test('method editor keeps the status bar visible across window sizes', async ({ page }, info) => {
+  await page.goto('/');
+  const footer = page.getByRole('contentinfo', { name: 'Workbench Status' });
+  await expect(page.getByLabel('Start Wavelength')).toBeVisible();
+  for (const [width, height] of [[1920, 903], [1280, 600], [1024, 520]]) {
+    await page.setViewportSize({ width, height });
+    await expect(footer).toBeInViewport({ ratio: 1 });
+    await expect(footer.getByRole('status', { name: 'Instrument status' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('tab', { name: 'Issues (0)' })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath('editor-' + width + '.png'), animations: 'disabled' });
+  }
+  await page.getByRole('button', { name: 'Back to Methods' }).click();
+  await expect(page.getByLabel('Start Wavelength')).toHaveCount(0);
+  await expect(footer).toContainText('Methods library');
+});

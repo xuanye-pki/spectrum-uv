@@ -62,15 +62,18 @@ function accessoryReadings(temp: PeltierTelemetrySnapshot | null, devices: Acces
 }
 
 const group = {
-  display: 'inline-flex', alignItems: 'center', gap: 1.5,
-  borderLeft: '1px solid var(--wb-rule-strong)', pl: 1.5,
+  display: 'inline-flex', alignItems: 'center', gap: { xs: 1.5, lg: 2.5 },
+  '&::before': {
+    content: '""', width: '1px', height: 14,
+    bgcolor: 'var(--wb-rule-strong)', opacity: 0.55,
+  },
 };
 
 function Readout({ label, value, unit, primary, warning }: {
   label: string; value: string; unit?: string; primary?: boolean; warning?: boolean;
 }) {
   return (
-    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'baseline', gap: 0.5, color: warning ? 'var(--wb-warning)' : 'text.secondary' }}>
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'baseline', gap: 0.75, color: warning ? 'var(--wb-warning)' : 'text.secondary' }}>
       {warning && <TriangleAlert size={13} aria-label="Warning" />}
       {label}
       <Box component="strong" sx={{
@@ -151,11 +154,11 @@ export function TelemetryReadings() {
   const available = connected && live.isInitialized && !live.showStatusOnly;
   const items = connected ? accessoryReadings(temp, devices) : [];
   // Reserve space for the disclosure button and keep readings stable as digits change.
-  let remaining = width - (items.length ? 80 : 0);
+  let remaining = width - (items.length ? 96 : 0);
   let count = 0;
   for (const item of items) {
     const valueWidth = item.unit ? 84 : Math.min(84, Math.max(32, item.value.length * 9));
-    const slot = 54 + valueWidth + (hasWarning(item) ? 18 : 0);
+    const slot = 64 + valueWidth + (hasWarning(item) ? 18 : 0);
     if (remaining < slot) break;
     remaining -= slot;
     count++;
@@ -163,18 +166,20 @@ export function TelemetryReadings() {
 
   return (
     <Stack direction="row" className="tabular-nums" sx={{
-      flex: 1, minWidth: 0, alignItems: 'center', gap: 1.5, whiteSpace: 'nowrap', fontSize: 12,
+      flex: 1, minWidth: 0, alignItems: 'center', gap: { xs: 1.5, lg: 2.5 }, whiteSpace: 'nowrap', fontSize: 12,
     }}>
       <Box sx={{ ...group, ml: '-1px' }}>
         <Readout label="λ" value={available ? reading(aligning ? 0 : live.wavelengthNm) : '—'} unit="nm" primary />
         <Readout label="Signal" value={available ? reading(live.measurementValue, 4) : '—'} unit={live.ordinateUnit} primary />
       </Box>
-      <Stack ref={secondary} direction="row" sx={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 1.5 }}>
+      <Stack ref={secondary} direction="row" sx={{
+        flex: 1, minWidth: 0, alignItems: 'center', gap: { xs: 1.5, lg: 2.5 },
+      }}>
         {items.length > 0 && <AccessorySummary items={items} count={count} />}
-        {available && count === items.length && remaining >= 250 && (
+        {available && count === items.length && remaining >= 280 && (
           <Box sx={group}><Readout label="Slit" value={reading(live.slitWidthNm)} unit={live.slitUnit} /></Box>
         )}
-        {available && count === items.length && remaining >= 112 && (
+        {available && count === items.length && remaining >= 136 && (
           <Box sx={group}>
             {(['UV', 'Vis'] as const).map((lamp) => {
               const on = lamp === 'UV' ? live.uvLampOn : live.visibleLampOn;

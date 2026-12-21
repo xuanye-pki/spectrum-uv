@@ -104,7 +104,7 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
         alignItems: 'stretch',
         justifyContent: 'space-between',
         bgcolor: 'var(--wb-chrome)',
-        borderBottom: '1px solid var(--wb-rule)',
+        boxShadow: 'inset 0 -1px var(--wb-rule)',
         minWidth: 0,
       }}
     >
@@ -149,7 +149,8 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
                 maxWidth: spacing.documentTab.maxWidth,
                 borderTop: '2px solid',
                 borderTopColor: isSelected ? 'var(--wb-accent)' : 'transparent',
-                borderRight: '1px solid var(--wb-rule)',
+                borderRight: '1px solid var(--wb-rule-header)',
+                '&:hover .MuiIconButton-root, &:focus-within .MuiIconButton-root': { color: 'var(--wb-text)' },
                 bgcolor: isSelected ? 'var(--wb-surface)' : 'transparent',
                 pr: 0.75,
                 '&:hover': { bgcolor: isSelected ? 'var(--wb-surface)' : 'action.hover' },
@@ -175,7 +176,7 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
                   pr: 0.75,
                   border: 0,
                   bgcolor: 'transparent',
-                  color: 'var(--wb-text)',
+                  color: isSelected ? 'var(--wb-text)' : 'var(--wb-muted)',
                   font: 'inherit',
                   fontSize: 13,
                   fontWeight: isSelected ? 600 : 500,

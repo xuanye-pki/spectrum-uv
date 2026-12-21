@@ -129,7 +129,8 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
       <FormCardGrid>
         {/* Card 1: Range / Wavelengths + Ordinate */}
         <FormSectionCard
-          title={time ? '1. Time Drive' : '1. Measurement'}
+          step={1}
+          title={time ? 'Time Drive' : 'Measurement'}
           meta="190 – 1100 nm"
         >
           {time ? (
@@ -239,8 +240,8 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
         </FormSectionCard>
 
         {/* Card 2: Optics & Acquisition */}
-        <FormSectionCard title="2. Acquisition">
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(148px, 1fr))', gap: 1.5 }}>
+        <FormSectionCard step={2} title="Acquisition">
+          <Box sx={{ display: 'grid', gridTemplateColumns: scan ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(148px, 1fr))', gap: 1.5 }}>
             {scan && <>
               <FormSelect
                 label="Scan Speed"
@@ -336,7 +337,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
 
         {/* Card 3: Lamps */}
         <FormSectionCard
-          title="3. Light Source"
+          step={3} title="Light Source"
           meta={dc.isUVLamp && dc.isVisibleLamp ? 'Auto UV + Visible' : dc.isUVLamp ? 'UV Only' : dc.isVisibleLamp ? 'Visible Only' : 'Off'}
         >
           <Box
@@ -400,7 +401,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
         </FormSectionCard>
 
         {/* Card 4: Cycles */}
-        {!time && !thermal && <FormSectionCard title="4. Cycles" contentSx={{ containerType: 'inline-size' }}>
+        {!time && !thermal && <FormSectionCard step={4} title="Cycles" sx={{ alignSelf: 'start' }} contentSx={{ containerType: 'inline-size' }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: '132px minmax(0, 1fr)', gap: 1.5, alignItems: 'start',
             '@container (max-width: 440px)': { gridTemplateColumns: '1fr' } }}>
             <FormInput

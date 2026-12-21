@@ -81,18 +81,6 @@ export function SystemSidebar() {
                         color: 'var(--wb-accent)',
                         '&:hover': { bgcolor: 'var(--wb-selection)' },
                       },
-                      '&::before': selected
-                        ? {
-                            content: '""',
-                            position: 'absolute',
-                            left: 0,
-                            top: 5,
-                            bottom: 5,
-                            width: 2,
-                            borderRadius: 1,
-                            bgcolor: 'var(--wb-accent)',
-                          }
-                        : undefined,
                     }}
                   >
                     <ListItemIcon

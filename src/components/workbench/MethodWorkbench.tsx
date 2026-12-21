@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Divider,
+  IconButton,
   List,
   ListItemButton,
   ListItemText,
@@ -26,11 +27,12 @@ import {
 } from 'lucide-react';
 import {
   isMethodReadOnly,
+  METHOD_TYPES,
   type MethodRecord,
   type WorkbenchSection,
 } from '@/schemas/methodSchema';
 import { getValidationIssuesWithPendingDraft, useWorkbenchStore } from '@/store/useWorkbenchStore';
-import { MethodStatusBadge, MethodTypeBadge } from '@/components/common/StatusBadge';
+import { MethodStatusBadge } from '@/components/common/StatusBadge';
 import { spacing } from '@/theme/designTokens';
 import { useWorkspacePanels } from '@/components/common/useWorkspacePanels';
 import { PanelToggle, ResizeGroup, ResizeHandle } from '@/components/common/ResizeHandle';
@@ -44,6 +46,8 @@ import { RampSection, CalibrationSection } from './sections/CurveSections';
 import { ProcessingStudioSection } from './sections/ProcessingStudioSection';
 import { AccessoriesSection, CorrectionsSection, OutputOptionsSection } from './sections/SecondarySections';
 import { getProcessingTabsForMethod } from '@/utils/processingChain';
+
+const paneMin = { sections: 175, editor: 390, dock: 260 };
 
 interface MethodWorkbenchProps {
   method: MethodRecord;
@@ -242,23 +246,22 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           gap: 1.25,
         }}
       >
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flex: '1 1 330px' }}>
           <PanelToggle side="left" name="method sections" open={panels.leftOpen} onToggle={panels.toggleLeft} />
-          <Button
-            variant="outlined"
-            color="inherit"
-            startIcon={<ArrowLeft size={14} />}
-            onClick={() => setActiveTab('explorer')}
-          >
-            Methods
-          </Button>
-          <Typography variant="h2" noWrap sx={{ maxWidth: 240, fontSize: 16 }}>
+          <Tooltip title="Back to Methods">
+            <IconButton aria-label="Back to Methods" onClick={() => setActiveTab('explorer')}>
+              <ArrowLeft size={16} />
+            </IconButton>
+          </Tooltip>
+          <Typography variant="h2" noWrap title={method.name} sx={{ maxWidth: 240, fontSize: 16 }}>
             {method.name}
           </Typography>
-          <Typography variant="body2" color="text.secondary" className="tabular-nums wb-mono">
+          <Typography variant="body2" sx={{ color: 'var(--wb-muted)' }} className="tabular-nums wb-mono">
             v{method.version}
           </Typography>
-          <MethodTypeBadge type={method.methodType} />
+          <Typography variant="body2" noWrap sx={{ color: 'var(--wb-muted)', flexShrink: 0 }}>
+            {METHOD_TYPES.find(({ key }) => key === method.methodType)?.label ?? method.methodType}
+          </Typography>
           <MethodStatusBadge status={method.status} />
         </Stack>
 
@@ -266,7 +269,8 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           <Tooltip title="Undo (Ctrl+Z)">
             <span>
               <Button
-                variant="outlined"
+                variant="text"
+                aria-label="Undo"
                 color="inherit"
                 disabled={readOnly || undoCount === 0}
                 onClick={undo}
@@ -284,7 +288,8 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           <Tooltip title="Redo (Ctrl+Y)">
             <span>
               <Button
-                variant="outlined"
+                variant="text"
+                aria-label="Redo"
                 color="inherit"
                 disabled={readOnly || redoCount === 0}
                 onClick={redo}
@@ -307,7 +312,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             Save draft
           </Button>
           <Button
-            variant="outlined"
+            variant="text"
             color="inherit"
             startIcon={<SaveAll size={14} />}
             onClick={() => openSaveDialog(true)}
@@ -317,7 +322,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
 
           {!readOnly ? (
             <Button
-              variant="outlined"
+              variant="text"
               color="inherit"
               startIcon={<Lock size={13} />}
               onClick={handleLock}
@@ -327,7 +332,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           ) : (
             <>
               <Button
-                variant="outlined"
+                variant="text"
                 color="inherit"
                 startIcon={<Unlock size={13} />}
                 onClick={handleUnlock}
@@ -335,12 +340,12 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                 Unlock
               </Button>
               {method.status === 'Locked' && (
-                <Button variant="outlined" color="inherit" startIcon={<CheckCircle2 size={13} />} onClick={handleReview}>
+                <Button variant="text" color="inherit" startIcon={<CheckCircle2 size={13} />} onClick={handleReview}>
                   Review
                 </Button>
               )}
               {(method.status === 'Locked' || method.status === 'Reviewed') && (
-                <Button variant="outlined" color="success" startIcon={<ShieldCheck size={13} />} onClick={handleApprove}>
+                <Button variant="text" color="success" startIcon={<ShieldCheck size={13} />} onClick={handleApprove}>
                   Approve
                 </Button>
               )}
@@ -386,7 +391,9 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
         <ResizeGroup
           {...panels.groupProps}
           style={{
-            minWidth: 400 + (panels.leftOpen ? 185 : 0) + (rightDockOpen ? 265 : 0),
+            minWidth: paneMin.editor
+              + (panels.leftOpen ? paneMin.sections + spacing.shell.splitterLine : 0)
+              + (rightDockOpen ? paneMin.dock + spacing.shell.splitterLine : 0),
             width: '100%',
             height: '100%',
           }}
@@ -394,7 +401,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           {panels.leftOpen && (
             <>
               {/* Left Navigation Tree */}
-              <Panel panelRef={panels.left} groupResizeBehavior="preserve-pixel-size" defaultSize={220} minSize={175} maxSize={300}>
+              <Panel panelRef={panels.left} groupResizeBehavior="preserve-pixel-size" defaultSize={spacing.shell.navigationWidth} minSize={paneMin.sections} maxSize={300}>
                 <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                   <Box
                     sx={{
@@ -495,7 +502,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           )}
 
           {/* Central Main Editor Canvas */}
-          <Panel minSize={400}>
+          <Panel minSize={paneMin.editor}>
             <Box sx={{ height: '100%', overflowY: 'auto', p: 'var(--wb-workspace-inset)', bgcolor: 'var(--wb-bg)' }}>
               {activeSection === 'sampleInfo' && <SampleTableSection method={method} readOnly={readOnly} />}
               {activeSection === 'dataCollection' && <DataCollectionSection key={method.id} issues={issues} method={method} readOnly={readOnly} />}
@@ -533,7 +540,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           {rightDockOpen && (
             <>
               <ResizeHandle />
-              <Panel panelRef={panels.right} groupResizeBehavior="preserve-pixel-size" defaultSize={320} minSize={260} maxSize={460}>
+              <Panel panelRef={panels.right} groupResizeBehavior="preserve-pixel-size" defaultSize={320} minSize={paneMin.dock} maxSize={460}>
                 <RightContextDock
                   method={method}
                   activeSection={activeSection}

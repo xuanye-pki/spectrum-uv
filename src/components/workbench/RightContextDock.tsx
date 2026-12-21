@@ -131,21 +131,17 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
           <Stack spacing={1.5}>
             {!timed && !thermal && (chartOption ? <>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
-              <Typography variant="h3">
+              <Typography variant="h3" sx={{ textWrap: 'balance' }}>
                 {discrete && chartMode === 'acquisition' ? 'Selected Wavelengths' : chartMode === 'quant' ? 'Quant Signal & Baseline' : 'Scan Range & Lamp Switch'}
               </Typography>
-              {(!discrete || chartMode === 'quant') && <span className="wb-pill">Synthetic preview</span>}
+              {(!discrete || chartMode === 'quant') && <Box component="span" className="wb-pill" sx={{ borderColor: 'transparent' }}>Synthetic preview</Box>}
             </Stack>
             <Paper variant="outlined" sx={{ p: 1, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
-              <SpectrumChart option={chartOption} height={discrete && chartMode === 'acquisition' ? 185 : 210} />
+              <SpectrumChart option={chartOption} height={discrete && chartMode === 'acquisition' ? 185 : 'clamp(280px, 34dvh, 320px)'} />
             </Paper>
             </> : <Alert severity="warning">Preview paused. Check {invalidQuantRange ? 'quantitation wavelengths' : 'acquisition parameters'}.</Alert>)}
 
-            <Paper
-              variant="outlined"
-              className="tabular-nums"
-              sx={{ p: 'var(--wb-inset)', bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}
-            >
+            <Box className="tabular-nums" sx={{ pt: 1.5, borderTop: '1px solid var(--wb-rule)' }}>
               <Stack spacing={0.75}>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
                   <Typography variant="body2" color="text.secondary">{timed ? 'Wavelength' : discrete ? 'Wavelengths' : 'Wavelength Range'}</Typography>
@@ -173,7 +169,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                   </Stack>
                 )}
               </Stack>
-            </Paper>
+            </Box>
           </Stack>
         )}
 

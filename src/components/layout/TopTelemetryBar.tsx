@@ -80,7 +80,7 @@ export function TopTelemetryBar() {
 
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
         <FormControlLabel
-          sx={{ m: 0, display: { xs: 'none', md: 'inline-flex' } }}
+          sx={{ m: 0, flexShrink: 0, display: { xs: 'none', md: 'inline-flex' } }}
           control={
             <Switch
               size="small"
@@ -91,7 +91,7 @@ export function TopTelemetryBar() {
           label={<Typography variant="body2">Align</Typography>}
         />
 
-        <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.6, display: { xs: 'none', md: 'block' } }} />
+        <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.55, display: { xs: 'none', md: 'block' } }} />
 
         <Tooltip title={isCompact ? 'Switch to standard density' : 'Switch to compact density'}>
           <Button
@@ -123,7 +123,7 @@ export function TopTelemetryBar() {
         </Tooltip>
 
         <Tooltip title="Supervisor · 21 CFR Part 11">
-          <Box className="wb-pill" sx={{ display: { xs: 'none', md: 'inline-flex' }, bgcolor: 'var(--wb-surface)' }}>
+          <Box sx={{ alignItems: 'center', gap: 0.75, fontSize: 12, color: 'text.secondary', display: { xs: 'none', md: 'inline-flex' } }}>
             <ShieldCheck size={13} aria-hidden="true" />
             <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>Supervisor · 21 CFR Part 11</Box>
           </Box>

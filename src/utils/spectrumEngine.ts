@@ -2038,6 +2038,8 @@ export function buildSpectrumChartOption(
     series.push({
       name: 'Raw Spectrum',
       type: 'line',
+      // Keep raw dashes visible where the preview curves coincide.
+      z: mode === 'processing' ? 2 : 3,
       data: displayRaw.map((p) => [p.x, p.y]),
       showSymbol: false,
       lineStyle: { width: spacing.chart.line, type: 'dashed', color: rawCurve },

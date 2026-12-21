@@ -11,9 +11,11 @@ test('live readings and accessory details follow instrument events and available
   const details = header.getByRole('button', { name: 'Accessory details' });
   await expect(header.getByText('260.00')).toBeVisible();
   await expect(details).toHaveCount(0);
-  await header.getByText('Align').click();
+  const align = header.getByText('Align');
+  const alignX = (await align.boundingBox())!.x;
+  await align.click();
   await expect(header.getByText('0.00', { exact: true })).toBeVisible();
-  await header.getByText('Align').click();
+  await align.click();
   await header.screenshot({ path: info.outputPath('default.png') });
 
   const nav = page.getByRole('navigation', { name: 'System Navigation' });
@@ -56,6 +58,7 @@ test('live readings and accessory details follow instrument events and available
     });
   }, registry);
   await expect(details).toContainText('Fault');
+  expect((await align.boundingBox())!.x).toBe(alignX);
   await expect(header.getByText('0.4123')).toBeVisible();
   await header.getByText('Spectrum UV').click();
   for (const mode of ['LightStandard', 'LightCompact', 'DarkCompact', 'DarkStandard']) {

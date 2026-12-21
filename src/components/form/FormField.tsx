@@ -129,6 +129,7 @@ export function FormField({
 }
 
 export interface FormSectionCardProps {
+  step?: number;
   title: string;
   meta?: ReactNode;
   tooltip?: string;
@@ -137,7 +138,7 @@ export interface FormSectionCardProps {
   contentSx?: SxProps<Theme>;
 }
 
-export function FormSectionCard({ title, meta, tooltip, children, sx, contentSx }: FormSectionCardProps) {
+export function FormSectionCard({ step, title, meta, tooltip, children, sx, contentSx }: FormSectionCardProps) {
   return (
     <Paper
       variant="outlined"
@@ -167,6 +168,11 @@ export function FormSectionCard({ title, meta, tooltip, children, sx, contentSx 
       >
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
           <Typography variant="h3" noWrap>
+            {step !== undefined && (
+              <Box component="span" className="tabular-nums" sx={{ color: 'var(--wb-muted)', fontWeight: 400, mr: 1 }}>
+                {String(step).padStart(2, '0')}
+              </Box>
+            )}
             {title}
           </Typography>
           {tooltip && (
@@ -183,7 +189,7 @@ export function FormSectionCard({ title, meta, tooltip, children, sx, contentSx 
           )}
         </Box>
         {meta !== undefined && (
-          <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ flexShrink: 0 }}>
+          <Typography variant="caption" className="tabular-nums" sx={{ flexShrink: 0, fontWeight: 400, color: 'var(--wb-muted)' }}>
             {meta}
           </Typography>
         )}

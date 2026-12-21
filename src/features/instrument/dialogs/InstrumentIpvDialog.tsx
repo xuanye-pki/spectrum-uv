@@ -17,6 +17,7 @@ interface InstrumentIpvDialogProps {
   open: boolean;
   instrument: InstrumentRecord | null;
   setups: InstrumentIpvSetup[];
+  canPerform?: boolean;
   onClose: () => void;
   onSetDefault: (setupName: string | null) => Promise<void>;
   onRequestPerform: (setupName: string) => void;
@@ -26,6 +27,7 @@ export function InstrumentIpvDialog({
   open,
   instrument,
   setups,
+  canPerform = true,
   onClose,
   onSetDefault,
   onRequestPerform,
@@ -112,7 +114,7 @@ export function InstrumentIpvDialog({
           <Button
             variant="contained"
             startIcon={<Play size={14} />}
-            disabled={saving || !selectedName}
+            disabled={saving || !selectedName || !canPerform}
             onClick={() => {
               onClose();
               onRequestPerform(selectedName);

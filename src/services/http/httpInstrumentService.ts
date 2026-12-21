@@ -31,6 +31,36 @@ import type { HttpClient } from './httpClient';
 export class HttpInstrumentService implements IInstrumentService {
   constructor(private readonly http: HttpClient) {}
 
+  private async safeMutate<T>(
+    fn: () => Promise<T>,
+    fallbackError: string
+  ): Promise<ServiceMutationResult<T>> {
+    try {
+      const data = await fn();
+      return { ok: true, data };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : fallbackError,
+      };
+    }
+  }
+
+  private async safeVoidMutate(
+    fn: () => Promise<void>,
+    fallbackError: string
+  ): Promise<ServiceMutationResult> {
+    try {
+      await fn();
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : fallbackError,
+      };
+    }
+  }
+
   async listInstruments(): Promise<InstrumentRecord[]> {
     return this.http.get<InstrumentRecord[]>(TOUCH_UI_ENDPOINTS.instrument.list);
   }
@@ -43,67 +73,94 @@ export class HttpInstrumentService implements IInstrumentService {
   }
 
   async setDefaultInstrument(id: string | null): Promise<ServiceMutationResult<string | null>> {
-    if (id === null) {
-      await this.http.delete<void>(TOUCH_UI_ENDPOINTS.instrument.defaultInstrumentRoot);
-      return { ok: true, data: null };
-    }
-    const path = TOUCH_UI_ENDPOINTS.instrument.defaultInstrument.replace(':id', encodeURIComponent(id));
-    await this.http.put<void>(path);
-    return { ok: true, data: id };
+    return this.safeMutate(async () => {
+      if (id === null) {
+        await this.http.delete<void>(TOUCH_UI_ENDPOINTS.instrument.defaultInstrumentRoot);
+        return null;
+      }
+      const path = TOUCH_UI_ENDPOINTS.instrument.defaultInstrument.replace(':id', encodeURIComponent(id));
+      await this.http.put<void>(path);
+      return id;
+    }, 'Failed to update default instrument.');
   }
 
   async testConnection(input: TestConnectionInput): Promise<TestConnectionResult> {
-    return this.http.post<TestConnectionResult>(TOUCH_UI_ENDPOINTS.instrument.testConnection, input);
+    try {
+      return await this.http.post<TestConnectionResult>(
+        TOUCH_UI_ENDPOINTS.instrument.testConnection,
+        input
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Connection test failed.',
+      };
+    }
   }
 
   async registerInstrument(
     input: RegisterInstrumentInput
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
-    const data = await this.http.post<InstrumentRecord>(TOUCH_UI_ENDPOINTS.instrument.list, input);
-    return { ok: true, data };
+    return this.safeMutate(
+      () => this.http.post<InstrumentRecord>(TOUCH_UI_ENDPOINTS.instrument.list, input),
+      'Failed to register instrument.'
+    );
   }
 
   async updateInstrument(
     id: string,
     input: UpdateInstrumentInput
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
-    const data = await this.http.put<InstrumentRecord>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}`,
-      input
+    return this.safeMutate(
+      () =>
+        this.http.put<InstrumentRecord>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}`,
+          input
+        ),
+      'Failed to update instrument.'
     );
-    return { ok: true, data };
   }
 
   async archiveInstrument(id: string): Promise<ServiceMutationResult> {
-    await this.http.delete<void>(`${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}`);
-    return { ok: true };
+    return this.safeVoidMutate(
+      () => this.http.delete<void>(`${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}`),
+      'Failed to remove instrument.'
+    );
   }
 
   async lockAndConnect(
     id: string,
     options?: { force?: boolean }
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
-    const data = await this.http.put<InstrumentRecord>(TOUCH_UI_ENDPOINTS.instrument.selection, {
-      instrumentId: id,
-      force: Boolean(options?.force),
-    });
-    return { ok: true, data };
+    return this.safeMutate(
+      () =>
+        this.http.put<InstrumentRecord>(TOUCH_UI_ENDPOINTS.instrument.selection, {
+          instrumentId: id,
+          force: Boolean(options?.force),
+        }),
+      'Failed to connect instrument.'
+    );
   }
 
   async unlockAndDisconnect(_id: string): Promise<ServiceMutationResult> {
-    await this.http.delete<void>(TOUCH_UI_ENDPOINTS.instrument.selection);
-    return { ok: true };
+    return this.safeVoidMutate(
+      () => this.http.delete<void>(TOUCH_UI_ENDPOINTS.instrument.selection),
+      'Failed to disconnect instrument.'
+    );
   }
 
   async updateLampAfterSelfCheck(
     id: string,
     setting: LampAfterSelfCheckSetting
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
-    const data = await this.http.post<InstrumentRecord>(
-      TOUCH_UI_ENDPOINTS.instrument.lampAfterSelfCheck,
-      { guid: id, ...setting }
+    return this.safeMutate(
+      () =>
+        this.http.post<InstrumentRecord>(TOUCH_UI_ENDPOINTS.instrument.lampAfterSelfCheck, {
+          guid: id,
+          ...setting,
+        }),
+      'Failed to update lamp after self-check setting.'
     );
-    return { ok: true, data };
   }
 
   async runSelfCheck(
@@ -111,6 +168,7 @@ export class HttpInstrumentService implements IInstrumentService {
     options?: {
       onStep?: (steps: SelfCheckStepState[]) => void;
       signal?: AbortSignal;
+      timeoutMs?: number;
     }
   ): Promise<SelfCheckRunResult> {
     if (options?.signal?.aborted) {
@@ -119,18 +177,54 @@ export class HttpInstrumentService implements IInstrumentService {
         simulated: false,
         aborted: true,
         steps: [],
-        summary: 'Self-check aborted',
+        summary: 'Self-check aborted before starting',
         error: 'Self-check was aborted before starting.',
       };
     }
+    const timeoutMs = options?.timeoutMs ?? 60_000;
+    const internalController = new AbortController();
+    let timedOut = false;
+    const onExternalAbort = () => internalController.abort();
+    options?.signal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            internalController.abort();
+          }, timeoutMs)
+        : null;
     try {
       const path = TOUCH_UI_ENDPOINTS.instrument.selfCheck.replace(':id', encodeURIComponent(id));
-      const res = await this.http.post<SelfCheckRunResult>(path);
+      const res = await this.http.post<SelfCheckRunResult>(path, undefined, {
+        signal: internalController.signal,
+      });
       if (res.steps?.length) {
         options?.onStep?.(res.steps);
       }
       return { ...res, simulated: false };
     } catch (err) {
+      if (timedOut) {
+        return {
+          ok: false,
+          simulated: false,
+          steps: [],
+          summary: 'Self-check timed out',
+          error: 'Instrument self-check timed out. Verify instrument status or reconnect before resuming control.',
+        };
+      }
+      const isAbort =
+        Boolean(options?.signal?.aborted) ||
+        (err instanceof Error && err.name === 'AbortError');
+      if (isAbort) {
+        return {
+          ok: false,
+          simulated: false,
+          aborted: true,
+          steps: [],
+          summary: 'Self-check abort requested (client cancelled)',
+          error: 'HTTP request aborted. Verify instrument self-check state before resuming.',
+        };
+      }
       return {
         ok: false,
         simulated: false,
@@ -138,6 +232,9 @@ export class HttpInstrumentService implements IInstrumentService {
         summary: 'Self-check failed',
         error: err instanceof Error ? err.message : 'Unable to reach instrument self-check endpoint.',
       };
+    } finally {
+      if (timer) clearTimeout(timer);
+      options?.signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 
@@ -151,18 +248,24 @@ export class HttpInstrumentService implements IInstrumentService {
     id: string,
     setting: ManualControlSetting
   ): Promise<ServiceMutationResult<ManualControlSetting>> {
-    const data = await this.http.put<ManualControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/manual`,
-      setting
+    return this.safeMutate(
+      () =>
+        this.http.put<ManualControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/manual`,
+          setting
+        ),
+      'Failed to apply manual settings.'
     );
-    return { ok: true, data };
   }
 
   async autoZero(id: string): Promise<ServiceMutationResult<{ measurementValue: number }>> {
-    const data = await this.http.post<{ measurementValue: number }>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/autozero`
+    return this.safeMutate(
+      () =>
+        this.http.post<{ measurementValue: number }>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/autozero`
+        ),
+      'AutoZero failed.'
     );
-    return { ok: true, data };
   }
 
   async getPeltierSetting(id: string): Promise<PeltierControlSetting> {
@@ -175,22 +278,28 @@ export class HttpInstrumentService implements IInstrumentService {
     id: string,
     setting: PeltierControlSetting
   ): Promise<ServiceMutationResult<PeltierControlSetting>> {
-    const data = await this.http.put<PeltierControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/peltier`,
-      setting
+    return this.safeMutate(
+      () =>
+        this.http.put<PeltierControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/peltier`,
+          setting
+        ),
+      'Failed to apply Peltier settings.'
     );
-    return { ok: true, data };
   }
 
   async setPeltierPower(
     id: string,
     on: boolean
   ): Promise<ServiceMutationResult<PeltierControlSetting>> {
-    const data = await this.http.post<PeltierControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/peltier/power`,
-      { on }
+    return this.safeMutate(
+      () =>
+        this.http.post<PeltierControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/peltier/power`,
+          { on }
+        ),
+      'Failed to switch Peltier power.'
     );
-    return { ok: true, data };
   }
 
   async setPeltierProbeOffset(
@@ -198,18 +307,24 @@ export class HttpInstrumentService implements IInstrumentService {
     probe: 1 | 2,
     offsetC: number
   ): Promise<ServiceMutationResult<PeltierControlSetting>> {
-    const data = await this.http.post<PeltierControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/peltier/offset`,
-      { probe, offsetC }
+    return this.safeMutate(
+      () =>
+        this.http.post<PeltierControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/peltier/offset`,
+          { probe, offsetC }
+        ),
+      `Failed to apply Probe ${probe} offset.`
     );
-    return { ok: true, data };
   }
 
   async autoTunePeltier(id: string): Promise<ServiceMutationResult> {
-    await this.http.post<void>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/peltier/autotune`
+    return this.safeVoidMutate(
+      () =>
+        this.http.post<void>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/peltier/autotune`
+        ),
+      'Peltier Auto Tune failed.'
     );
-    return { ok: true };
   }
 
   async getCellChangerSetting(id: string): Promise<CellChangerControlSetting> {
@@ -222,20 +337,26 @@ export class HttpInstrumentService implements IInstrumentService {
     id: string,
     position: number
   ): Promise<ServiceMutationResult<CellChangerControlSetting>> {
-    const data = await this.http.post<CellChangerControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/cell-changer/move`,
-      { position }
+    return this.safeMutate(
+      () =>
+        this.http.post<CellChangerControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/cell-changer/move`,
+          { position }
+        ),
+      'Cell Changer move failed.'
     );
-    return { ok: true, data };
   }
 
   async runCellChangerCalibration(
     id: string
   ): Promise<ServiceMutationResult<{ steps: number[]; trace: CellChangerCalibrationPoint[] }>> {
-    const data = await this.http.post<{ steps: number[]; trace: CellChangerCalibrationPoint[] }>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/cell-changer/calibrate`
+    return this.safeMutate(
+      () =>
+        this.http.post<{ steps: number[]; trace: CellChangerCalibrationPoint[] }>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/cell-changer/calibrate`
+        ),
+      'Cell Changer calibration failed.'
     );
-    return { ok: true, data };
   }
 
   async saveCellChangerCalibration(
@@ -243,12 +364,15 @@ export class HttpInstrumentService implements IInstrumentService {
     steps: number[],
     signedTicket?: SignedTicket
   ): Promise<ServiceMutationResult<CellChangerControlSetting>> {
-    const data = await this.http.put<CellChangerControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/cell-changer/calibrate`,
-      { steps },
-      { signedTicket }
+    return this.safeMutate(
+      () =>
+        this.http.put<CellChangerControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/cell-changer/calibrate`,
+          { steps },
+          { signedTicket }
+        ),
+      'Failed to save Cell Changer calibration.'
     );
-    return { ok: true, data };
   }
 
   async getSipperSetting(id: string): Promise<SipperControlSetting> {
@@ -258,19 +382,25 @@ export class HttpInstrumentService implements IInstrumentService {
   }
 
   async fillSipper(id: string, setting: SipperControlSetting): Promise<ServiceMutationResult> {
-    await this.http.post<void>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/sipper/fill`,
-      setting
+    return this.safeVoidMutate(
+      () =>
+        this.http.post<void>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/sipper/fill`,
+          setting
+        ),
+      'Sipper fill failed.'
     );
-    return { ok: true };
   }
 
   async flushSipper(id: string, setting: SipperControlSetting): Promise<ServiceMutationResult> {
-    await this.http.post<void>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/sipper/flush`,
-      setting
+    return this.safeVoidMutate(
+      () =>
+        this.http.post<void>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/sipper/flush`,
+          setting
+        ),
+      'Sipper flush failed.'
     );
-    return { ok: true };
   }
 
   async getStirrerSpeed(id: string): Promise<StirrerSpeed> {
@@ -284,11 +414,13 @@ export class HttpInstrumentService implements IInstrumentService {
     id: string,
     speed: StirrerSpeed
   ): Promise<ServiceMutationResult<StirrerSpeed>> {
-    await this.http.put<void>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/stirrer`,
-      { speed }
-    );
-    return { ok: true, data: speed };
+    return this.safeMutate(async () => {
+      await this.http.put<void>(
+        `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/stirrer`,
+        { speed }
+      );
+      return speed;
+    }, 'Failed to apply stirrer speed.');
   }
 
   async getAutosamplerSetting(id: string): Promise<AutosamplerControlSetting> {
@@ -301,33 +433,42 @@ export class HttpInstrumentService implements IInstrumentService {
     id: string,
     setting: AutosamplerControlSetting
   ): Promise<ServiceMutationResult<AutosamplerControlSetting>> {
-    const data = await this.http.put<AutosamplerControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/autosampler`,
-      setting
+    return this.safeMutate(
+      () =>
+        this.http.put<AutosamplerControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/autosampler`,
+          setting
+        ),
+      'Failed to update Autosampler settings.'
     );
-    return { ok: true, data };
   }
 
   async gotoAutosamplerPosition(
     id: string,
     position: number | 'home' | 'rinse'
   ): Promise<ServiceMutationResult<AutosamplerControlSetting>> {
-    const data = await this.http.post<AutosamplerControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/autosampler/position`,
-      { position }
+    return this.safeMutate(
+      () =>
+        this.http.post<AutosamplerControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/autosampler/position`,
+          { position }
+        ),
+      'Autosampler move failed.'
     );
-    return { ok: true, data };
   }
 
   async setAutosamplerProbeDepth(
     id: string,
     depthMm: number
   ): Promise<ServiceMutationResult<AutosamplerControlSetting>> {
-    const data = await this.http.post<AutosamplerControlSetting>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/autosampler/depth`,
-      { depthMm }
+    return this.safeMutate(
+      () =>
+        this.http.post<AutosamplerControlSetting>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/accessories/autosampler/depth`,
+          { depthMm }
+        ),
+      'Failed to set probe depth.'
     );
-    return { ok: true, data };
   }
 
   async listIpvSetups(subType: InstrumentSubType): Promise<InstrumentIpvSetup[]> {
@@ -340,11 +481,14 @@ export class HttpInstrumentService implements IInstrumentService {
     id: string,
     setupName: string | null
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
-    const data = await this.http.put<InstrumentRecord>(
-      `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/ipv-default`,
-      { setupName }
+    return this.safeMutate(
+      () =>
+        this.http.put<InstrumentRecord>(
+          `${TOUCH_UI_ENDPOINTS.instrument.list}/${encodeURIComponent(id)}/ipv-default`,
+          { setupName }
+        ),
+      'Failed to update default IPV setup.'
     );
-    return { ok: true, data };
   }
 
   async performIpv(
@@ -352,11 +496,14 @@ export class HttpInstrumentService implements IInstrumentService {
     setupName: string,
     signedTicket?: SignedTicket
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
-    const data = await this.http.post<InstrumentRecord>(
-      TOUCH_UI_ENDPOINTS.instrument.ipvPerform,
-      { instrumentId: id, setupName },
-      { signedTicket }
+    return this.safeMutate(
+      () =>
+        this.http.post<InstrumentRecord>(
+          TOUCH_UI_ENDPOINTS.instrument.ipvPerform,
+          { instrumentId: id, setupName },
+          { signedTicket }
+        ),
+      'IPV execution failed.'
     );
-    return { ok: true, data };
   }
 }

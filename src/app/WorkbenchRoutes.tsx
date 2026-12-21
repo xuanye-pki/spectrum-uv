@@ -1,6 +1,9 @@
 import { Activity, lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
+import { ESignDialog } from '@/components/dialogs/ESignDialog';
 import { AuditTrailWorkspace } from '@/features/audit-trail/AuditTrailWorkspace';
+import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { DocumentTabBar } from '@/workbench/layout/DocumentTabBar';
 import { ModulePlaceholder } from '@/workbench/layout/ModulePlaceholder';
 import { METHODS_PATH, modules, type MenuItem } from '@/workbench/navigation/systemMenu';
@@ -19,6 +22,9 @@ function Workspace({ item }: { item: MenuItem }) {
 
 function Workbench({ current }: { current: MenuItem }) {
   const [opened, setOpened] = useState([current]);
+  const [pendingClose, setPendingClose] = useState<MenuItem[] | null>(null);
+  const instrumentManualDirty = useWorkbenchStore((s) => s.instrumentManualDirty);
+  const setInstrumentManualDirty = useWorkbenchStore((s) => s.setInstrumentManualDirty);
 
   // Direct links and browser history can activate a previously closed workspace.
   useEffect(() => {
@@ -27,7 +33,11 @@ function Workbench({ current }: { current: MenuItem }) {
 
   const tabs = opened.filter((item) => item.path !== METHODS_PATH);
   function close(items: MenuItem[]) {
-    setOpened((opened) => opened.filter((entry) => !items.includes(entry)));
+    if (instrumentManualDirty && items.some((entry) => entry.path === '/instrument')) {
+      setPendingClose(items);
+      return;
+    }
+    setOpened((prev) => prev.filter((entry) => !items.includes(entry)));
   }
 
   return (
@@ -40,6 +50,38 @@ function Workbench({ current }: { current: MenuItem }) {
           </Suspense>
         </Activity>
       ))}
+      <ESignDialog />
+      <Dialog
+        open={pendingClose !== null}
+        onClose={() => setPendingClose(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Unsaved Manual Changes</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2">
+            Discard unapplied Instrument Manual Control changes and close this tab?
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="outlined" color="inherit" onClick={() => setPendingClose(null)}>
+            Stay
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={() => {
+              const items = pendingClose;
+              setPendingClose(null);
+              if (!items) return;
+              setInstrumentManualDirty(false);
+              setOpened((prev) => prev.filter((entry) => !items.includes(entry)));
+            }}
+          >
+            Discard &amp; Close
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }

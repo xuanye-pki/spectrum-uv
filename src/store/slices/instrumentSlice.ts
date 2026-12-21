@@ -9,14 +9,20 @@ import type {
   ManualControlSetting,
   PeltierControlSetting,
   RegisterInstrumentInput,
+  SelfCheckRunResult,
   SipperControlSetting,
   StirrerSpeed,
   TestConnectionInput,
   UpdateInstrumentInput,
 } from '@/contracts';
-import { getWorkbenchServices } from '@/services';
+import { getWorkbenchServices, type ServiceMutationResult, type SignedTicket } from '@/services';
 import { nowIsoTimestamp } from '@/utils/dateTime';
-import type { InstrumentControlSection, InstrumentSlice, WorkbenchSliceCreator } from '../types';
+import type {
+  InstrumentControlSection,
+  InstrumentControlStateKey,
+  InstrumentSlice,
+  WorkbenchSliceCreator,
+} from '../types';
 
 let nextCmdLogId = 1;
 
@@ -37,6 +43,61 @@ function makeCommandLog(
 }
 
 export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (set, get) => {
+  const sectionLoadSeq: Record<InstrumentControlStateKey, number> = {
+    manual: 0,
+    peltier: 0,
+    cellChanger: 0,
+    autoSampler: 0,
+    sipper: 0,
+    stirrer: 0,
+    ipv: 0,
+  };
+  let connectionSessionId = 0;
+
+  function bumpConnectionSession(): number {
+    connectionSessionId += 1;
+    return connectionSessionId;
+  }
+
+  function isSessionActive(instrumentId: string, sessionId: number): boolean {
+    return sessionId === connectionSessionId && get().connectedInstrumentId === instrumentId;
+  }
+
+  function upsertInstrumentRecord(record: InstrumentRecord) {
+    set((state) => {
+      const exists = state.instruments.some((i) => i.id === record.id);
+      return {
+        instruments: exists
+          ? state.instruments.map((i) => (i.id === record.id ? record : i))
+          : [...state.instruments, record],
+      };
+    });
+  }
+
+  async function refreshInstrumentsSilently() {
+    try {
+      const instruments = await getWorkbenchServices().instruments.listInstruments();
+      set({ instruments });
+    } catch {
+      get().notify('Instrument list refresh failed. Retry to sync latest status.', 'warning');
+    }
+  }
+
+  function emptyControlState() {
+    return {
+      controlStateInstrumentId: null as string | null,
+      controlStateLoading: false,
+      controlSectionErrors: {} as Partial<Record<InstrumentControlStateKey, string>>,
+      manualControl: null,
+      peltierControl: null,
+      cellChangerControl: null,
+      cellChangerCalibrationTrace: [] as CellChangerCalibrationPoint[],
+      autosamplerControl: null,
+      sipperControl: null,
+      stirrerSpeed: null as StirrerSpeed | null,
+    };
+  }
+
   function getInterlockReason(): string | null {
     if (get().selfCheckRunning) {
       return 'Operation blocked while System Self-Check is running.';
@@ -50,53 +111,174 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     return null;
   }
 
-  async function loadControlState(instrumentId: string) {
+  async function safeServiceCall<T>(
+    fn: () => Promise<ServiceMutationResult<T>>,
+    fallbackError: string
+  ): Promise<ServiceMutationResult<T>> {
+    try {
+      return await fn();
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : fallbackError,
+      };
+    }
+  }
+
+  async function loadControlState(instrumentId: string, onlySections?: InstrumentControlStateKey[]) {
+    const sessionId = connectionSessionId;
     const svc = getWorkbenchServices().instruments;
     const inst = get().instruments.find((i) => i.id === instrumentId);
-    const partialErrors: string[] = [];
+    const isScopedRetry =
+      Boolean(onlySections && onlySections.length > 0) &&
+      get().controlStateInstrumentId === instrumentId;
+    const targetList: InstrumentControlStateKey[] = isScopedRetry
+      ? onlySections!
+      : ['manual', 'peltier', 'cellChanger', 'autoSampler', 'sipper', 'stirrer', 'ipv'];
+    const targetSections = new Set<InstrumentControlStateKey>(targetList);
 
-    const results = await Promise.allSettled([
-      svc.getManualSetting(instrumentId),
-      svc.getPeltierSetting(instrumentId),
-      svc.getCellChangerSetting(instrumentId),
-      svc.getAutosamplerSetting(instrumentId),
-      svc.getSipperSetting(instrumentId),
-      svc.getStirrerSpeed(instrumentId),
-      svc.listIpvSetups(inst?.subType ?? 'Lambda 365+'),
-    ]);
+    // Per-section sequence counters allow concurrent retries of different
+    // accessories (e.g. Peltier + Sipper) without cancelling each other.
+    const requestSeqs: Partial<Record<InstrumentControlStateKey, number>> = {};
+    for (const key of targetList) {
+      sectionLoadSeq[key] += 1;
+      requestSeqs[key] = sectionLoadSeq[key];
+    }
 
-    const manualControl = results[0].status === 'fulfilled' ? results[0].value : get().manualControl;
-    if (results[0].status === 'rejected') partialErrors.push('Manual control settings failed to load.');
+    if (!isScopedRetry) {
+      if (get().controlStateInstrumentId !== instrumentId) {
+        set({
+          ...emptyControlState(),
+          controlStateInstrumentId: instrumentId,
+          controlStateLoading: true,
+          instrumentPartialErrors: [],
+        });
+      } else {
+        set({ controlStateLoading: true, controlSectionErrors: {}, instrumentPartialErrors: [] });
+      }
+    } else {
+      set({ controlStateLoading: true });
+    }
 
-    const peltierControl = results[1].status === 'fulfilled' ? results[1].value : get().peltierControl;
-    if (results[1].status === 'rejected') partialErrors.push('Peltier settings failed to load.');
+    const [manualRes, peltierRes, ccRes, asRes, sipperRes, stirrerRes, ipvRes] =
+      await Promise.allSettled([
+        targetSections.has('manual') ? svc.getManualSetting(instrumentId) : Promise.resolve(undefined),
+        targetSections.has('peltier') ? svc.getPeltierSetting(instrumentId) : Promise.resolve(undefined),
+        targetSections.has('cellChanger') ? svc.getCellChangerSetting(instrumentId) : Promise.resolve(undefined),
+        targetSections.has('autoSampler') ? svc.getAutosamplerSetting(instrumentId) : Promise.resolve(undefined),
+        targetSections.has('sipper') ? svc.getSipperSetting(instrumentId) : Promise.resolve(undefined),
+        targetSections.has('stirrer') ? svc.getStirrerSpeed(instrumentId) : Promise.resolve(undefined),
+        targetSections.has('ipv')
+          ? svc.listIpvSetups(inst?.subType ?? 'Lambda 365+')
+          : Promise.resolve(undefined),
+      ]);
 
-    const cellChangerControl = results[2].status === 'fulfilled' ? results[2].value : get().cellChangerControl;
-    if (results[2].status === 'rejected') partialErrors.push('Cell Changer settings failed to load.');
+    // Discard late responses if the instrument session changed in the meantime.
+    if (!isSessionActive(instrumentId, sessionId)) {
+      return;
+    }
 
-    const autosamplerControl = results[3].status === 'fulfilled' ? results[3].value : get().autosamplerControl;
-    if (results[3].status === 'rejected') partialErrors.push('Autosampler settings failed to load.');
+    const prev = get();
+    const sectionErrors: Partial<Record<InstrumentControlStateKey, string>> = {
+      ...prev.controlSectionErrors,
+    };
 
-    const sipperControl = results[4].status === 'fulfilled' ? results[4].value : get().sipperControl;
-    if (results[4].status === 'rejected') partialErrors.push('Sipper settings failed to load.');
+    const isFresh = (key: InstrumentControlStateKey) =>
+      targetSections.has(key) && requestSeqs[key] === sectionLoadSeq[key];
 
-    const stirrerSpeed = results[5].status === 'fulfilled' ? results[5].value : get().stirrerSpeed;
-    if (results[5].status === 'rejected') partialErrors.push('Stirrer state failed to load.');
+    let manualControl = prev.manualControl;
+    if (isFresh('manual')) {
+      if (manualRes.status === 'fulfilled' && manualRes.value !== undefined) {
+        manualControl = manualRes.value;
+        delete sectionErrors.manual;
+      } else if (manualRes.status === 'rejected') {
+        manualControl = null;
+        sectionErrors.manual = 'Manual control settings failed to load.';
+      }
+    }
 
-    const ipvSetups = results[6].status === 'fulfilled' ? results[6].value : get().ipvSetups;
-    if (results[6].status === 'rejected') partialErrors.push('IPV setups failed to load.');
+    let peltierControl = prev.peltierControl;
+    if (isFresh('peltier')) {
+      if (peltierRes.status === 'fulfilled' && peltierRes.value !== undefined) {
+        peltierControl = peltierRes.value;
+        delete sectionErrors.peltier;
+      } else if (peltierRes.status === 'rejected') {
+        peltierControl = null;
+        sectionErrors.peltier = 'Peltier settings failed to load.';
+      }
+    }
+
+    let cellChangerControl = prev.cellChangerControl;
+    if (isFresh('cellChanger')) {
+      if (ccRes.status === 'fulfilled' && ccRes.value !== undefined) {
+        cellChangerControl = ccRes.value;
+        delete sectionErrors.cellChanger;
+      } else if (ccRes.status === 'rejected') {
+        cellChangerControl = null;
+        sectionErrors.cellChanger = 'Cell Changer settings failed to load.';
+      }
+    }
+
+    let autosamplerControl = prev.autosamplerControl;
+    if (isFresh('autoSampler')) {
+      if (asRes.status === 'fulfilled' && asRes.value !== undefined) {
+        autosamplerControl = asRes.value;
+        delete sectionErrors.autoSampler;
+      } else if (asRes.status === 'rejected') {
+        autosamplerControl = null;
+        sectionErrors.autoSampler = 'Autosampler settings failed to load.';
+      }
+    }
+
+    let sipperControl = prev.sipperControl;
+    if (isFresh('sipper')) {
+      if (sipperRes.status === 'fulfilled' && sipperRes.value !== undefined) {
+        sipperControl = sipperRes.value;
+        delete sectionErrors.sipper;
+      } else if (sipperRes.status === 'rejected') {
+        sipperControl = null;
+        sectionErrors.sipper = 'Sipper settings failed to load.';
+      }
+    }
+
+    let stirrerSpeed = prev.stirrerSpeed;
+    if (isFresh('stirrer')) {
+      if (stirrerRes.status === 'fulfilled' && stirrerRes.value !== undefined) {
+        stirrerSpeed = stirrerRes.value;
+        delete sectionErrors.stirrer;
+      } else if (stirrerRes.status === 'rejected') {
+        stirrerSpeed = null;
+        sectionErrors.stirrer = 'Stirrer state failed to load.';
+      }
+    }
+
+    let ipvSetups = prev.ipvSetups;
+    if (isFresh('ipv')) {
+      if (ipvRes.status === 'fulfilled' && ipvRes.value !== undefined) {
+        ipvSetups = ipvRes.value;
+        delete sectionErrors.ipv;
+      } else if (ipvRes.status === 'rejected') {
+        sectionErrors.ipv = 'IPV setups failed to load.';
+      }
+    }
 
     set((state) => ({
+      controlStateInstrumentId: instrumentId,
+      controlStateLoading: false,
+      controlSectionErrors: sectionErrors,
       manualControl,
       peltierControl,
       cellChangerControl,
-      cellChangerCalibrationTrace: [],
+      cellChangerCalibrationTrace: isScopedRetry ? state.cellChangerCalibrationTrace : [],
       autosamplerControl,
       sipperControl,
       stirrerSpeed,
       ipvSetups,
-      alignEnabled: manualControl?.alignmentMode ?? state.alignEnabled,
-      instrumentPartialErrors: partialErrors,
+      alignEnabled:
+        isFresh('manual') && manualControl
+          ? manualControl.alignmentMode
+          : state.alignEnabled,
+      instrumentPartialErrors: Object.values(sectionErrors).filter((v): v is string => Boolean(v)),
     }));
   }
 
@@ -105,21 +287,44 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     instrumentsLoaded: false,
     selectedInstrumentId: null,
     connectedInstrumentId: null,
+    connectionSessionId: 0,
     defaultInstrumentId: null,
     instrumentSection: 'overview',
+    instrumentManualDirty: false,
+    controlStateInstrumentId: null,
+    controlStateLoading: false,
+    controlSectionErrors: {},
     manualControl: null,
     peltierControl: null,
     cellChangerControl: null,
     cellChangerCalibrationTrace: [],
     autosamplerControl: null,
     sipperControl: null,
-    stirrerSpeed: 'stop',
+    stirrerSpeed: null,
     ipvSetups: [],
     instrumentCommandLogs: [],
     instrumentBusy: false,
     selfCheckRunning: false,
     instrumentLoadError: null,
     instrumentPartialErrors: [],
+
+    retryControlState: async (section?: InstrumentControlStateKey) => {
+      const id = get().connectedInstrumentId;
+      if (!id) {
+        await get().loadInstruments();
+        return;
+      }
+      if (section) {
+        await loadControlState(id, [section]);
+        return;
+      }
+      const failedKeys = Object.keys(get().controlSectionErrors) as InstrumentControlStateKey[];
+      if (failedKeys.length > 0 && get().controlStateInstrumentId === id) {
+        await loadControlState(id, failedKeys);
+        return;
+      }
+      await loadControlState(id);
+    },
 
     loadInstruments: async () => {
       const services = getWorkbenchServices();
@@ -177,6 +382,10 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       });
 
       if (connected) {
+        if (get().connectedInstrumentId !== connected.id || connectionSessionId === 0) {
+          const nextSession = bumpConnectionSession();
+          set({ connectionSessionId: nextSession });
+        }
         if (get().telemetryConnectionState !== 'connected') {
           await get().connectInstrumentTelemetry(connected.id);
         }
@@ -188,7 +397,36 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
 
     setInstrumentSection: (section: InstrumentControlSection) => set({ instrumentSection: section }),
 
+    setInstrumentManualDirty: (dirty: boolean) => set({ instrumentManualDirty: dirty }),
+
     setSelfCheckRunning: (running: boolean) => set({ selfCheckRunning: running }),
+
+    finalizeSelfCheckResult: async (instrument: InstrumentRecord, result: SelfCheckRunResult) => {
+      if (result.aborted) {
+        get().appendInstrumentLog({
+          category: 'Self-Check',
+          command: 'System Self-Check',
+          outcome: 'warning',
+          detail: result.summary || 'Self-check aborted',
+        });
+        return;
+      }
+      get().appendInstrumentLog({
+        category: 'Self-Check',
+        command: 'System Self-Check',
+        outcome: result.ok ? 'success' : 'error',
+        detail: result.ok ? result.summary : (result.error ?? result.summary),
+      });
+      get().addAuditLog(
+        result.simulated ? 'System Self-Check (Simulated)' : 'System Self-Check',
+        `${instrument.displayName} (${instrument.serialNumber || 'Unverified'})`,
+        result.ok ? result.summary : (result.error ?? result.summary)
+      );
+      if (!result.ok && !result.simulated) {
+        set({ selfCheckRunning: false });
+        await get().disconnectInstrument(instrument.id);
+      }
+    },
 
     appendInstrumentLog: (entry) =>
       set((state) => ({
@@ -348,12 +586,16 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
           return { ok: false, error: res.error };
         }
         await get().connectInstrumentTelemetry(id);
+        const nextSession = bumpConnectionSession();
         const instruments = await svc.listInstruments();
         set({
+          ...emptyControlState(),
           instruments,
           connectedInstrumentId: id,
+          connectionSessionId: nextSession,
           selectedInstrumentId: id,
           instrumentSection: 'overview',
+          instrumentManualDirty: false,
         });
         await loadControlState(id);
         get().addAuditLog('Instrument Connected', res.data.displayName, `${res.data.subType} locked by Supervisor`);
@@ -388,19 +630,17 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
           return;
         }
         await get().disconnectInstrumentTelemetry();
+        const nextSession = bumpConnectionSession();
         const instruments = await svc.listInstruments();
         set({
+          ...emptyControlState(),
           instruments,
           connectedInstrumentId: null,
+          connectionSessionId: nextSession,
           instrumentSection: 'fleet',
+          instrumentManualDirty: false,
           alignEnabled: false,
-          manualControl: null,
-          peltierControl: null,
-          cellChangerControl: null,
-          cellChangerCalibrationTrace: [],
-          autosamplerControl: null,
-          sipperControl: null,
-          stirrerSpeed: 'stop',
+          instrumentPartialErrors: [],
         });
         if (target) {
           get().addAuditLog('Instrument Disconnected', target.displayName, 'Released instrument lock');
@@ -418,14 +658,21 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     updateLampAfterSelfCheck: async (id: string, setting: LampAfterSelfCheckSetting) => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
+        return;
+      }
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.updateLampAfterSelfCheck(id, setting);
+      const res = await safeServiceCall(
+        () => svc.updateLampAfterSelfCheck(id, setting),
+        'Failed to save lamp setting'
+      );
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to save lamp setting', 'error');
         return;
       }
-      const instruments = await svc.listInstruments();
-      set({ instruments });
+      upsertInstrumentRecord(res.data);
       get().addAuditLog(
         'Lamp After Self-Check',
         res.data.displayName,
@@ -438,6 +685,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         detail: `UV ${setting.uvLampAfterSelfCheck ? 'On' : 'Off'} · Vis ${setting.visibleLampAfterSelfCheck ? 'On' : 'Off'}`,
       });
       get().notify('Lamp after self-check setting saved', 'success');
+      void refreshInstrumentsSilently();
     },
 
     applyManualControl: async (setting: ManualControlSetting) => {
@@ -448,10 +696,27 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const id = get().connectedInstrumentId;
       if (!id) return false;
+      if (get().controlStateInstrumentId !== id || get().controlSectionErrors.manual) {
+        get().notify('Manual control settings are not loaded for the active instrument. Retry loading first.', 'error');
+        return false;
+      }
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.applyManualSetting(id, setting);
+      const res = await safeServiceCall(
+        () => svc.applyManualSetting(id, setting),
+        'Failed to apply manual settings'
+      );
+      if (!isSessionActive(id, sessionId)) {
+        return false;
+      }
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to apply manual settings', 'error');
+        get().appendInstrumentLog({
+          category: 'Manual',
+          command: 'Apply settings',
+          outcome: 'error',
+          detail: res.error ?? 'Failed to apply manual settings',
+        });
         return false;
       }
       set({
@@ -480,8 +745,10 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         get().notify('Connect an instrument before running AutoZero', 'warning');
         return;
       }
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.autoZero(id);
+      const res = await safeServiceCall(() => svc.autoZero(id), 'AutoZero failed');
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok) {
         get().notify(res.error ?? 'AutoZero failed', 'warning');
         get().appendInstrumentLog({
@@ -503,10 +770,20 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     applyPeltierSetting: async (setting: PeltierControlSetting) => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
+        return;
+      }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.applyPeltierSetting(id, setting);
+      const res = await safeServiceCall(
+        () => svc.applyPeltierSetting(id, setting),
+        'Failed to apply Peltier settings'
+      );
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to apply Peltier settings', 'error');
         return;
@@ -531,15 +808,24 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
       if (on && pendingSetting) {
-        const applied = await svc.applyPeltierSetting(id, pendingSetting);
+        const applied = await safeServiceCall(
+          () => svc.applyPeltierSetting(id, pendingSetting),
+          'Invalid Peltier settings'
+        );
+        if (!isSessionActive(id, sessionId)) return;
         if (!applied.ok) {
           get().notify(applied.error ?? 'Invalid Peltier settings', 'error');
           return;
         }
       }
-      const res = await svc.setPeltierPower(id, on);
+      const res = await safeServiceCall(
+        () => svc.setPeltierPower(id, on),
+        'Failed to switch Peltier'
+      );
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to switch Peltier', 'error');
         return;
@@ -558,10 +844,20 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     applyPeltierProbeOffset: async (probe: 1 | 2, offsetC: number) => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
+        return;
+      }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.setPeltierProbeOffset(id, probe, offsetC);
+      const res = await safeServiceCall(
+        () => svc.setPeltierProbeOffset(id, probe, offsetC),
+        `Failed to apply Probe ${probe} offset`
+      );
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? `Failed to apply Probe ${probe} offset`, 'error');
         return;
@@ -580,10 +876,17 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     runPeltierAutoTune: async () => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
+        return;
+      }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.autoTunePeltier(id);
+      const res = await safeServiceCall(() => svc.autoTunePeltier(id), 'Auto Tune failed');
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok) {
         get().notify(res.error ?? 'Auto Tune failed', 'warning');
         return;
@@ -605,8 +908,10 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.moveCellChanger(id, position);
+      const res = await safeServiceCall(() => svc.moveCellChanger(id, position), 'Cell move failed');
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Cell move failed', 'error');
         return;
@@ -625,10 +930,20 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     runCellChangerCalibration: async () => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
+        return null;
+      }
       const id = get().connectedInstrumentId;
       if (!id) return null;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.runCellChangerCalibration(id);
+      const res = await safeServiceCall(
+        () => svc.runCellChangerCalibration(id),
+        'Cell changer calibration failed'
+      );
+      if (!isSessionActive(id, sessionId)) return null;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Cell changer calibration failed', 'error');
         return null;
@@ -644,12 +959,36 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       return res.data;
     },
 
-    saveCellChangerCalibration: async (steps: number[], signer?: string, reason?: string) => {
+    saveCellChangerCalibration: async (
+      steps: number[],
+      signer?: string,
+      reason?: string,
+      signedTicket?: SignedTicket,
+      expectedInstrumentId?: string,
+      expectedSessionId?: number
+    ) => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
+        return;
+      }
       const id = get().connectedInstrumentId;
-      if (!id) return;
+      if (
+        !id ||
+        (expectedInstrumentId && id !== expectedInstrumentId) ||
+        (expectedSessionId !== undefined && !isSessionActive(id, expectedSessionId))
+      ) {
+        get().notify('Instrument connection changed. Run calibration again.', 'warning');
+        return;
+      }
+      const sessionId = expectedSessionId ?? connectionSessionId;
       const target = get().instruments.find((i) => i.id === id);
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.saveCellChangerCalibration(id, steps);
+      const res = await safeServiceCall(
+        () => svc.saveCellChangerCalibration(id, steps, signedTicket),
+        'Failed to save calibration'
+      );
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to save calibration', 'error');
         return;
@@ -678,8 +1017,10 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.fillSipper(id, setting);
+      const res = await safeServiceCall(() => svc.fillSipper(id, setting), 'Sample fill failed');
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok) {
         get().notify(res.error ?? 'Sample fill failed', 'error');
         return;
@@ -705,8 +1046,10 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.flushSipper(id, setting);
+      const res = await safeServiceCall(() => svc.flushSipper(id, setting), 'Sipper flush failed');
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok) {
         get().notify(res.error ?? 'Sipper flush failed', 'error');
         return;
@@ -733,8 +1076,13 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.applyStirrerSpeed(id, speed);
+      const res = await safeServiceCall(
+        () => svc.applyStirrerSpeed(id, speed),
+        'Failed to apply stirrer speed'
+      );
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to apply stirrer speed', 'error');
         return;
@@ -753,10 +1101,20 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     updateAutosamplerSetting: async (setting: AutosamplerControlSetting) => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
+        return;
+      }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.updateAutosamplerSetting(id, setting);
+      const res = await safeServiceCall(
+        () => svc.updateAutosamplerSetting(id, setting),
+        'Failed to update Autosampler settings'
+      );
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to update Autosampler settings', 'error');
         return;
@@ -782,8 +1140,13 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.gotoAutosamplerPosition(id, position);
+      const res = await safeServiceCall(
+        () => svc.gotoAutosamplerPosition(id, position),
+        'Autosampler move failed'
+      );
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Autosampler move failed', 'error');
         return;
@@ -810,8 +1173,13 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const id = get().connectedInstrumentId;
       if (!id) return;
+      const sessionId = connectionSessionId;
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.setAutosamplerProbeDepth(id, depthMm);
+      const res = await safeServiceCall(
+        () => svc.setAutosamplerProbeDepth(id, depthMm),
+        'Failed to set probe depth'
+      );
+      if (!isSessionActive(id, sessionId)) return;
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to set probe depth', 'error');
         return;
@@ -831,37 +1199,83 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
 
     setDefaultIpvSetup: async (instrumentId: string, setupName: string | null) => {
       const svc = getWorkbenchServices().instruments;
-      const res = await svc.setDefaultIpvSetup(instrumentId, setupName);
+      const res = await safeServiceCall(
+        () => svc.setDefaultIpvSetup(instrumentId, setupName),
+        'Failed to update default IPV'
+      );
       if (!res.ok || !res.data) {
         get().notify(res.error ?? 'Failed to update default IPV', 'error');
         return;
       }
-      const instruments = await svc.listInstruments();
-      set({ instruments });
+      upsertInstrumentRecord(res.data);
       get().addAuditLog(
         'Default IPV Updated',
         res.data.displayName,
         setupName ? `Default IPV set to ${setupName}` : 'Default IPV cleared'
       );
       get().notify(setupName ? `Default IPV set to ${setupName}` : 'Default IPV cleared', 'success');
+      void refreshInstrumentsSilently();
     },
 
-    performIpv: async (instrumentId: string, setupName: string, signer?: string, reason?: string) => {
-      const svc = getWorkbenchServices().instruments;
-      const res = await svc.performIpv(instrumentId, setupName);
-      if (!res.ok || !res.data) {
-        get().notify(res.error ?? 'IPV execution failed', 'error');
+    performIpv: async (
+      instrumentId: string,
+      setupName: string,
+      signer?: string,
+      reason?: string,
+      signedTicket?: SignedTicket,
+      expectedSessionId?: number
+    ) => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
         return;
       }
-      const instruments = await svc.listInstruments();
-      set({ instruments });
+      if (
+        get().connectedInstrumentId !== instrumentId ||
+        (expectedSessionId !== undefined && !isSessionActive(instrumentId, expectedSessionId))
+      ) {
+        get().notify('Instrument connection changed. Connect this instrument before performing IPV.', 'warning');
+        return;
+      }
+      const svc = getWorkbenchServices().instruments;
+      const res = await safeServiceCall(
+        () => svc.performIpv(instrumentId, setupName, signedTicket),
+        'IPV execution failed'
+      );
+      if (!res.ok || !res.data) {
+        get().notify(res.error ?? 'IPV execution failed', 'error');
+        get().appendInstrumentLog({
+          category: 'Self-Check',
+          command: 'Perform IPV',
+          outcome: 'error',
+          detail: res.error ?? 'IPV execution failed',
+        });
+        return;
+      }
+      // Record actual IPV outcome & audit BEFORE refreshing the instrument list
+      // so a secondary refresh failure can never drop the completed verification record.
+      upsertInstrumentRecord(res.data);
+      const status = res.data.ipvStatus;
       get().addAuditLog(
         'IPV Performed',
         res.data.displayName,
-        `${setupName} — Pass${reason ? ` (${reason})` : ''}`,
+        `${setupName} — ${status}${reason ? ` (${reason})` : ''}`,
         signer
       );
-      get().notify(`IPV "${setupName}" passed`, 'success');
+      get().appendInstrumentLog({
+        category: 'Self-Check',
+        command: 'Perform IPV',
+        outcome: status === 'Pass' ? 'success' : status === 'Fail' ? 'error' : 'warning',
+        detail: `${setupName} — ${status}`,
+      });
+      if (status === 'Pass') {
+        get().notify(`IPV "${setupName}" passed`, 'success');
+      } else if (status === 'Fail') {
+        get().notify(`IPV "${setupName}" failed`, 'error');
+      } else {
+        get().notify(`IPV "${setupName}" completed with status: ${status}`, 'warning');
+      }
+      await refreshInstrumentsSilently();
     },
   };
 };

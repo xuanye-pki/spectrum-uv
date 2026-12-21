@@ -22,6 +22,7 @@ interface ManualControlSectionProps {
   interlocked?: boolean;
   onApply: (setting: ManualControlSetting) => Promise<boolean>;
   onAutoZero: () => Promise<void>;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const ORDINATE_OPTIONS: Array<{ value: OrdinateModeOption; label: string }> = [
@@ -47,6 +48,7 @@ export function ManualControlSection({
   interlocked = false,
   onApply,
   onAutoZero,
+  onDirtyChange,
 }: ManualControlSectionProps) {
   const idPrefix = useId();
   const [draft, setDraft] = useState<ManualControlSetting>(setting);
@@ -54,8 +56,13 @@ export function ManualControlSection({
   const [lampChangeText, setLampChangeText] = useState<string>(String(setting.lampChangeNm));
   const [applying, setApplying] = useState(false);
   const savedWavelengthRef = useRef(setting.wavelengthNm > 0 ? String(setting.wavelengthNm) : '260');
+  const prevSettingRef = useRef<ManualControlSetting>(setting);
 
   useEffect(() => {
+    // React 19 <Activity> re-runs effects when revealing a hidden workspace.
+    // Only reset local edits when the backing instrument setting actually changes.
+    if (prevSettingRef.current === setting) return;
+    prevSettingRef.current = setting;
     setDraft(setting);
     setWavelengthText(String(setting.wavelengthNm));
     setLampChangeText(String(setting.lampChangeNm));
@@ -88,6 +95,16 @@ export function ManualControlSection({
   }, [draft, setting, wavelengthText, lampChangeText]);
 
   const disabledAll = applying || interlocked;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const handleAlignmentChange = (checked: boolean) => {
     if (checked) {

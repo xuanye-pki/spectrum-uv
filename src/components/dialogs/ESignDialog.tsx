@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Alert,
   Box,
@@ -12,6 +12,7 @@ import {
   Typography,
 } from '@mui/material';
 import { Eye, EyeOff, ShieldCheck, X } from 'lucide-react';
+import { getWorkbenchServices } from '@/services';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { FormInput } from '@/components/form';
 
@@ -20,41 +21,83 @@ export function ESignDialog() {
   const closeESign = useWorkbenchStore((s) => s.closeESign);
 
   const [user, setUser] = useState('supervisor_lab01');
-  const [pwd, setPwd] = useState('••••••••');
+  const [pwd, setPwd] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const reqGenRef = useRef(0);
 
   useEffect(() => {
-    if (req) {
-      setReason('');
-      setShowPwd(false);
-      setError('');
-    }
+    reqGenRef.current += 1;
+    setPwd('');
+    setReason('');
+    setShowPwd(false);
+    setError('');
+    setVerifying(false);
   }, [req]);
 
-  const handleConfirm = (e: FormEvent) => {
+  const handleDismiss = () => {
+    if (verifying) return;
+    reqGenRef.current += 1;
+    setPwd('');
+    setReason('');
+    setError('');
+    closeESign();
+  };
+
+  const handleConfirm = async (e: FormEvent) => {
     e.preventDefault();
-    if (!req) return;
+    if (!req || verifying) return;
     const signer = user.trim();
-    const secret = pwd.trim();
-    if (!signer || !secret) {
+    if (!signer || !pwd) {
       setError('Username and password are required.');
       return;
     }
-    const cb = req.onConfirm;
-    closeESign();
-    cb(reason.trim(), signer);
+    const activeReq = req;
+    const activeGen = reqGenRef.current;
+    setVerifying(true);
+    setError('');
+    try {
+      const res = await getWorkbenchServices().auth.verifyESign({
+        username: signer,
+        password: pwd,
+        actionLabel: activeReq.actionLabel,
+        reason: reason.trim() || undefined,
+      });
+      // Ignore stale verification results if the request was dismissed or superseded
+      if (
+        activeGen !== reqGenRef.current ||
+        useWorkbenchStore.getState().eSignRequest !== activeReq
+      ) {
+        return;
+      }
+      if (!res.ok || res.signedTicket === undefined) {
+        setError(res.error ?? 'Electronic signature verification failed.');
+        return;
+      }
+      const cb = activeReq.onConfirm;
+      const finalReason = reason.trim();
+      reqGenRef.current += 1;
+      setPwd('');
+      setReason('');
+      closeESign();
+      cb(finalReason, res.signer ?? signer, res.signedTicket);
+    } finally {
+      if (activeGen === reqGenRef.current) {
+        setVerifying(false);
+      }
+    }
   };
 
   return (
-    <Dialog open={Boolean(req)} onClose={closeESign} maxWidth="xs" fullWidth>
+    <Dialog open={Boolean(req)} onClose={verifying ? undefined : handleDismiss} maxWidth="xs" fullWidth>
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <ShieldCheck size={17} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="h6" component="span">ES Electronic Signature · {req?.actionLabel}</Typography>
         </Stack>
-        <IconButton onClick={closeESign} aria-label="Close">
+        <IconButton onClick={handleDismiss} disabled={verifying} aria-label="Close">
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -120,11 +163,11 @@ export function ESignDialog() {
         </DialogContent>
 
         <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
-          <Button type="button" variant="outlined" color="inherit" onClick={closeESign}>
+          <Button type="button" variant="outlined" color="inherit" disabled={verifying} onClick={handleDismiss}>
             Cancel
           </Button>
-          <Button type="submit" variant="contained">
-            Verify &amp; Sign
+          <Button type="submit" variant="contained" disabled={verifying}>
+            {verifying ? 'Verifying…' : 'Verify & Sign'}
           </Button>
         </DialogActions>
       </Box>

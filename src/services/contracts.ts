@@ -230,6 +230,7 @@ export interface IInstrumentService {
     options?: {
       onStep?: (steps: SelfCheckStepState[]) => void;
       signal?: AbortSignal;
+      timeoutMs?: number;
     }
   ): Promise<SelfCheckRunResult>;
 
@@ -297,8 +298,28 @@ export interface IInstrumentService {
   ): Promise<ServiceMutationResult<InstrumentRecord>>;
 }
 
+export interface ESignVerificationRequest {
+  username: string;
+  password: string;
+  actionLabel: string;
+  reason?: string;
+}
+
+export interface ESignVerificationResult {
+  ok: boolean;
+  signedTicket?: SignedTicket;
+  signer?: string;
+  simulated?: boolean;
+  error?: string;
+}
+
+export interface IAuthService {
+  verifyESign(req: ESignVerificationRequest): Promise<ESignVerificationResult>;
+}
+
 export interface WorkbenchServices {
   readonly mode: ServiceMode;
+  readonly auth: IAuthService;
   readonly instruments: IInstrumentService;
   readonly methods: IMethodService;
   readonly tasks: ITaskService;
@@ -323,6 +344,9 @@ export interface ServiceRegistryConfig {
 }
 
 export const TOUCH_UI_ENDPOINTS = {
+  auth: {
+    verifyESign: '/api/eventlog/signature/sign',
+  },
   method: {
     searchMethods: '/api/datastorage/methods',
     removeMethod: '/api/datastorage/method/delete',

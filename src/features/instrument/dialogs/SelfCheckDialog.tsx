@@ -45,10 +45,14 @@ export function SelfCheckDialog({
   const abortRef = useRef<AbortController | null>(null);
   const onRunningRef = useRef(onRunningChange);
   onRunningRef.current = onRunningChange;
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const finalizedRef = useRef(false);
 
   const [steps, setSteps] = useState<SelfCheckStepState[]>([]);
   const [result, setResult] = useState<SelfCheckRunResult | null>(null);
   const [running, setRunning] = useState(false);
+  const [aborting, setAborting] = useState(false);
 
   useEffect(() => {
     if (!open || !instrument) return;
@@ -63,12 +67,20 @@ export function SelfCheckDialog({
 
     const controller = new AbortController();
     abortRef.current = controller;
+    finalizedRef.current = false;
     setSteps(initialSteps);
     setResult(null);
     setRunning(true);
+    setAborting(false);
     onRunningRef.current?.(true);
 
     let active = true;
+    const finalizeOnce = (finalRes: SelfCheckRunResult) => {
+      if (finalizedRef.current) return;
+      finalizedRef.current = true;
+      onCompleteRef.current(finalRes);
+    };
+
     void getWorkbenchServices()
       .instruments.runSelfCheck(instrument.id, {
         signal: controller.signal,
@@ -80,20 +92,24 @@ export function SelfCheckDialog({
         if (!active) return;
         if (res.steps.length > 0) setSteps(res.steps);
         setResult(res);
+        finalizeOnce(res);
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setResult({
+        const failRes: SelfCheckRunResult = {
           ok: false,
           simulated: getWorkbenchServices().mode === 'local',
           steps: initialSteps,
           summary: 'Self-check failed',
           error: err instanceof Error ? err.message : 'Unexpected self-check error.',
-        });
+        };
+        setResult(failRes);
+        finalizeOnce(failRes);
       })
       .finally(() => {
         if (active) {
           setRunning(false);
+          setAborting(false);
           onRunningRef.current?.(false);
         }
       });
@@ -106,6 +122,7 @@ export function SelfCheckDialog({
   }, [open, instrument]);
 
   const handleAbort = () => {
+    setAborting(true);
     abortRef.current?.abort();
   };
 
@@ -229,18 +246,16 @@ export function SelfCheckDialog({
 
       <DialogActions sx={{ px: 2, py: 1.25 }}>
         {running ? (
-          <Button variant="outlined" color="inherit" onClick={handleAbort}>
-            Abort
+          <Button
+            variant="outlined"
+            color="inherit"
+            disabled={aborting || !isSimulated}
+            onClick={handleAbort}
+          >
+            {aborting ? 'Aborting…' : isSimulated ? 'Abort' : 'Awaiting Instrument…'}
           </Button>
         ) : (
-          <Button
-            variant="contained"
-            disabled={!result}
-            onClick={() => {
-              if (result) onComplete(result);
-              onClose();
-            }}
-          >
+          <Button variant="contained" disabled={!result} onClick={onClose}>
             OK
           </Button>
         )}

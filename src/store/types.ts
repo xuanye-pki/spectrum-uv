@@ -14,6 +14,7 @@ import type {
   PeltierTelemetrySnapshot,
   RealTimeInstrumentTelemetry,
   RegisterInstrumentInput,
+  SelfCheckRunResult,
   SipperControlSetting,
   StirrerSpeed,
   TelemetryConnectionState,
@@ -37,6 +38,7 @@ import type {
 } from '@/schemas/processingSchema';
 import type { DensityMode, ThemeMode } from '@/theme/designTokens';
 import type { ModulePath } from '@/workbench/navigation/systemMenu';
+import type { SignedTicket } from '@/services/contracts';
 import type { StateCreator } from 'zustand';
 
 export interface AuditLogItem {
@@ -76,7 +78,7 @@ export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
 export interface ESignRequest {
   actionLabel: string;
   description: string;
-  onConfirm: (reason: string, signer: string) => void;
+  onConfirm: (reason: string, signer: string, signedTicket?: SignedTicket) => void;
 }
 
 export interface HistoryStack {
@@ -319,20 +321,34 @@ export type InstrumentControlSection =
   | 'sipper'
   | 'stirrer';
 
+export type InstrumentControlStateKey =
+  | 'manual'
+  | 'peltier'
+  | 'cellChanger'
+  | 'autoSampler'
+  | 'sipper'
+  | 'stirrer'
+  | 'ipv';
+
 export interface InstrumentSlice {
   instruments: InstrumentRecord[];
   instrumentsLoaded: boolean;
   selectedInstrumentId: string | null;
   connectedInstrumentId: string | null;
+  connectionSessionId: number;
   defaultInstrumentId: string | null;
   instrumentSection: InstrumentControlSection;
+  instrumentManualDirty: boolean;
+  controlStateInstrumentId: string | null;
+  controlStateLoading: boolean;
+  controlSectionErrors: Partial<Record<InstrumentControlStateKey, string>>;
   manualControl: ManualControlSetting | null;
   peltierControl: PeltierControlSetting | null;
   cellChangerControl: CellChangerControlSetting | null;
   cellChangerCalibrationTrace: CellChangerCalibrationPoint[];
   autosamplerControl: AutosamplerControlSetting | null;
   sipperControl: SipperControlSetting | null;
-  stirrerSpeed: StirrerSpeed;
+  stirrerSpeed: StirrerSpeed | null;
   ipvSetups: InstrumentIpvSetup[];
   instrumentCommandLogs: InstrumentCommandLogEntry[];
   instrumentBusy: boolean;
@@ -341,9 +357,12 @@ export interface InstrumentSlice {
   instrumentPartialErrors: string[];
 
   loadInstruments: () => Promise<void>;
+  retryControlState: (section?: InstrumentControlStateKey) => Promise<void>;
   selectInstrument: (id: string | null) => void;
   setInstrumentSection: (section: InstrumentControlSection) => void;
+  setInstrumentManualDirty: (dirty: boolean) => void;
   setSelfCheckRunning: (running: boolean) => void;
+  finalizeSelfCheckResult: (instrument: InstrumentRecord, result: SelfCheckRunResult) => Promise<void>;
   appendInstrumentLog: (entry: Omit<InstrumentCommandLogEntry, 'id' | 'time'>) => void;
   setDefaultInstrument: (id: string | null) => Promise<void>;
   testInstrumentConnection: (input: TestConnectionInput) => Promise<TestConnectionResult>;
@@ -372,7 +391,14 @@ export interface InstrumentSlice {
     steps: number[];
     trace: CellChangerCalibrationPoint[];
   } | null>;
-  saveCellChangerCalibration: (steps: number[], signer?: string, reason?: string) => Promise<void>;
+  saveCellChangerCalibration: (
+    steps: number[],
+    signer?: string,
+    reason?: string,
+    signedTicket?: SignedTicket,
+    expectedInstrumentId?: string,
+    expectedSessionId?: number
+  ) => Promise<void>;
   fillSipper: (setting: SipperControlSetting) => Promise<void>;
   flushSipper: (setting: SipperControlSetting) => Promise<void>;
   applyStirrerSpeed: (speed: StirrerSpeed) => Promise<void>;
@@ -380,7 +406,14 @@ export interface InstrumentSlice {
   gotoAutosamplerPosition: (position: number | 'home' | 'rinse') => Promise<void>;
   setAutosamplerProbeDepth: (depthMm: number) => Promise<void>;
   setDefaultIpvSetup: (instrumentId: string, setupName: string | null) => Promise<void>;
-  performIpv: (instrumentId: string, setupName: string, signer?: string, reason?: string) => Promise<void>;
+  performIpv: (
+    instrumentId: string,
+    setupName: string,
+    signer?: string,
+    reason?: string,
+    signedTicket?: SignedTicket,
+    expectedSessionId?: number
+  ) => Promise<void>;
 }
 
 export type WorkbenchStoreState = UiSlice &

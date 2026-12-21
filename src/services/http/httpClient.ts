@@ -11,6 +11,7 @@ export interface HttpRequestOptions {
   signedTicket?: SignedTicket;
   headers?: Record<string, string>;
   responseType?: 'json' | 'blob';
+  signal?: AbortSignal;
 }
 
 export class HttpClient {
@@ -67,6 +68,7 @@ export class HttpClient {
     const response = await this.fetchImpl(url, {
       method,
       headers: this.buildHeaders(options, isFormData),
+      signal: options?.signal,
       body:
         body === undefined
           ? undefined

@@ -67,8 +67,13 @@ export default function InstrumentWorkspace() {
   const instrumentsLoaded = useWorkbenchStore((s) => s.instrumentsLoaded);
   const selectedInstrumentId = useWorkbenchStore((s) => s.selectedInstrumentId);
   const connectedInstrumentId = useWorkbenchStore((s) => s.connectedInstrumentId);
+  const connectionSessionId = useWorkbenchStore((s) => s.connectionSessionId);
   const defaultInstrumentId = useWorkbenchStore((s) => s.defaultInstrumentId);
   const instrumentSection = useWorkbenchStore((s) => s.instrumentSection);
+  const manualDirty = useWorkbenchStore((s) => s.instrumentManualDirty);
+  const controlStateInstrumentId = useWorkbenchStore((s) => s.controlStateInstrumentId);
+  const controlStateLoading = useWorkbenchStore((s) => s.controlStateLoading);
+  const controlSectionErrors = useWorkbenchStore((s) => s.controlSectionErrors);
   const manualControl = useWorkbenchStore((s) => s.manualControl);
   const peltierControl = useWorkbenchStore((s) => s.peltierControl);
   const cellChangerControl = useWorkbenchStore((s) => s.cellChangerControl);
@@ -87,9 +92,12 @@ export default function InstrumentWorkspace() {
   const accessoryTelemetry = useWorkbenchStore((s) => s.accessoryTelemetry);
 
   const loadInstruments = useWorkbenchStore((s) => s.loadInstruments);
+  const retryControlState = useWorkbenchStore((s) => s.retryControlState);
   const selectInstrument = useWorkbenchStore((s) => s.selectInstrument);
   const setInstrumentSection = useWorkbenchStore((s) => s.setInstrumentSection);
+  const setManualDirty = useWorkbenchStore((s) => s.setInstrumentManualDirty);
   const setSelfCheckRunning = useWorkbenchStore((s) => s.setSelfCheckRunning);
+  const finalizeSelfCheckResult = useWorkbenchStore((s) => s.finalizeSelfCheckResult);
   const setDefaultInstrument = useWorkbenchStore((s) => s.setDefaultInstrument);
   const connectInstrument = useWorkbenchStore((s) => s.connectInstrument);
   const disconnectInstrument = useWorkbenchStore((s) => s.disconnectInstrument);
@@ -112,8 +120,6 @@ export default function InstrumentWorkspace() {
   const setAutosamplerProbeDepth = useWorkbenchStore((s) => s.setAutosamplerProbeDepth);
   const setDefaultIpvSetup = useWorkbenchStore((s) => s.setDefaultIpvSetup);
   const performIpv = useWorkbenchStore((s) => s.performIpv);
-  const appendInstrumentLog = useWorkbenchStore((s) => s.appendInstrumentLog);
-  const addAuditLog = useWorkbenchStore((s) => s.addAuditLog);
   const requestESign = useWorkbenchStore((s) => s.requestESign);
 
   const [rightDockOpen, setRightDockOpen] = useState(true);
@@ -127,6 +133,7 @@ export default function InstrumentWorkspace() {
   const [switchTarget, setSwitchTarget] = useState<InstrumentRecord | null>(null);
   const [disconnectTarget, setDisconnectTarget] = useState<InstrumentRecord | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<InstrumentRecord | null>(null);
+  const [pendingNav, setPendingNav] = useState<(() => void) | null>(null);
   const [accessoryMenuAnchor, setAccessoryMenuAnchor] = useState<HTMLElement | null>(null);
   const [compactTabs, setCompactTabs] = useState(false);
   const mainPaneRef = useRef<HTMLDivElement | null>(null);
@@ -175,12 +182,31 @@ export default function InstrumentWorkspace() {
     tasks.some((t) => t.dto.status === EnumTaskStatus.InProgress);
   const isInterlocked = isAcquiring || selfCheckRunning;
 
-  const handleRequestConnect = (inst: InstrumentRecord) => {
-    if (connectedInstrument && connectedInstrument.id !== inst.id) {
-      setSwitchTarget(inst);
+  const guardUnsaved = (action: () => void) => {
+    if (instrumentSection === 'manual' && manualDirty) {
+      setPendingNav(() => action);
       return;
     }
-    void connectInstrument(inst.id);
+    action();
+  };
+
+  useEffect(() => {
+    if (!manualDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [manualDirty]);
+
+  const handleRequestConnect = (inst: InstrumentRecord) => {
+    guardUnsaved(() => {
+      if (connectedInstrument && connectedInstrument.id !== inst.id) {
+        setSwitchTarget(inst);
+        return;
+      }
+      void connectInstrument(inst.id);
+    });
   };
 
   const controlNavItems = useMemo(() => {
@@ -236,14 +262,37 @@ export default function InstrumentWorkspace() {
 
   const handleRequestSaveCalibration = (steps: number[]) => {
     if (!connectedInstrument) return;
+    const targetId = connectedInstrument.id;
+    const targetSession = connectionSessionId;
+    const targetName = connectedInstrument.displayName;
+    const stepsSnapshot = [...steps];
     requestESign({
       actionLabel: 'Save Cell Changer Calibration',
-      description: `Apply ${steps.length} calibrated cell positions to ${connectedInstrument.displayName}.`,
-      onConfirm: (reason, signer) => {
-        void saveCellChangerCalibration(steps, signer, reason);
+      description: `Apply ${stepsSnapshot.length} calibrated cell positions to ${targetName}.`,
+      onConfirm: (reason, signer, signedTicket) => {
+        void saveCellChangerCalibration(
+          stepsSnapshot,
+          signer,
+          reason,
+          signedTicket,
+          targetId,
+          targetSession
+        );
       },
     });
   };
+
+  const controlStateReady = Boolean(
+    selectedInstrument && controlStateInstrumentId === selectedInstrument.id
+  );
+
+  // Deduplicate errors: if the active control panel already renders its own
+  // section error + Retry button, omit that same message from the top banner.
+  const activeSectionError =
+    instrumentSection !== 'fleet' && instrumentSection !== 'overview'
+      ? controlSectionErrors[instrumentSection]
+      : undefined;
+  const topPartialErrors = instrumentPartialErrors.filter((msg) => msg !== activeSectionError);
 
   const isEnergyMode = manualControl?.ordinateMode === 'E1' || manualControl?.ordinateMode === 'E2';
   const coreNavItems = controlNavItems.filter((item) => item.group === 'core');
@@ -375,7 +424,7 @@ export default function InstrumentWorkspace() {
                     <List dense disablePadding>
                       <ListItemButton
                         selected={instrumentSection === 'fleet'}
-                        onClick={() => setInstrumentSection('fleet')}
+                        onClick={() => guardUnsaved(() => setInstrumentSection('fleet'))}
                         sx={{
                           borderRadius: 'var(--wb-radius)',
                           mb: 0.25,
@@ -403,10 +452,13 @@ export default function InstrumentWorkspace() {
                             key={inst.id}
                             selected={isSelected}
                             onClick={() => {
-                              selectInstrument(inst.id);
-                              if (inst.id !== connectedInstrumentId || instrumentSection === 'fleet') {
-                                setInstrumentSection('overview');
-                              }
+                              if (inst.id === selectedInstrument?.id && instrumentSection !== 'fleet') return;
+                              guardUnsaved(() => {
+                                selectInstrument(inst.id);
+                                if (inst.id !== connectedInstrumentId || instrumentSection === 'fleet') {
+                                  setInstrumentSection('overview');
+                                }
+                              });
                             }}
                             onContextMenu={(e) => {
                               e.preventDefault();
@@ -488,7 +540,9 @@ export default function InstrumentWorkspace() {
                     <>
                       <Tabs
                         value={activeAccessoryItem ? false : instrumentSection}
-                        onChange={(_, val: InstrumentControlSection) => setInstrumentSection(val)}
+                        onChange={(_, val: InstrumentControlSection) =>
+                          guardUnsaved(() => setInstrumentSection(val))
+                        }
                         sx={{
                           minHeight: 36,
                           '& .MuiTab-root': {
@@ -534,7 +588,7 @@ export default function InstrumentWorkspace() {
                             selected={instrumentSection === item.key}
                             onClick={() => {
                               setAccessoryMenuAnchor(null);
-                              setInstrumentSection(item.key);
+                              guardUnsaved(() => setInstrumentSection(item.key));
                             }}
                           >
                             <ListItemIcon sx={{ minWidth: 26 }}>{item.icon}</ListItemIcon>
@@ -546,7 +600,9 @@ export default function InstrumentWorkspace() {
                   ) : (
                     <Tabs
                       value={instrumentSection}
-                      onChange={(_, val: InstrumentControlSection) => setInstrumentSection(val)}
+                      onChange={(_, val: InstrumentControlSection) =>
+                        guardUnsaved(() => setInstrumentSection(val))
+                      }
                       variant="scrollable"
                       scrollButtons="auto"
                       sx={{
@@ -584,7 +640,7 @@ export default function InstrumentWorkspace() {
                   p: 'var(--wb-workspace-inset)',
                 }}
               >
-                {(instrumentLoadError || instrumentPartialErrors.length > 0) && (
+                {(instrumentLoadError || topPartialErrors.length > 0) && (
                   <Alert
                     severity={instrumentLoadError ? 'error' : 'warning'}
                     action={
@@ -592,14 +648,16 @@ export default function InstrumentWorkspace() {
                         size="small"
                         color="inherit"
                         startIcon={<RefreshCw size={13} />}
-                        onClick={() => void loadInstruments()}
+                        onClick={() =>
+                          void (instrumentLoadError ? loadInstruments() : retryControlState())
+                        }
                       >
                         Retry
                       </Button>
                     }
                     sx={{ mb: 2 }}
                   >
-                    {instrumentLoadError ?? instrumentPartialErrors.join(' ')}
+                    {instrumentLoadError ?? topPartialErrors.join(' ')}
                   </Alert>
                 )}
 
@@ -643,57 +701,181 @@ export default function InstrumentWorkspace() {
                   onOpenSection={setInstrumentSection}
                   onEdit={() => openEditDialog(selectedInstrument)}
                 />
-              ) : instrumentSection === 'manual' && manualControl ? (
-                <ManualControlSection
-                  instrument={selectedInstrument}
-                  setting={manualControl}
-                  interlocked={isInterlocked}
-                  onApply={applyManualControl}
-                  onAutoZero={runAutoZero}
-                />
-              ) : instrumentSection === 'peltier' && peltierControl ? (
-                <PeltierControlSection
-                  setting={peltierControl}
-                  telemetry={peltierTelemetry}
-                  interlocked={isInterlocked}
-                  onApplySetting={applyPeltierSetting}
-                  onTogglePower={togglePeltierPower}
-                  onApplyProbeOffset={applyPeltierProbeOffset}
-                  onAutoTune={runPeltierAutoTune}
-                />
-              ) : instrumentSection === 'cellChanger' && cellChangerControl ? (
-                <CellChangerControlSection
-                  instrument={selectedInstrument}
-                  setting={cellChangerControl}
-                  calibrationTrace={cellChangerCalibrationTrace}
-                  themeMode={themeMode}
-                  interlocked={isInterlocked}
-                  onMove={moveCellChanger}
-                  onRunCalibration={runCellChangerCalibration}
-                  onRequestSaveCalibration={handleRequestSaveCalibration}
-                />
-              ) : instrumentSection === 'autoSampler' && autosamplerControl ? (
-                <AutosamplerControlSection
-                  instrument={selectedInstrument}
-                  setting={autosamplerControl}
-                  interlocked={isInterlocked}
-                  onUpdateSetting={updateAutosamplerSetting}
-                  onGotoPosition={gotoAutosamplerPosition}
-                  onSetDepth={setAutosamplerProbeDepth}
-                />
-              ) : instrumentSection === 'sipper' && sipperControl ? (
-                <SipperControlSection
-                  setting={sipperControl}
-                  interlocked={isInterlocked}
-                  onFill={fillSipper}
-                  onFlush={flushSipper}
-                />
+              ) : instrumentSection === 'manual' ? (
+                controlStateReady && manualControl && !controlSectionErrors.manual ? (
+                  <ManualControlSection
+                    instrument={selectedInstrument}
+                    setting={manualControl}
+                    interlocked={isInterlocked}
+                    onApply={applyManualControl}
+                    onAutoZero={runAutoZero}
+                    onDirtyChange={setManualDirty}
+                  />
+                ) : (
+                  <Alert
+                    severity={controlSectionErrors.manual ? 'error' : 'info'}
+                    action={
+                      controlSectionErrors.manual ? (
+                        <Button
+                          size="small"
+                          color="inherit"
+                          startIcon={<RefreshCw size={13} />}
+                          onClick={() => void retryControlState('manual')}
+                        >
+                          Retry
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {controlSectionErrors.manual ??
+                      (controlStateLoading
+                        ? 'Loading manual control settings…'
+                        : 'Manual control settings are not available.')}
+                  </Alert>
+                )
+              ) : instrumentSection === 'peltier' ? (
+                controlStateReady && peltierControl && !controlSectionErrors.peltier ? (
+                  <PeltierControlSection
+                    setting={peltierControl}
+                    telemetry={peltierTelemetry}
+                    interlocked={isInterlocked}
+                    onApplySetting={applyPeltierSetting}
+                    onTogglePower={togglePeltierPower}
+                    onApplyProbeOffset={applyPeltierProbeOffset}
+                    onAutoTune={runPeltierAutoTune}
+                  />
+                ) : (
+                  <Alert
+                    severity={controlSectionErrors.peltier ? 'error' : 'info'}
+                    action={
+                      controlSectionErrors.peltier ? (
+                        <Button
+                          size="small"
+                          color="inherit"
+                          startIcon={<RefreshCw size={13} />}
+                          onClick={() => void retryControlState('peltier')}
+                        >
+                          Retry
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {controlSectionErrors.peltier ?? 'Loading Peltier settings…'}
+                  </Alert>
+                )
+              ) : instrumentSection === 'cellChanger' ? (
+                controlStateReady && cellChangerControl && !controlSectionErrors.cellChanger ? (
+                  <CellChangerControlSection
+                    instrument={selectedInstrument}
+                    setting={cellChangerControl}
+                    calibrationTrace={cellChangerCalibrationTrace}
+                    themeMode={themeMode}
+                    interlocked={isInterlocked}
+                    onMove={moveCellChanger}
+                    onRunCalibration={runCellChangerCalibration}
+                    onRequestSaveCalibration={handleRequestSaveCalibration}
+                  />
+                ) : (
+                  <Alert
+                    severity={controlSectionErrors.cellChanger ? 'error' : 'info'}
+                    action={
+                      controlSectionErrors.cellChanger ? (
+                        <Button
+                          size="small"
+                          color="inherit"
+                          startIcon={<RefreshCw size={13} />}
+                          onClick={() => void retryControlState('cellChanger')}
+                        >
+                          Retry
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {controlSectionErrors.cellChanger ?? 'Loading Cell Changer settings…'}
+                  </Alert>
+                )
+              ) : instrumentSection === 'autoSampler' ? (
+                controlStateReady && autosamplerControl && !controlSectionErrors.autoSampler ? (
+                  <AutosamplerControlSection
+                    instrument={selectedInstrument}
+                    setting={autosamplerControl}
+                    interlocked={isInterlocked}
+                    onUpdateSetting={updateAutosamplerSetting}
+                    onGotoPosition={gotoAutosamplerPosition}
+                    onSetDepth={setAutosamplerProbeDepth}
+                  />
+                ) : (
+                  <Alert
+                    severity={controlSectionErrors.autoSampler ? 'error' : 'info'}
+                    action={
+                      controlSectionErrors.autoSampler ? (
+                        <Button
+                          size="small"
+                          color="inherit"
+                          startIcon={<RefreshCw size={13} />}
+                          onClick={() => void retryControlState('autoSampler')}
+                        >
+                          Retry
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {controlSectionErrors.autoSampler ?? 'Loading Autosampler settings…'}
+                  </Alert>
+                )
+              ) : instrumentSection === 'sipper' ? (
+                controlStateReady && sipperControl && !controlSectionErrors.sipper ? (
+                  <SipperControlSection
+                    setting={sipperControl}
+                    interlocked={isInterlocked}
+                    onFill={fillSipper}
+                    onFlush={flushSipper}
+                  />
+                ) : (
+                  <Alert
+                    severity={controlSectionErrors.sipper ? 'error' : 'info'}
+                    action={
+                      controlSectionErrors.sipper ? (
+                        <Button
+                          size="small"
+                          color="inherit"
+                          startIcon={<RefreshCw size={13} />}
+                          onClick={() => void retryControlState('sipper')}
+                        >
+                          Retry
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {controlSectionErrors.sipper ?? 'Loading Sipper settings…'}
+                  </Alert>
+                )
               ) : instrumentSection === 'stirrer' ? (
-                <StirrerControlSection
-                  speed={stirrerSpeed}
-                  interlocked={isInterlocked}
-                  onApply={applyStirrerSpeed}
-                />
+                controlStateReady && stirrerSpeed !== null && !controlSectionErrors.stirrer ? (
+                  <StirrerControlSection
+                    speed={stirrerSpeed}
+                    interlocked={isInterlocked}
+                    onApply={applyStirrerSpeed}
+                  />
+                ) : (
+                  <Alert
+                    severity={controlSectionErrors.stirrer ? 'error' : 'info'}
+                    action={
+                      controlSectionErrors.stirrer ? (
+                        <Button
+                          size="small"
+                          color="inherit"
+                          startIcon={<RefreshCw size={13} />}
+                          onClick={() => void retryControlState('stirrer')}
+                        >
+                          Retry
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {controlSectionErrors.stirrer ?? 'Loading Stirrer state…'}
+                  </Alert>
+                )
               ) : (
                 <Stack spacing={1} sx={{ alignItems: 'center', py: 6, color: 'var(--wb-muted)' }}>
                   <Server size={20} />
@@ -733,7 +915,7 @@ export default function InstrumentWorkspace() {
               const target = contextMenu.instrument;
               setContextMenu(null);
               if (target.id === connectedInstrumentId) {
-                setDisconnectTarget(target);
+                guardUnsaved(() => setDisconnectTarget(target));
               } else {
                 handleRequestConnect(target);
               }
@@ -809,21 +991,8 @@ export default function InstrumentWorkspace() {
         onClose={() => setSelfCheckOpen(false)}
         onRunningChange={setSelfCheckRunning}
         onComplete={(result) => {
-          if (!selectedInstrument || result.aborted) return;
-          appendInstrumentLog({
-            category: 'Self-Check',
-            command: 'System Self-Check',
-            outcome: result.ok ? 'success' : 'error',
-            detail: result.summary,
-          });
-          addAuditLog(
-            result.simulated ? 'System Self-Check (Simulated)' : 'System Self-Check',
-            `${selectedInstrument.displayName} (${selectedInstrument.serialNumber || 'Unverified'})`,
-            result.ok ? result.summary : (result.error ?? result.summary)
-          );
-          if (!result.ok && !result.simulated) {
-            void disconnectInstrument(selectedInstrument.id);
-          }
+          if (!selectedInstrument) return;
+          void finalizeSelfCheckResult(selectedInstrument, result);
         }}
       />
 
@@ -841,6 +1010,7 @@ export default function InstrumentWorkspace() {
         open={ipvTarget !== null}
         instrument={ipvTarget}
         setups={ipvSetups}
+        canPerform={Boolean(ipvTarget && ipvTarget.id === connectedInstrumentId && !isInterlocked)}
         onClose={() => setIpvTarget(null)}
         onSetDefault={async (setupName) => {
           if (!ipvTarget) return;
@@ -849,15 +1019,47 @@ export default function InstrumentWorkspace() {
         onRequestPerform={(setupName) => {
           if (!ipvTarget) return;
           const target = ipvTarget;
+          const targetSession = connectionSessionId;
           requestESign({
             actionLabel: 'Perform Instrument IPV',
             description: `Execute "${setupName}" on ${target.displayName}.`,
-            onConfirm: (reason, signer) => {
-              void performIpv(target.id, setupName, signer, reason);
+            onConfirm: (reason, signer, signedTicket) => {
+              void performIpv(target.id, setupName, signer, reason, signedTicket, targetSession);
             },
           });
         }}
       />
+
+      {/* Unsaved manual changes confirmation */}
+      <Dialog
+        open={pendingNav !== null}
+        onClose={() => setPendingNav(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Unsaved Manual Changes</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2">
+            Discard unapplied Manual Control changes and leave this view?
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="outlined" color="inherit" onClick={() => setPendingNav(null)}>
+            Stay
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={() => {
+              const next = pendingNav;
+              setPendingNav(null);
+              next?.();
+            }}
+          >
+            Discard Changes
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Switch instrument confirmation */}
       <Dialog

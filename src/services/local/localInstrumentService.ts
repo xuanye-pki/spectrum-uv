@@ -795,6 +795,11 @@ export class LocalInstrumentService implements IInstrumentService {
     steps: number[],
     _signedTicket?: SignedTicket
   ): Promise<ServiceMutationResult<CellChangerControlSetting>> {
+    const inst = this.instruments.find((i) => i.id === id);
+    if (!inst) return { ok: false, error: 'Instrument not found.' };
+    if (!getInstrumentCapabilities(inst.subType).supportsCellChangerCalibration) {
+      return { ok: false, error: 'Cell changer calibration is not supported on Lambda 35 Peak.' };
+    }
     const current = await this.getCellChangerSetting(id);
     const next: CellChangerControlSetting = { ...current, calibrationSteps: [...steps] };
     this.cellChangerSettings.set(id, next);
@@ -953,6 +958,12 @@ export class LocalInstrumentService implements IInstrumentService {
     return { ok: true, data: this.clone(target) };
   }
 
+  private nextIpvOutcome: InstrumentRecord['ipvStatus'] | null = null;
+
+  setNextIpvOutcome(outcome: InstrumentRecord['ipvStatus'] | null): void {
+    this.nextIpvOutcome = outcome;
+  }
+
   async performIpv(
     id: string,
     setupName: string,
@@ -960,7 +971,9 @@ export class LocalInstrumentService implements IInstrumentService {
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
     const target = this.instruments.find((i) => i.id === id);
     if (!target) return { ok: false, error: 'Instrument not found.' };
-    target.ipvStatus = 'Pass';
+    const outcome = this.nextIpvOutcome ?? 'Pass';
+    this.nextIpvOutcome = null;
+    target.ipvStatus = outcome;
     if (!target.defaultIpvName) {
       target.defaultIpvName = setupName;
     }

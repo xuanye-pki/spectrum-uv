@@ -62,17 +62,25 @@ test.describe('Instrument Control Workspace E2E', () => {
 
     await page.getByRole('switch', { name: 'Alignment Mode (0 nm)' }).click();
     await expect(page.getByText('Modified')).toBeVisible();
+
+    // Unsaved Manual Control changes prompt before switching tab (P2-04)
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+    const unsavedDialog = page.getByRole('dialog', { name: 'Unsaved Manual Changes' });
+    await expect(unsavedDialog).toBeVisible();
+    await unsavedDialog.getByRole('button', { name: 'Stay', exact: true }).click();
+    await expect(unsavedDialog).toBeHidden();
+
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(page.getByText('Manual control settings applied')).toBeVisible();
 
-    // Run System Self-Check and verify instrument identity + Simulated badge (P1-01, P1-05)
+    // Run System Self-Check and verify Esc close still records result once (P1-01, P1-02, P1-05)
     await page.getByRole('button', { name: 'Run Self-Check' }).click();
     const scDialog = page.getByRole('dialog', { name: /System Self-Check/ });
     await expect(scDialog).toBeVisible();
     await expect(scDialog.getByText('Simulated', { exact: true })).toBeVisible();
     await expect(scDialog.getByText(/L365P-2026-0041/)).toBeVisible();
     await expect(scDialog.getByText(/Simulated self-check passed/)).toBeVisible({ timeout: 5000 });
-    await scDialog.getByRole('button', { name: 'OK' }).click();
+    await page.keyboard.press('Escape');
     await expect(scDialog).toBeHidden();
 
     const openAccessory = async (name: string) => {
@@ -91,13 +99,20 @@ test.describe('Instrument Control Workspace E2E', () => {
     await page.getByRole('button', { name: 'Peltier On' }).click();
     await expect(page.getByRole('button', { name: 'Peltier Off' })).toBeVisible();
 
-    // Cell Changer panel: move to Cell 3 and run Calibration scan
+    // Cell Changer panel: move to Cell 3, run Calibration scan, and save via ES dialog directly from /instrument (R4 P1-01, P1-02)
     await openAccessory('Cell Changer');
     await page.getByRole('button', { name: 'Cell 3', exact: true }).click();
     await expect(page.getByText('Active: Cell 3')).toBeVisible();
     await page.getByRole('tab', { name: 'Calibration' }).click();
     await page.getByRole('button', { name: 'Start Scan' }).click();
     await expect(page.getByText('6 peaks detected')).toBeVisible();
+    await page.getByRole('button', { name: 'Save Calibration (ES)' }).click();
+    const calSignDialog = page.getByRole('dialog');
+    await expect(calSignDialog.getByText(/ES Electronic Signature · Save Cell Changer Calibration/)).toBeVisible();
+    await expect(calSignDialog.getByRole('textbox', { name: 'Password' })).toHaveValue('');
+    await calSignDialog.getByRole('textbox', { name: 'Password' }).fill('lab-es-2026');
+    await calSignDialog.getByRole('button', { name: 'Verify & Sign' }).click();
+    await expect(page.getByText('Cell Changer calibration saved')).toBeVisible();
 
     // Autosampler panel: Goto Position and Set Depth
     await openAccessory('Autosampler');
@@ -109,13 +124,19 @@ test.describe('Instrument Control Workspace E2E', () => {
     await page.getByRole('button', { name: 'Apply Depth', exact: true }).click();
     await expect(page.getByText(/Probe depth set to/)).toBeVisible();
 
-    // IPV dialog from Overview
+    // IPV dialog from Overview: perform via ES and verify password field is cleared on 2nd signature (R4 P1-01, P1-04)
     await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'IPV Settings', exact: true }).click();
     const ipvDialog = page.getByRole('dialog', { name: /Instrument Performance Verification/ });
     await expect(ipvDialog).toBeVisible();
-    await ipvDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await ipvDialog.getByRole('button', { name: 'Perform (ES)', exact: true }).click();
     await expect(ipvDialog).toBeHidden();
+    const ipvSignDialog = page.getByRole('dialog');
+    await expect(ipvSignDialog.getByText(/ES Electronic Signature · Perform Instrument IPV/)).toBeVisible();
+    await expect(ipvSignDialog.getByRole('textbox', { name: 'Password' })).toHaveValue('');
+    await ipvSignDialog.getByRole('textbox', { name: 'Password' }).fill('lab-es-2026');
+    await ipvSignDialog.getByRole('button', { name: 'Verify & Sign' }).click();
+    await expect(page.getByText(/passed/)).toBeVisible();
 
     // Sipper & Stirrer panels
     await openAccessory('Sipper');
@@ -131,6 +152,20 @@ test.describe('Instrument Control Workspace E2E', () => {
     await page.getByRole('button', { name: 'Switch to dark theme' }).click();
     await page.getByRole('button', { name: 'Switch to compact density' }).click();
     await expect(page.getByRole('button', { name: 'Switch to standard density' })).toBeVisible();
+
+    // Verify Esc-closed Self-Check recorded exactly one Audit Trail entry (P1-02)
+    // and cross-module navigation preserves unsaved Manual Control draft (R3 P2-02)
+    await page.getByRole('tab', { name: 'Manual Control', exact: true }).click();
+    await page.getByRole('switch', { name: 'Alignment Mode (0 nm)' }).click();
+    await page.getByLabel('Wavelength').fill('399');
+    await expect(page.getByText('Modified')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Audit Trail', exact: true }).click();
+    await expect(page.getByText('System Self-Check (Simulated)')).toHaveCount(1);
+
+    await page.getByRole('link', { name: 'Instrument', exact: true }).click();
+    await expect(page.getByLabel('Wavelength')).toHaveValue('399');
+    await expect(page.getByText('Modified')).toBeVisible();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

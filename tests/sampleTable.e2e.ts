@@ -141,6 +141,7 @@ test.describe('Sample table clipboard paste and ES Data Protection', () => {
     await page.keyboard.type('B-101');
     await page.keyboard.press('Enter');
     await expect(dialog.getByText(/ES Electronic Signature · Edit protected data/)).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Password' }).fill('lab-es-2026');
     await dialog.getByLabel('Signature Reason / Audit Comment').fill('Batch ID verified per SOP-042');
     await page.screenshot({ path: info.outputPath('esign-light-standard.png'), animations: 'disabled' });
     await dialog.getByRole('button', { name: 'Verify & Sign' }).click();
@@ -169,6 +170,7 @@ test.describe('Sample table clipboard paste and ES Data Protection', () => {
     await row1Batch.click();
     await dispatchGridPaste(page, 'B-201\r\nB-202\r\n');
     await expect(dialog.getByText(/Paste updates 2 protected cells in Batch/)).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Password' }).fill('lab-es-2026');
     await dialog.getByLabel('Signature Reason / Audit Comment').fill('Batch paste approved');
     await dialog.getByRole('button', { name: 'Verify & Sign' }).click();
     await expect(row1Batch).toHaveText('B-201');

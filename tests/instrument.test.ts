@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getInstrumentCapabilities } from '@/contracts';
 import {
   HttpInstrumentService,
   LocalInstrumentService,
   LocalInstrumentTelemetryService,
   createWorkbenchServices,
+  getWorkbenchServices,
+  resetWorkbenchServices,
 } from '@/services';
+import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 describe('Instrument Capabilities & LocalInstrumentService', () => {
   it('enforces model-specific capabilities for Lambda 35 Peak vs Lambda 365+', () => {
@@ -297,5 +300,456 @@ describe('Instrument Capabilities & LocalInstrumentService', () => {
 
     expect(calls[0]).toEqual({ method: 'DELETE', url: 'http://localhost:8080/api/instruments/default' });
     expect(calls[1]).toEqual({ method: 'DELETE', url: 'http://localhost:8080/api/instruments/selection' });
+  });
+});
+
+describe('Instrument Store & HTTP Round-2 Regression Guards', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetWorkbenchServices();
+    useWorkbenchStore.setState({
+      instruments: [],
+      instrumentsLoaded: false,
+      selectedInstrumentId: null,
+      connectedInstrumentId: null,
+      controlStateInstrumentId: null,
+      controlSectionErrors: {},
+      manualControl: null,
+      peltierControl: null,
+      cellChangerControl: null,
+      autosamplerControl: null,
+      sipperControl: null,
+      stirrerSpeed: null,
+      instrumentCommandLogs: [],
+      auditLogs: [],
+      selfCheckRunning: false,
+      toast: null,
+      instrumentTelemetry: {
+        ...useWorkbenchStore.getState().instrumentTelemetry,
+        instrumentStatus: 'Ready',
+      },
+    });
+  });
+
+  it('isolates control state across instrument switches when loading B fails (P1-01)', async () => {
+    const services = resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+
+    // Set Bench A wavelength to 777 nm
+    const benchAManual = useWorkbenchStore.getState().manualControl!;
+    const okA = await useWorkbenchStore.getState().applyManualControl({
+      ...benchAManual,
+      wavelengthNm: 777,
+    });
+    expect(okA).toBe(true);
+    expect(useWorkbenchStore.getState().manualControl?.wavelengthNm).toBe(777);
+
+    // Inject failure for QC-2 getManualSetting
+    const origGetManual = services.instruments.getManualSetting.bind(services.instruments);
+    vi.spyOn(services.instruments, 'getManualSetting').mockImplementation(async (id) => {
+      if (id === 'local-lambda-35-peak') {
+        throw new Error('Simulated manual setting timeout');
+      }
+      return origGetManual(id);
+    });
+
+    // Switch to QC-2 -> manualControl MUST NOT retain Bench A's 777 nm
+    await useWorkbenchStore.getState().connectInstrument('local-lambda-35-peak');
+    const state = useWorkbenchStore.getState();
+    expect(state.connectedInstrumentId).toBe('local-lambda-35-peak');
+    expect(state.manualControl).toBeNull();
+    expect(state.controlSectionErrors.manual).toContain('failed to load');
+
+    // Attempting to apply while manualControl failed to load MUST be rejected
+    const applied = await useWorkbenchStore.getState().applyManualControl({
+      ...benchAManual,
+      wavelengthNm: 777,
+    });
+    expect(applied).toBe(false);
+    const qc2Actual = await origGetManual('local-lambda-35-peak');
+    expect(qc2Actual.wavelengthNm).not.toBe(777);
+  });
+
+  it('discards late control-state responses from an older instrument switch (P1-01)', async () => {
+    const services = resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+
+    let resolveLateA: ((val: NonNullable<ReturnType<typeof useWorkbenchStore.getState>['manualControl']>) => void) | null =
+      null;
+    const origGetManual = services.instruments.getManualSetting.bind(services.instruments);
+    vi.spyOn(services.instruments, 'getManualSetting').mockImplementation(async (id) => {
+      if (id === 'local-lambda-365-plus') {
+        return new Promise((resolve) => {
+          resolveLateA = resolve;
+        });
+      }
+      return origGetManual(id);
+    });
+
+    // Trigger retry on A (in-flight), then immediately switch to B
+    const retryPromise = useWorkbenchStore.getState().retryControlState();
+    await useWorkbenchStore.getState().connectInstrument('local-lambda-35-peak');
+    expect(useWorkbenchStore.getState().manualControl?.wavelengthNm).toBe(260);
+
+    // Now resolve A's late response with 888 nm -> must be discarded
+    resolveLateA!({
+      wavelengthNm: 888,
+      ordinateMode: 'A',
+      slitWidthNm: 1,
+      responseTimeSec: 1,
+      alignmentMode: false,
+      uvLampOn: true,
+      visibleLampOn: true,
+      lampChangeNm: 340,
+      baseline100T: true,
+      baseline0T: false,
+    });
+    await retryPromise;
+
+    expect(useWorkbenchStore.getState().connectedInstrumentId).toBe('local-lambda-35-peak');
+    expect(useWorkbenchStore.getState().manualControl?.wavelengthNm).toBe(260);
+  });
+
+  it('records actual IPV Fail status in audit log and error notification (P1-03)', async () => {
+    const services = resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    (services.instruments as LocalInstrumentService).setNextIpvOutcome('Fail');
+
+    await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', 'supervisor_lab01', 'Routine check', 'es-ticket-1');
+
+    const state = useWorkbenchStore.getState();
+    expect(state.toast?.severity).toBe('error');
+    expect(state.toast?.message).toContain('failed');
+    expect(state.auditLogs[0]?.detail).toContain('Fail');
+    expect(state.auditLogs[0]?.detail).not.toContain('Pass');
+  });
+
+  it('forwards signedTicket header on HTTP performIpv and saveCellChangerCalibration (P1-04)', async () => {
+    const capturedHeaders: Array<Record<string, string>> = [];
+    const mockFetch: typeof fetch = async (_input, init) => {
+      capturedHeaders.push((init?.headers as Record<string, string>) ?? {});
+      return new Response(
+        JSON.stringify({ id: 'inst-1', displayName: 'Bench A', ipvStatus: 'Pass', cellChangerType: 6, position: 1, calibrationSteps: [1, 2, 3] }),
+        { status: 200 }
+      );
+    };
+    const httpServices = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: mockFetch,
+    });
+
+    await httpServices.instruments.performIpv('inst-1', 'EP IPV', 'es-ticket-99');
+    await httpServices.instruments.saveCellChangerCalibration('inst-1', [100, 200], 'es-ticket-100');
+
+    expect(capturedHeaders[0]?.signedTicket).toBe('es-ticket-99');
+    expect(capturedHeaders[1]?.signedTicket).toBe('es-ticket-100');
+  });
+
+  it('passes AbortSignal to HTTP self-check and handles network errors without throwing (P2-01, P2-03)', async () => {
+    let receivedSignal: AbortSignal | undefined;
+    const mockFetch: typeof fetch = async (_input, init) => {
+      receivedSignal = init?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('The operation was aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    };
+    const httpServices = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: mockFetch,
+    });
+
+    const controller = new AbortController();
+    const promise = httpServices.instruments.runSelfCheck('inst-1', { signal: controller.signal });
+    controller.abort();
+    const res = await promise;
+
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(res.ok).toBe(false);
+    expect(res.aborted).toBe(true);
+
+    // Network exception on mutation returns { ok: false, error } instead of rejecting
+    const failingServices = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async () => {
+        throw new Error('Request timed out');
+      },
+    });
+    const manualRes = await failingServices.instruments.applyManualSetting('inst-1', {
+      wavelengthNm: 260,
+      ordinateMode: 'A',
+      slitWidthNm: 1,
+      responseTimeSec: 1,
+      alignmentMode: false,
+      uvLampOn: true,
+      visibleLampOn: true,
+      lampChangeNm: 340,
+      baseline100T: true,
+      baseline0T: false,
+    });
+    expect(manualRes.ok).toBe(false);
+    expect(manualRes.error).toContain('Request timed out');
+  });
+
+  it('enforces store-level acquisition interlock across calibration, Auto Tune, probe offset, and IPV (P2-02)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const svc = getWorkbenchServices().instruments;
+    const calSpy = vi.spyOn(svc, 'runCellChangerCalibration');
+    const tuneSpy = vi.spyOn(svc, 'autoTunePeltier');
+    const offsetSpy = vi.spyOn(svc, 'setPeltierProbeOffset');
+    const ipvSpy = vi.spyOn(svc, 'performIpv');
+
+    // Simulate active acquisition
+    useWorkbenchStore.setState((s) => ({
+      instrumentTelemetry: { ...s.instrumentTelemetry, instrumentStatus: 'Acquiring' },
+    }));
+
+    await useWorkbenchStore.getState().runCellChangerCalibration();
+    await useWorkbenchStore.getState().runPeltierAutoTune();
+    await useWorkbenchStore.getState().applyPeltierProbeOffset(1, 0.25);
+    await useWorkbenchStore.getState().performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy');
+
+    expect(calSpy).not.toHaveBeenCalled();
+    expect(tuneSpy).not.toHaveBeenCalled();
+    expect(offsetSpy).not.toHaveBeenCalled();
+    expect(ipvSpy).not.toHaveBeenCalled();
+    expect(useWorkbenchStore.getState().toast?.severity).toBe('warning');
+  });
+
+  it('discards delayed applyManualControl responses after switching instruments (R3 P1-01)', async () => {
+    const services = resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+
+    let resolveLateApply:
+      | ((val: { ok: boolean; data: NonNullable<ReturnType<typeof useWorkbenchStore.getState>['manualControl']> }) => void)
+      | null = null;
+    vi.spyOn(services.instruments, 'applyManualSetting').mockImplementationOnce(async () => {
+      return new Promise((resolve) => {
+        resolveLateApply = resolve;
+      });
+    });
+
+    const benchAManual = useWorkbenchStore.getState().manualControl!;
+    const applyPromise = useWorkbenchStore.getState().applyManualControl({
+      ...benchAManual,
+      wavelengthNm: 777,
+    });
+
+    // Switch to QC-2 while Bench A's Apply is still in flight
+    await useWorkbenchStore.getState().connectInstrument('local-lambda-35-peak');
+    expect(useWorkbenchStore.getState().manualControl?.wavelengthNm).toBe(260);
+
+    // Release Bench A's late Apply response -> MUST NOT overwrite QC-2's 260 nm
+    resolveLateApply!({ ok: true, data: { ...benchAManual, wavelengthNm: 777 } });
+    const applied = await applyPromise;
+
+    expect(applied).toBe(false);
+    expect(useWorkbenchStore.getState().connectedInstrumentId).toBe('local-lambda-35-peak');
+    expect(useWorkbenchStore.getState().manualControl?.wavelengthNm).toBe(260);
+  });
+
+  it('verifies electronic signatures via IAuthService and fails closed in HTTP mode (R3 P1-02)', async () => {
+    const localServices = createWorkbenchServices({ mode: 'local' });
+    const localRes = await localServices.auth.verifyESign({
+      username: 'supervisor_lab01',
+      password: 'secret',
+      actionLabel: 'Perform IPV',
+    });
+    expect(localRes.ok).toBe(true);
+    expect(localRes.simulated).toBe(true);
+    expect(localRes.signedTicket).toBeTruthy();
+
+    const httpOk = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async () =>
+        new Response(JSON.stringify({ signedTicket: 'srv-ticket-42', signer: 'qa_lead' }), { status: 200 }),
+    });
+    const okRes = await httpOk.auth.verifyESign({
+      username: 'qa_lead',
+      password: 'valid',
+      actionLabel: 'Perform IPV',
+    });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.simulated).toBe(false);
+    expect(okRes.signedTicket).toBe('srv-ticket-42');
+
+    const httpReject = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async () => new Response(JSON.stringify({}), { status: 401, statusText: 'Unauthorized' }),
+    });
+    const rejectRes = await httpReject.auth.verifyESign({
+      username: 'qa_lead',
+      password: 'wrong',
+      actionLabel: 'Perform IPV',
+    });
+    expect(rejectRes.ok).toBe(false);
+    expect(rejectRes.signedTicket).toBeUndefined();
+  });
+
+  it('records IPV audit and command logs even if subsequent listInstruments refresh fails (R3 P1-03)', async () => {
+    const services = resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    vi.spyOn(services.instruments, 'listInstruments').mockRejectedValueOnce(new Error('refresh failed'));
+
+    await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', 'supervisor_lab01', 'Quarterly', 'ticket-1');
+
+    const state = useWorkbenchStore.getState();
+    expect(state.auditLogs[0]?.action).toBe('IPV Performed');
+    expect(state.auditLogs[0]?.detail).toContain('Pass');
+    expect(state.instrumentCommandLogs[0]?.command).toBe('Perform IPV');
+  });
+
+  it('retries only failed control sections without replacing healthy Manual Control state (R3 P2-01)', async () => {
+    const services = resetWorkbenchServices();
+    let failPeltier = true;
+    const origPeltier = services.instruments.getPeltierSetting.bind(services.instruments);
+    vi.spyOn(services.instruments, 'getPeltierSetting').mockImplementation(async (id) => {
+      if (failPeltier) throw new Error('Peltier timeout');
+      return origPeltier(id);
+    });
+
+    await useWorkbenchStore.getState().loadInstruments();
+    const manualRefBefore = useWorkbenchStore.getState().manualControl;
+    expect(manualRefBefore).not.toBeNull();
+    expect(useWorkbenchStore.getState().controlSectionErrors.peltier).toBeTruthy();
+
+    failPeltier = false;
+    await useWorkbenchStore.getState().retryControlState();
+
+    // Scoped retry must recover Peltier while preserving the exact Manual Control object reference
+    expect(useWorkbenchStore.getState().peltierControl).not.toBeNull();
+    expect(useWorkbenchStore.getState().controlSectionErrors.peltier).toBeUndefined();
+    expect(useWorkbenchStore.getState().manualControl).toBe(manualRefBefore);
+  });
+
+  it('blocks performIpv on disconnected instruments (R3 P2-04)', async () => {
+    const services = resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const ipvSpy = vi.spyOn(services.instruments, 'performIpv');
+
+    await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-35-peak', 'EP Wavelength Accuracy', 'supervisor_lab01', 'Check', 'ticket-2');
+
+    expect(ipvSpy).not.toHaveBeenCalled();
+    expect(useWorkbenchStore.getState().toast?.severity).toBe('warning');
+  });
+
+  it('rejects Cell Changer calibration save when connection changes during ES wait and checks model capability (R4 P1-02)', async () => {
+    const services = resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const benchASession = useWorkbenchStore.getState().connectionSessionId;
+    const saveSpy = vi.spyOn(services.instruments, 'saveCellChangerCalibration');
+
+    // Switch to QC-2 before ES confirmation arrives
+    await useWorkbenchStore.getState().connectInstrument('local-lambda-35-peak');
+
+    await useWorkbenchStore
+      .getState()
+      .saveCellChangerCalibration(
+        [100, 200, 300, 400, 500, 600],
+        'supervisor_lab01',
+        'Calibrated Bench A',
+        'es-ticket-1',
+        'local-lambda-365-plus',
+        benchASession
+      );
+
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(useWorkbenchStore.getState().toast?.message).toContain('Instrument connection changed');
+
+    // Direct service call on Lambda 35 Peak is also rejected by capability check
+    const directRes = await services.instruments.saveCellChangerCalibration(
+      'local-lambda-35-peak',
+      [100, 200, 300, 400, 500, 600]
+    );
+    expect(directRes.ok).toBe(false);
+  });
+
+  it('allows concurrent retries of different failed accessories without dropping responses (R4 P2-03)', async () => {
+    const services = resetWorkbenchServices();
+    let failInitial = true;
+    const origPeltier = services.instruments.getPeltierSetting.bind(services.instruments);
+    const origSipper = services.instruments.getSipperSetting.bind(services.instruments);
+
+    let resolvePeltierRetry: (() => void) | null = null;
+    vi.spyOn(services.instruments, 'getPeltierSetting').mockImplementation(async (id) => {
+      if (failInitial) throw new Error('Peltier down');
+      await new Promise<void>((r) => {
+        resolvePeltierRetry = r;
+      });
+      return origPeltier(id);
+    });
+    vi.spyOn(services.instruments, 'getSipperSetting').mockImplementation(async (id) => {
+      if (failInitial) throw new Error('Sipper down');
+      return origSipper(id);
+    });
+
+    await useWorkbenchStore.getState().loadInstruments();
+    expect(useWorkbenchStore.getState().controlSectionErrors.peltier).toBeTruthy();
+    expect(useWorkbenchStore.getState().controlSectionErrors.sipper).toBeTruthy();
+
+    failInitial = false;
+    const peltierPromise = useWorkbenchStore.getState().retryControlState('peltier');
+    const sipperPromise = useWorkbenchStore.getState().retryControlState('sipper');
+    await sipperPromise;
+    resolvePeltierRetry!();
+    await peltierPromise;
+
+    const state = useWorkbenchStore.getState();
+    expect(state.peltierControl).not.toBeNull();
+    expect(state.sipperControl).not.toBeNull();
+    expect(state.controlSectionErrors.peltier).toBeUndefined();
+    expect(state.controlSectionErrors.sipper).toBeUndefined();
+  });
+
+  it('times out HTTP self-check cleanly and calls TouchUI signature endpoint without trimming password (R4 P2-04, P2-05)', async () => {
+    const httpTimeout = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        }),
+    });
+    const scRes = await httpTimeout.instruments.runSelfCheck('inst-1', { timeoutMs: 25 });
+    expect(scRes.ok).toBe(false);
+    expect(scRes.summary).toContain('timed out');
+
+    let capturedUrl = '';
+    let capturedBody = '';
+    const httpAuth = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async (input, init) => {
+        capturedUrl = String(input);
+        capturedBody = String(init?.body ?? '');
+        return new Response(JSON.stringify({ signedTicket: 'srv-77', signer: 'qa' }), { status: 200 });
+      },
+    });
+    await httpAuth.auth.verifyESign({
+      username: 'qa',
+      password: ' pass with spaces ',
+      actionLabel: 'Perform IPV',
+    });
+    expect(capturedUrl).toBe('http://localhost:8080/api/eventlog/signature/sign');
+    expect(JSON.parse(capturedBody).password).toBe(' pass with spaces ');
   });
 });

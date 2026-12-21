@@ -1,10 +1,12 @@
 import type { ServiceRegistryConfig, WorkbenchServices } from './contracts';
 import { HttpClient } from './http/httpClient';
+import { HttpInstrumentService } from './http/httpInstrumentService';
 import { HttpMethodService, HttpReportService, HttpTaskService } from './http/httpServices';
 import {
   DefaultSpectrumDecoderRegistry,
   LocalTrayHardwareService,
 } from './local/localHardwareServices';
+import { LocalInstrumentService } from './local/localInstrumentService';
 import { LocalMethodService } from './local/localMethodService';
 import { LocalReportService } from './local/localReportService';
 import { LocalTaskService } from './local/localTaskService';
@@ -14,6 +16,7 @@ export function createWorkbenchServices(
   config: ServiceRegistryConfig = { mode: 'local' }
 ): WorkbenchServices {
   const telemetry = new LocalInstrumentTelemetryService();
+  const instruments = new LocalInstrumentService(telemetry);
   const trays = new LocalTrayHardwareService();
   const spectrumDecoders = new DefaultSpectrumDecoderRegistry();
 
@@ -25,6 +28,7 @@ export function createWorkbenchServices(
     });
     return {
       mode: 'http',
+      instruments: new HttpInstrumentService(http),
       methods: new HttpMethodService(http),
       tasks: new HttpTaskService(http),
       reports: new HttpReportService(http),
@@ -36,6 +40,7 @@ export function createWorkbenchServices(
 
   return {
     mode: 'local',
+    instruments,
     methods: new LocalMethodService({
       methods: config.initialMethods,
       folders: config.initialFolders,

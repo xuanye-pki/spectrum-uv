@@ -4,7 +4,7 @@ import { spacing } from '@/theme/designTokens';
 import { readPref, writePref } from '@/store/seeds/methodSeeds';
 
 export function useWorkspacePanels(
-  workspace: 'library' | 'editor' | 'tasks' | 'format',
+  workspace: 'library' | 'editor' | 'tasks' | 'format' | 'instrument',
   rightOpen: boolean,
   active = true,
 ) {

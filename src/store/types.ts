@@ -1,10 +1,25 @@
 import type {
   AccessoryTelemetrySnapshot,
+  AutosamplerControlSetting,
+  CellChangerCalibrationPoint,
+  CellChangerControlSetting,
   EnumTaskStatus,
+  InstrumentCommandLogEntry,
+  InstrumentIpvSetup,
+  InstrumentRecord,
+  LampAfterSelfCheckSetting,
+  ManualControlSetting,
   PbDtoTask,
+  PeltierControlSetting,
   PeltierTelemetrySnapshot,
   RealTimeInstrumentTelemetry,
+  RegisterInstrumentInput,
+  SipperControlSetting,
+  StirrerSpeed,
   TelemetryConnectionState,
+  TestConnectionInput,
+  TestConnectionResult,
+  UpdateInstrumentInput,
 } from '@/contracts';
 import type { ResultTableKey, TaskResultBundle } from '@/utils/taskResults';
 import type {
@@ -294,12 +309,87 @@ export interface TaskSlice {
   ) => Promise<void>;
 }
 
+export type InstrumentControlSection =
+  | 'fleet'
+  | 'overview'
+  | 'manual'
+  | 'peltier'
+  | 'cellChanger'
+  | 'autoSampler'
+  | 'sipper'
+  | 'stirrer';
+
+export interface InstrumentSlice {
+  instruments: InstrumentRecord[];
+  instrumentsLoaded: boolean;
+  selectedInstrumentId: string | null;
+  connectedInstrumentId: string | null;
+  defaultInstrumentId: string | null;
+  instrumentSection: InstrumentControlSection;
+  manualControl: ManualControlSetting | null;
+  peltierControl: PeltierControlSetting | null;
+  cellChangerControl: CellChangerControlSetting | null;
+  cellChangerCalibrationTrace: CellChangerCalibrationPoint[];
+  autosamplerControl: AutosamplerControlSetting | null;
+  sipperControl: SipperControlSetting | null;
+  stirrerSpeed: StirrerSpeed;
+  ipvSetups: InstrumentIpvSetup[];
+  instrumentCommandLogs: InstrumentCommandLogEntry[];
+  instrumentBusy: boolean;
+  selfCheckRunning: boolean;
+  instrumentLoadError: string | null;
+  instrumentPartialErrors: string[];
+
+  loadInstruments: () => Promise<void>;
+  selectInstrument: (id: string | null) => void;
+  setInstrumentSection: (section: InstrumentControlSection) => void;
+  setSelfCheckRunning: (running: boolean) => void;
+  appendInstrumentLog: (entry: Omit<InstrumentCommandLogEntry, 'id' | 'time'>) => void;
+  setDefaultInstrument: (id: string | null) => Promise<void>;
+  testInstrumentConnection: (input: TestConnectionInput) => Promise<TestConnectionResult>;
+  registerInstrument: (
+    input: RegisterInstrumentInput
+  ) => Promise<{ ok: boolean; data?: InstrumentRecord; error?: string }>;
+  updateInstrument: (
+    id: string,
+    input: UpdateInstrumentInput
+  ) => Promise<{ ok: boolean; data?: InstrumentRecord; error?: string }>;
+  archiveInstrument: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  connectInstrument: (
+    id: string,
+    options?: { force?: boolean }
+  ) => Promise<{ ok: boolean; data?: InstrumentRecord; error?: string }>;
+  disconnectInstrument: (id?: string) => Promise<void>;
+  updateLampAfterSelfCheck: (id: string, setting: LampAfterSelfCheckSetting) => Promise<void>;
+  applyManualControl: (setting: ManualControlSetting) => Promise<boolean>;
+  runAutoZero: () => Promise<void>;
+  applyPeltierSetting: (setting: PeltierControlSetting) => Promise<void>;
+  togglePeltierPower: (on: boolean, pendingSetting?: PeltierControlSetting) => Promise<void>;
+  applyPeltierProbeOffset: (probe: 1 | 2, offsetC: number) => Promise<void>;
+  runPeltierAutoTune: () => Promise<void>;
+  moveCellChanger: (position: number) => Promise<void>;
+  runCellChangerCalibration: () => Promise<{
+    steps: number[];
+    trace: CellChangerCalibrationPoint[];
+  } | null>;
+  saveCellChangerCalibration: (steps: number[], signer?: string, reason?: string) => Promise<void>;
+  fillSipper: (setting: SipperControlSetting) => Promise<void>;
+  flushSipper: (setting: SipperControlSetting) => Promise<void>;
+  applyStirrerSpeed: (speed: StirrerSpeed) => Promise<void>;
+  updateAutosamplerSetting: (setting: AutosamplerControlSetting) => Promise<void>;
+  gotoAutosamplerPosition: (position: number | 'home' | 'rinse') => Promise<void>;
+  setAutosamplerProbeDepth: (depthMm: number) => Promise<void>;
+  setDefaultIpvSetup: (instrumentId: string, setupName: string | null) => Promise<void>;
+  performIpv: (instrumentId: string, setupName: string, signer?: string, reason?: string) => Promise<void>;
+}
+
 export type WorkbenchStoreState = UiSlice &
   LibrarySlice &
   DocumentSlice &
   ProcessingSlice &
   ComplianceSlice &
   TelemetrySlice &
-  TaskSlice;
+  TaskSlice &
+  InstrumentSlice;
 
 export type WorkbenchSliceCreator<T> = StateCreator<WorkbenchStoreState, [], [], T>;

@@ -5,10 +5,12 @@ import { DocumentTabBar } from '@/workbench/layout/DocumentTabBar';
 import { ModulePlaceholder } from '@/workbench/layout/ModulePlaceholder';
 import { METHODS_PATH, modules, type MenuItem } from '@/workbench/navigation/systemMenu';
 
+const InstrumentWorkspace = lazy(() => import('@/features/instrument/InstrumentWorkspace'));
 const MethodsWorkspace = lazy(() => import('@/features/methods/MethodsWorkspace'));
 const TasksWorkspace = lazy(() => import('@/features/tasks/TasksWorkspace'));
 
 function Workspace({ item }: { item: MenuItem }) {
+  if (item.path === '/instrument') return <InstrumentWorkspace />;
   if (item.path === METHODS_PATH) return <MethodsWorkspace />;
   if (item.path === '/tasks') return <TasksWorkspace />;
   if (item.path === '/audit-trail') return <AuditTrailWorkspace title={item.title} />;

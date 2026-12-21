@@ -1,4 +1,5 @@
 import type { ThemeMode } from '@/theme/designTokens';
+import { getWorkbenchServices } from '@/services';
 import { readPref, writePref } from '../seeds/methodSeeds';
 import type { UiSlice, WorkbenchSliceCreator } from '../types';
 import { removeEquationVarDraftsForMethod } from './processingSlice';
@@ -48,6 +49,15 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
 
   setAlignEnabled: (v) => {
     set({ alignEnabled: v });
+    const manual = get().manualControl;
+    const connectedId = get().connectedInstrumentId;
+    if (connectedId && manual && manual.alignmentMode !== v) {
+      void get().applyManualControl({ ...manual, alignmentMode: v });
+      return;
+    }
+    void getWorkbenchServices().telemetry.setAlignment(v).then(() => {
+      set({ instrumentTelemetry: getWorkbenchServices().telemetry.getLatestRealTime() });
+    });
     get().notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
   },
 

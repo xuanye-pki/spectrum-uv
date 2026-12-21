@@ -24,7 +24,7 @@ import {
   type ColDef,
   type ICellRendererParams,
 } from 'ag-grid-community';
-import { Group, Panel } from 'react-resizable-panels';
+import { Panel } from 'react-resizable-panels';
 import {
   ChevronRight,
   ChevronsDownUp,
@@ -36,7 +36,6 @@ import {
   FolderPlus,
   GripVertical,
   MoreHorizontal,
-  PanelRight,
   Plus,
   RotateCcw,
   Search,
@@ -63,7 +62,8 @@ import { useWorkbenchGridTheme } from '@/theme/gridTheme';
 import { formatDateTimeTooltip, formatDateTimeWithTz, parseTimestampMs } from '@/utils/dateTime';
 import { attachCompactDragPreview, createMethodDragData } from '@/utils/workbenchDnd';
 import { MethodStatusBadge, MethodTypeBadge } from '@/components/common/StatusBadge';
-import { ResizeHandle } from '@/components/common/ResizeHandle';
+import { useWorkspacePanels } from '@/components/common/useWorkspacePanels';
+import { PanelToggle, ResizeGroup, ResizeHandle } from '@/components/common/ResizeHandle';
 import { FormInput, FormSelect } from '@/components/form';
 import {
   CreateFolderDialog,
@@ -306,9 +306,23 @@ function DraggableMethodNameCell({ row }: { row: MethodRecord }) {
 }
 
 export function MethodsExplorer() {
+  const libraryRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+
+  // Keep both side headers aligned when the search controls wrap.
+  useEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+    const observer = new ResizeObserver(([entry]) => {
+      libraryRef.current?.style.setProperty('--wb-library-header', `${entry.borderBoxSize[0].blockSize}px`);
+    });
+    observer.observe(toolbar, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, []);
+
   const gridRef = useRef<AgGridReact<MethodRecord> | null>(null);
   const density = useWorkbenchStore((s) => s.density);
-  const explorerGridTheme = useWorkbenchGridTheme({ rowHeight: density === 'compact' ? 42 : 48 });
+  const explorerGridTheme = useWorkbenchGridTheme({ rowHeight: density === 'compact' ? 42 : 48, wrapperBorder: false });
   const folders = useWorkbenchStore((s) => s.folders);
   const methods = useWorkbenchStore((s) => s.methods);
   const folderId = useWorkbenchStore((s) => s.explorerFolderId);
@@ -317,6 +331,7 @@ export function MethodsExplorer() {
   const statusFilter = useWorkbenchStore((s) => s.explorerStatusFilter);
   const selectedId = useWorkbenchStore((s) => s.explorerSelectedId);
   const inspectorOpen = useWorkbenchStore((s) => s.explorerInspectorOpen);
+  const panels = useWorkspacePanels('library', inspectorOpen);
 
   const setExplorerFolder = useWorkbenchStore((s) => s.setExplorerFolder);
   const setExplorerSearch = useWorkbenchStore((s) => s.setExplorerSearch);
@@ -324,7 +339,6 @@ export function MethodsExplorer() {
   const setExplorerStatusFilter = useWorkbenchStore((s) => s.setExplorerStatusFilter);
   const resetExplorerFilters = useWorkbenchStore((s) => s.resetExplorerFilters);
   const setExplorerSelectedId = useWorkbenchStore((s) => s.setExplorerSelectedId);
-  const setExplorerInspectorOpen = useWorkbenchStore((s) => s.setExplorerInspectorOpen);
   const toggleExplorerInspector = useWorkbenchStore((s) => s.toggleExplorerInspector);
   const toggleFavorite = useWorkbenchStore((s) => s.toggleFavorite);
   const deleteMethod = useWorkbenchStore((s) => s.deleteMethod);
@@ -747,168 +761,172 @@ export function MethodsExplorer() {
   const activeMenuReadOnly = isMethodReadOnly(activeMenuMethod);
 
   return (
-    <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+    <Box ref={libraryRef} sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
       <Typography component="h1" className="sr-only">
         Method Library
       </Typography>
-      <Group orientation="horizontal" style={{ width: '100%', height: '100%' }}>
-        {/* Left Nested Folder Tree */}
-        <Panel defaultSize={244} minSize={200} maxSize={340}>
-          <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <Box
-              sx={{
-                minHeight: 'var(--wb-panel-header)',
-                px: 'var(--wb-inset)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 0.5,
-                borderBottom: '1px solid var(--wb-rule)',
-                flexShrink: 0,
-              }}
-            >
-              <Typography variant="h3" component="h2" noWrap>
-                Library Folders
-              </Typography>
-              <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                <Tooltip title="New folder">
-                  <IconButton
-                    size="small"
-                    aria-label="New folder"
-                    onClick={() =>
-                      setCreateDialogState({
-                        open: true,
-                        parentId: folderId !== 'all' && folderId !== 'fav' ? folderId : null,
-                      })
-                    }
-                    sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
-                  >
-                    <FolderPlus size={14} />
-                  </IconButton>
-                </Tooltip>
-                {expandableFolderIds.length > 0 && (
-                  <Tooltip title={allExpanded ? 'Collapse all folders' : 'Expand all folders'}>
-                    <IconButton
-                      size="small"
-                      aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'}
-                      onClick={handleToggleExpandAll}
-                      sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
-                    >
-                      {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
-                    </IconButton>
-                  </Tooltip>
-                )}
-              </Stack>
-            </Box>
-            <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
-                Quick Views
-              </Typography>
-              <List component="div" dense disablePadding>
-                {folders.filter((f) => f.virtual).map((f) => {
-                  const count = f.id === 'all' ? methods.length : methods.filter((m) => m.isFavorited).length;
-                  const selected = folderId === f.id;
-                  return (
-                    <ListItemButton
-                      key={f.id}
-                      selected={selected}
-                      onClick={() => setExplorerFolder(f.id)}
-                      sx={{
-                        position: 'relative',
-                        minHeight: 'var(--wb-tree-row, 28px)',
-                        borderRadius: 'var(--wb-radius)',
-                        mb: '2px',
-                        py: 0.25,
-                        px: 1,
-                        color: selected ? 'var(--wb-accent)' : 'text.primary',
-                        '&.Mui-selected': { bgcolor: 'var(--wb-selection)' },
-                        '&::before': selected
-                          ? {
-                              content: '""',
-                              position: 'absolute',
-                              left: 0,
-                              top: 4,
-                              bottom: 4,
-                              width: 2,
-                              borderRadius: 1,
-                              bgcolor: 'var(--wb-accent)',
-                            }
-                          : undefined,
-                      }}
-                    >
-                      <ListItemIcon sx={{ minWidth: 24, color: selected ? 'var(--wb-accent)' : 'var(--wb-muted)' }}>
-                        {f.id === 'fav' ? <Star size={14} /> : <FolderOpen size={14} />}
-                      </ListItemIcon>
-                      <ListItemText
-                        primary={f.name}
-                        slotProps={{ primary: { noWrap: true, sx: { fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
-                      />
-                      <Typography
-                        variant="caption"
-                        className="tabular-nums"
-                        sx={{
-                          color: selected ? 'var(--wb-accent)' : 'text.secondary',
-                          fontWeight: selected ? 600 : 400,
-                        }}
-                      >
-                        {count}
-                      </Typography>
-                    </ListItemButton>
-                  );
-                })}
-              </List>
-
-              <Divider sx={{ my: 1.25 }} />
-
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
-                Method Folders
-              </Typography>
-              {folderTree.length > 0 ? (
-                <FolderTree
-                  nodes={folderTree}
-                  folders={folders}
-                  selectedId={folderId}
-                  expandedIds={expandedFolderIds}
-                  onSelect={setExplorerFolder}
-                  onToggleExpand={handleToggleFolderExpand}
-                  counts={folderCounts}
-                  onRequestCreateSubfolder={(parent) =>
-                    setCreateDialogState({ open: true, parentId: parent.id })
-                  }
-                  onRenameFolder={renameFolder}
-                  onRequestMoveFolder={setMoveFolderTarget}
-                  onRequestDeleteFolder={setDeleteTarget}
-                  onMoveFolder={handleMoveFolder}
-                  onMoveMethod={moveMethodToFolder}
-                  recentDrop={lastMoveFeedback}
-                />
-              ) : (
+      <ResizeGroup {...panels.groupProps} style={{ width: '100%', height: '100%' }}>
+        {panels.leftOpen && (
+          <>
+            {/* Left Nested Folder Tree */}
+            <Panel panelRef={panels.left} groupResizeBehavior="preserve-pixel-size" defaultSize={244} minSize={200} maxSize={340}>
+              <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                 <Box
                   sx={{
-                    p: 1.5,
-                    border: '1px dashed var(--wb-rule)',
-                    borderRadius: 'var(--wb-radius)',
-                    textAlign: 'center',
+                    minHeight: 'var(--wb-library-header, var(--wb-toolbar))',
+                    px: 'var(--wb-inset)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 0.5,
+                    borderBottom: '1px solid var(--wb-rule-header)',
+                    flexShrink: 0,
                   }}
                 >
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                    No folders
+                  <Typography variant="h3" component="h2" noWrap>
+                    Library Folders
                   </Typography>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<FolderPlus size={13} />}
-                    onClick={() => setCreateDialogState({ open: true, parentId: null })}
-                  >
-                    New Folder
-                  </Button>
+                  <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                    <Tooltip title="New folder">
+                      <IconButton
+                        size="small"
+                        aria-label="New folder"
+                        onClick={() =>
+                          setCreateDialogState({
+                            open: true,
+                            parentId: folderId !== 'all' && folderId !== 'fav' ? folderId : null,
+                          })
+                        }
+                        sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
+                      >
+                        <FolderPlus size={14} />
+                      </IconButton>
+                    </Tooltip>
+                    {expandableFolderIds.length > 0 && (
+                      <Tooltip title={allExpanded ? 'Collapse all folders' : 'Expand all folders'}>
+                        <IconButton
+                          size="small"
+                          aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'}
+                          onClick={handleToggleExpandAll}
+                          sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
+                        >
+                          {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                  </Stack>
                 </Box>
-              )}
-            </Box>
-          </Box>
-        </Panel>
+                <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
+                    Quick Views
+                  </Typography>
+                  <List component="div" dense disablePadding>
+                    {folders.filter((f) => f.virtual).map((f) => {
+                      const count = f.id === 'all' ? methods.length : methods.filter((m) => m.isFavorited).length;
+                      const selected = folderId === f.id;
+                      return (
+                        <ListItemButton
+                          key={f.id}
+                          selected={selected}
+                          onClick={() => setExplorerFolder(f.id)}
+                          sx={{
+                            position: 'relative',
+                            minHeight: 'var(--wb-tree-row, 28px)',
+                            borderRadius: 'var(--wb-radius)',
+                            mb: '2px',
+                            py: 0.25,
+                            px: 1,
+                            color: selected ? 'var(--wb-accent)' : 'text.primary',
+                            '&.Mui-selected': { bgcolor: 'var(--wb-selection)' },
+                            '&::before': selected
+                              ? {
+                                  content: '""',
+                                  position: 'absolute',
+                                  left: 0,
+                                  top: 4,
+                                  bottom: 4,
+                                  width: 2,
+                                  borderRadius: 1,
+                                  bgcolor: 'var(--wb-accent)',
+                                }
+                              : undefined,
+                          }}
+                        >
+                          <ListItemIcon sx={{ minWidth: 24, color: selected ? 'var(--wb-accent)' : 'var(--wb-muted)' }}>
+                            {f.id === 'fav' ? <Star size={14} /> : <FolderOpen size={14} />}
+                          </ListItemIcon>
+                          <ListItemText
+                            primary={f.name}
+                            slotProps={{ primary: { noWrap: true, sx: { fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
+                          />
+                          <Typography
+                            variant="caption"
+                            className="tabular-nums"
+                            sx={{
+                              color: selected ? 'var(--wb-accent)' : 'text.secondary',
+                              fontWeight: selected ? 600 : 400,
+                            }}
+                          >
+                            {count}
+                          </Typography>
+                        </ListItemButton>
+                      );
+                    })}
+                  </List>
 
-        <ResizeHandle />
+                  <Divider sx={{ my: 1.25 }} />
+
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
+                    Method Folders
+                  </Typography>
+                  {folderTree.length > 0 ? (
+                    <FolderTree
+                      nodes={folderTree}
+                      folders={folders}
+                      selectedId={folderId}
+                      expandedIds={expandedFolderIds}
+                      onSelect={setExplorerFolder}
+                      onToggleExpand={handleToggleFolderExpand}
+                      counts={folderCounts}
+                      onRequestCreateSubfolder={(parent) =>
+                        setCreateDialogState({ open: true, parentId: parent.id })
+                      }
+                      onRenameFolder={renameFolder}
+                      onRequestMoveFolder={setMoveFolderTarget}
+                      onRequestDeleteFolder={setDeleteTarget}
+                      onMoveFolder={handleMoveFolder}
+                      onMoveMethod={moveMethodToFolder}
+                      recentDrop={lastMoveFeedback}
+                    />
+                  ) : (
+                    <Box
+                      sx={{
+                        p: 1.5,
+                        border: '1px dashed var(--wb-rule)',
+                        borderRadius: 'var(--wb-radius)',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                        No folders
+                      </Typography>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<FolderPlus size={13} />}
+                        onClick={() => setCreateDialogState({ open: true, parentId: null })}
+                      >
+                        New Folder
+                      </Button>
+                    </Box>
+                  )}
+                </Box>
+              </Box>
+            </Panel>
+
+            <ResizeHandle />
+          </>
+        )}
 
         {/* Center High-Density AG Grid List */}
         <Panel minSize={380}>
@@ -924,11 +942,13 @@ export function MethodsExplorer() {
           >
             {/* Search & Action Toolbar */}
             <Box
+              ref={toolbarRef}
               sx={{
                 minHeight: 'var(--wb-toolbar)',
+                flexShrink: 0,
                 px: 'var(--wb-inset)',
-                py: 0.625,
-                borderBottom: '1px solid var(--wb-rule)',
+                py: 0.5,
+                borderBottom: '1px solid var(--wb-rule-header)',
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
@@ -936,13 +956,16 @@ export function MethodsExplorer() {
                 gap: 0.75,
               }}
             >
+              <PanelToggle side="left" name="library folders" open={panels.leftOpen} onToggle={panels.toggleLeft} />
               <Box
                 component="search"
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 0.75,
-                  flex: '1 1 340px',
+                  flex: '1 1 400px',
+                  '@container (max-width: 640px)': { flexBasis: 364 },
+                  '@container (max-width: 430px)': { flexBasis: 300 },
                   minWidth: 0,
                 }}
               >
@@ -954,7 +977,7 @@ export function MethodsExplorer() {
                   startIcon={<Search size={14} />}
                   value={search}
                   onChange={(e) => setExplorerSearch(e.target.value)}
-                  sx={{ flex: '1 1 130px', minWidth: 120, maxWidth: 230 }}
+                  sx={{ flex: '1 1 130px', minWidth: 0, maxWidth: 230 }}
                 />
                 <FormSelect<'ALL' | MethodType>
                   ariaLabel="Filter by method type"
@@ -993,21 +1016,7 @@ export function MethodsExplorer() {
 
                 <Divider orientation="vertical" flexItem sx={{ mx: 0.125 }} />
 
-                <Tooltip title={inspectorOpen ? 'Hide method inspector' : 'Show method inspector'}>
-                  <IconButton
-                    aria-label={inspectorOpen ? 'Hide method inspector' : 'Show method inspector'}
-                    aria-pressed={inspectorOpen}
-                    onClick={toggleExplorerInspector}
-                    sx={{
-                      border: '1px solid',
-                      borderColor: inspectorOpen ? 'var(--wb-selection-border)' : 'var(--wb-rule-strong)',
-                      bgcolor: inspectorOpen ? 'var(--wb-selection)' : 'var(--wb-surface)',
-                      color: inspectorOpen ? 'var(--wb-accent)' : 'var(--wb-muted)',
-                    }}
-                  >
-                    <PanelRight size={16} />
-                  </IconButton>
-                </Tooltip>
+                <PanelToggle side="right" name="method inspector" open={inspectorOpen} onToggle={toggleExplorerInspector} />
               </Stack>
             </Box>
 
@@ -1020,7 +1029,7 @@ export function MethodsExplorer() {
                 px: 'var(--wb-inset)',
                 py: 0.25,
                 bgcolor: 'var(--wb-subtle)',
-                borderBottom: '1px solid var(--wb-rule)',
+                borderBottom: '1px solid var(--wb-rule-header)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -1145,7 +1154,7 @@ export function MethodsExplorer() {
         {inspectorOpen && (
           <>
             <ResizeHandle />
-            <Panel defaultSize={310} minSize={260} maxSize={440}>
+            <Panel panelRef={panels.right} groupResizeBehavior="preserve-pixel-size" defaultSize={310} minSize={260} maxSize={440}>
               <MethodInspectorPanel
                 method={previewMethod}
                 folders={folders}
@@ -1156,7 +1165,6 @@ export function MethodsExplorer() {
                       : 'Moved'
                     : null
                 }
-                onCollapse={() => setExplorerInspectorOpen(false)}
                 onOpenMethod={openMethodTab}
                 onCloneMethod={(id) => openNewDialog('clone', id)}
                 onToggleFavorite={toggleFavorite}
@@ -1165,7 +1173,7 @@ export function MethodsExplorer() {
             </Panel>
           </>
         )}
-      </Group>
+      </ResizeGroup>
 
       {/* Method Row Context / Actions Menu */}
       <WorkbenchContextMenu anchor={rowMenuState} onClose={() => setRowMenuState(null)}>

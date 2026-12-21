@@ -9,7 +9,6 @@ import {
   Folder,
   FolderCheck,
   FolderInput,
-  PanelRightClose,
   Star,
 } from 'lucide-react';
 import {
@@ -30,7 +29,6 @@ interface MethodInspectorPanelProps {
   method: MethodRecord | null;
   folders?: MethodFolder[];
   recentlyMovedLabel?: string | null;
-  onCollapse: () => void;
   onOpenMethod: (id: number) => void;
   onCloneMethod: (id: number) => void;
   onToggleFavorite: (id: number) => void;
@@ -93,35 +91,18 @@ function formatAccessoriesSummary(method: MethodRecord): string {
   return enabled.length > 0 ? enabled.join(', ') : 'None';
 }
 
-function SummaryMetric({ label, value }: { label: string; value: string }) {
-  return (
-    <Box sx={{ minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.3 }}>
-        {label}
-      </Typography>
-      <Typography
-        variant="body2"
-        sx={{ fontWeight: 600, overflowWrap: 'anywhere', lineHeight: 1.35, mt: 0.25 }}
-      >
-        {value}
-      </Typography>
-    </Box>
-  );
-}
-
 function SummaryRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <Stack
       direction="row"
-      spacing={1}
-      sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}
+      sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}
     >
-      <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, pt: '1px' }}>
+      <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
         {label}
       </Typography>
       <Typography
         variant="body2"
-        sx={{ fontWeight: 500, textAlign: 'right', overflowWrap: 'break-word', fontSize: 12.5 }}
+        sx={{ minWidth: 0, fontWeight: 500, textAlign: 'right', overflowWrap: 'anywhere' }}
       >
         {value}
       </Typography>
@@ -133,7 +114,6 @@ export function MethodInspectorPanel({
   method,
   folders = METHOD_FOLDERS,
   recentlyMovedLabel = null,
-  onCollapse,
   onOpenMethod,
   onCloneMethod,
   onToggleFavorite,
@@ -185,29 +165,17 @@ export function MethodInspectorPanel({
       {/* Panel Header */}
       <Box
         sx={{
-          minHeight: 'var(--wb-panel-header)',
+          minHeight: 'var(--wb-library-header, var(--wb-toolbar))',
           px: 'var(--wb-inset)',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-          borderBottom: '1px solid var(--wb-rule)',
+          borderBottom: '1px solid var(--wb-rule-header)',
           flexShrink: 0,
         }}
       >
         <Typography variant="h3" component="h2" noWrap>
           Method Inspector
         </Typography>
-        <Tooltip title="Hide method inspector">
-          <IconButton
-            size="small"
-            aria-label="Hide method inspector"
-            onClick={onCollapse}
-            sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
-          >
-            <PanelRightClose size={15} />
-          </IconButton>
-        </Tooltip>
       </Box>
 
       {/* Scrollable Summary Content */}
@@ -331,13 +299,8 @@ export function MethodInspectorPanel({
                 </Typography>
               )}
 
-              {/* Provenance Box: Folder Path + Full Timestamp with TZ */}
               <Box
                 sx={{
-                  p: 1,
-                  borderRadius: 'var(--wb-radius-panel)',
-                  bgcolor: 'var(--wb-subtle)',
-                  border: '1px solid var(--wb-rule)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 0.75,
@@ -438,108 +401,93 @@ export function MethodInspectorPanel({
             {/* 2. Acquisition Overview (Adaptive by Method Type) */}
             <Box>
               <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ fontWeight: 600, display: 'block', mb: 0.5, letterSpacing: '0.02em' }}
+                component="h3"
+                variant="body2"
+                sx={{ fontWeight: 600, pb: 0.5, mb: 0.75, borderBottom: '1px solid var(--wb-rule-subtle)' }}
               >
                 Acquisition Overview
               </Typography>
               <Box
                 className="tabular-nums"
                 sx={{
-                  p: 'var(--wb-inset)',
-                  borderRadius: 'var(--wb-radius-panel)',
-                  bgcolor: 'var(--wb-subtle)',
-                  border: '1px solid var(--wb-rule)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 'var(--wb-form-gap, 8px)',
+                  gap: 'var(--wb-label-gap)',
                 }}
               >
-                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--wb-form-gap, 8px)' }}>
-                  <SummaryMetric label="Method Type" value={methodTypeLabel} />
-                  <SummaryMetric label="Instrument" value={method.instrumentSubType} />
+                <SummaryRow label="Method Type" value={methodTypeLabel} />
+                <SummaryRow label="Instrument" value={method.instrumentSubType} />
 
-                  {isDiscreteWavelength ? (
-                    <>
-                      <SummaryMetric
-                        label="Wavelengths"
-                        value={formatWavelengths(method.dataCollection.wavelengths)}
-                      />
-                      <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
-                      <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
-                      <SummaryMetric
-                        label="Cycles"
-                        value={`${method.dataCollection.cycleCount} ${method.dataCollection.cycleCount === 1 ? 'cycle' : 'cycles'}`}
-                      />
-                    </>
-                  ) : isTimeDrive ? (
-                    <>
-                      <SummaryMetric
-                        label="Wavelength"
-                        value={formatWavelengths(method.dataCollection.wavelengths)}
-                      />
-                      <SummaryMetric
-                        label="Schedule"
-                        value={`${displayDuration(method.timeDrive)} ${method.timeDrive.unit} / ${method.timeDrive.interval} s`}
-                      />
-                      <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
-                      <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
-                    </>
-                  ) : isThermal ? (
-                    <>
-                      <SummaryMetric
-                        label="Wavelengths"
-                        value={formatWavelengths(method.dataCollection.wavelengths)}
-                      />
-                      <SummaryMetric label="Final Temp" value={`${method.ramps.at(-1)?.end} °C`} />
-                      <SummaryMetric label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
-                      <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
-                    </>
-                  ) : (
-                    <>
-                      <SummaryMetric
-                        label="Scan Range"
-                        value={`${method.dataCollection.start}–${method.dataCollection.end} nm`}
-                      />
-                      <SummaryMetric
-                        label="Slit / Interval"
-                        value={`${method.dataCollection.slitWidth} nm / ${method.dataCollection.interval} nm`}
-                      />
-                      <SummaryMetric label="Scan Speed" value={`${method.dataCollection.scanSpeed} nm/min`} />
-                      <SummaryMetric label="Ordinate" value={method.dataCollection.ordinateType} />
-                    </>
-                  )}
-                </Box>
-
-                <Divider />
-
-                <Stack spacing={0.5}>
-                  <SummaryRow label="Lamps" value={formatLampSummary(method)} />
-                  <SummaryRow label="Baseline" value={formatBaselineSummary(method)} />
-                </Stack>
+                {isDiscreteWavelength ? (
+                  <>
+                    <SummaryRow
+                      label="Wavelengths"
+                      value={formatWavelengths(method.dataCollection.wavelengths)}
+                    />
+                    <SummaryRow label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
+                    <SummaryRow label="Ordinate" value={method.dataCollection.ordinateType} />
+                    <SummaryRow
+                      label="Cycles"
+                      value={`${method.dataCollection.cycleCount} ${method.dataCollection.cycleCount === 1 ? 'cycle' : 'cycles'}`}
+                    />
+                  </>
+                ) : isTimeDrive ? (
+                  <>
+                    <SummaryRow
+                      label="Wavelength"
+                      value={formatWavelengths(method.dataCollection.wavelengths)}
+                    />
+                    <SummaryRow
+                      label="Schedule"
+                      value={`${displayDuration(method.timeDrive)} ${method.timeDrive.unit} / ${method.timeDrive.interval} s`}
+                    />
+                    <SummaryRow label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
+                    <SummaryRow label="Ordinate" value={method.dataCollection.ordinateType} />
+                  </>
+                ) : isThermal ? (
+                  <>
+                    <SummaryRow
+                      label="Wavelengths"
+                      value={formatWavelengths(method.dataCollection.wavelengths)}
+                    />
+                    <SummaryRow label="Final Temp" value={`${method.ramps.at(-1)?.end} °C`} />
+                    <SummaryRow label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
+                    <SummaryRow label="Ordinate" value={method.dataCollection.ordinateType} />
+                  </>
+                ) : (
+                  <>
+                    <SummaryRow
+                      label="Scan Range"
+                      value={`${method.dataCollection.start}–${method.dataCollection.end} nm`}
+                    />
+                    <SummaryRow
+                      label="Slit / Interval"
+                      value={`${method.dataCollection.slitWidth} nm / ${method.dataCollection.interval} nm`}
+                    />
+                    <SummaryRow label="Scan Speed" value={`${method.dataCollection.scanSpeed} nm/min`} />
+                    <SummaryRow label="Ordinate" value={method.dataCollection.ordinateType} />
+                  </>
+                )}
+                <SummaryRow label="Lamps" value={formatLampSummary(method)} />
+                <SummaryRow label="Baseline" value={formatBaselineSummary(method)} />
               </Box>
             </Box>
 
             {/* 3. Analysis & Workflow Summary */}
             <Box>
               <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ fontWeight: 600, display: 'block', mb: 0.5, letterSpacing: '0.02em' }}
+                component="h3"
+                variant="body2"
+                sx={{ fontWeight: 600, pb: 0.5, mb: 0.75, borderBottom: '1px solid var(--wb-rule-subtle)' }}
               >
                 Analysis & Workflow
               </Typography>
               <Box
                 className="tabular-nums"
                 sx={{
-                  p: 'var(--wb-inset)',
-                  borderRadius: 'var(--wb-radius-panel)',
-                  bgcolor: 'var(--wb-subtle)',
-                  border: '1px solid var(--wb-rule)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 'var(--wb-form-gap, 8px)',
+                  gap: 'var(--wb-label-gap)',
                 }}
               >
                 {isQuant && (
@@ -562,32 +510,17 @@ export function MethodInspectorPanel({
                         }
                       />
                     )}
-                    <Divider />
+                    <Divider sx={{ borderColor: 'var(--wb-rule-subtle)' }} />
                   </>
                 )}
 
                 <SummaryRow label="Samples" value={formatSampleBreakdown(method)} />
                 <SummaryRow label="Accessories" value={formatAccessoriesSummary(method)} />
 
-                {/* Processing Steps */}
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                    Processing ({activeProcessSteps.length} active)
-                  </Typography>
-                  {activeProcessSteps.length > 0 ? (
-                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                      {activeProcessSteps.map((step) => (
-                        <span key={step.id} className="wb-pill">
-                          {step.name}
-                        </span>
-                      ))}
-                    </Stack>
-                  ) : (
-                    <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12.5 }}>
-                      None
-                    </Typography>
-                  )}
-                </Box>
+                <SummaryRow
+                  label={`Processing (${activeProcessSteps.length} active)`}
+                  value={activeProcessSteps.length ? activeProcessSteps.map((step) => step.name).join(' · ') : 'None'}
+                />
               </Box>
             </Box>
           </>
@@ -605,9 +538,6 @@ export function MethodInspectorPanel({
           >
             <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--wb-text)' }}>
               No method selected
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              Select a method from the list to inspect its parameters.
             </Typography>
           </Stack>
         )}

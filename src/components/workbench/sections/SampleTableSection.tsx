@@ -40,7 +40,7 @@ import {
 import { planSampleTablePaste } from '@/utils/samplePaste';
 import type { MethodRecord, SampleRow } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
-import { colors } from '@/theme/designTokens';
+import { colors, spacing } from '@/theme/designTokens';
 import { useWorkbenchGridTheme } from '@/theme/gridTheme';
 import { FormInput } from '@/components/form';
 
@@ -55,7 +55,7 @@ interface SampleTableSectionProps {
 
 export function SampleTableSection({ method, readOnly, preview }: SampleTableSectionProps) {
   const themeMode = useWorkbenchStore((s) => s.themeMode);
-  const sampleGridTheme = useWorkbenchGridTheme();
+  const sampleGridTheme = useWorkbenchGridTheme({ wrapperBorder: false });
   const palette = colors[themeMode];
   const selectedSampleId = useWorkbenchStore((s) => s.selectedSampleId);
   const setSelectedSampleId = useWorkbenchStore((s) => s.setSelectedSampleId);
@@ -277,10 +277,14 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
   };
 
   return (
-    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: preview ? 0 : 1.5 }}>
       {preview ? (
-        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-          <Typography variant="h2">Table preview</Typography>
+        <Stack direction="row" sx={{
+          alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1,
+          minHeight: spacing.shell.muiTabMin + spacing.border, flexShrink: 0, px: 'var(--wb-inset)',
+          bgcolor: 'var(--wb-surface)', borderBottom: '1px solid var(--wb-rule-header)',
+        }}>
+          <Typography variant="h3">Table preview</Typography>
           <Typography color="text.secondary" className="tabular-nums" aria-live="polite">
             {count(sampleOnlyCount, 'sample')} · {count(method.samples.filter(repeatable).length, 'measurement')} · {count(controls, 'control')} · {count(method.samples.length, 'row')}
           </Typography>
@@ -390,7 +394,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
       )}
 
       <Paper
-        variant="outlined"
+        variant={preview ? 'elevation' : 'outlined'}
         className="wb-grid"
         onPaste={handleGridPaste}
         sx={{

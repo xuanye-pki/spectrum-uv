@@ -100,34 +100,27 @@ body,
   background: var(--wb-info);
 }
 
-/* Precision Workbench splitter (8px hit area, 1px crisp rule, instant accent highlight) */
+/* ResizeGroup expands the pointer target without reserving space between panels. */
 .uv-resize-handle {
-  width: var(--wb-hit-area, 8px);
-  background: transparent;
+  width: var(--wb-splitter);
   position: relative;
+  z-index: 1;
   flex-shrink: 0;
-  display: grid;
-  place-items: center;
+  background: var(--wb-rule);
   cursor: col-resize;
 }
 
-.uv-resize-handle::before {
+.uv-resize-handle:is(:hover, :focus-visible, [data-separator='hover'], [data-separator='active'])::before {
   content: '';
-  width: var(--wb-splitter, 1px);
-  height: 100%;
-  background: var(--wb-rule);
-}
-
-.uv-resize-handle:hover,
-.uv-resize-handle:focus-visible,
-.uv-resize-handle[data-separator='active'] {
-  background: var(--wb-selection);
-}
-
-.uv-resize-handle:hover::before,
-.uv-resize-handle:focus-visible::before,
-.uv-resize-handle[data-separator='active']::before {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  transform: translateX(-50%);
   width: 2px;
+  background: var(--wb-selection-border);
+}
+
+.uv-resize-handle:is(:focus-visible, [data-separator='active'])::before {
   background: var(--wb-accent);
 }
 

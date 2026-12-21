@@ -121,3 +121,35 @@ test.describe('Tasks & Results Workspace E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test('task queue and execution dock remember widths independently', async ({ page }) => {
+  page.on('pageerror', error => { throw error; });
+  await page.goto('/#/tasks');
+  const handles = page.locator('.uv-resize-handle:visible');
+  await expect(handles).toHaveCount(2);
+  const queue = page.getByRole('button', { name: 'Hide task queue' });
+  const title = page.getByRole('heading', { name: 'Tasks & Results' });
+  expect((await queue.boundingBox())!.x).toBeLessThan((await title.boundingBox())!.x);
+  const tabs = page.locator('.MuiTabs-root').filter({ has: page.getByRole('tab', { name: 'Execution Log' }) });
+  const height = (await tabs.locator('..').boundingBox())!.height;
+  await expect(page.getByText('Task Queue', { exact: true }).locator('..')).toHaveCSS('height', `${height}px`);
+  const widths = () => handles.evaluateAll(elements => elements.map((element, index) =>
+    (index ? element.nextElementSibling : element.previousElementSibling)!.clientWidth));
+  for (const [index, name] of ['task queue', 'execution dock'].entries()) {
+    const handle = handles.nth(index);
+    await expect(handle).toHaveCSS('width', '1px');
+    const before = await widths();
+    await handle.press(index ? 'ArrowLeft' : 'ArrowRight');
+    await expect.poll(async () => (await widths())[index]).toBeGreaterThan(before[index]);
+    const resized = await widths();
+    await page.getByRole('button', { name: 'Hide ' + name }).click();
+    await expect(handles).toHaveCount(1);
+    await page.getByRole('button', { name: 'Show ' + name }).click();
+    await expect.poll(widths).toEqual(resized);
+  }
+  const saved = await widths();
+  await page.reload();
+  await expect.poll(widths).toEqual(saved);
+  for (const handle of await handles.all()) await handle.dblclick();
+  await expect.poll(widths).toEqual([285, 300]);
+});

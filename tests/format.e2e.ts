@@ -301,3 +301,37 @@ test('Issues focuses an offscreen required cell', async ({ page }) => {
   await page.getByText('Row 55: Lot is required').click();
   await expect(page.locator('[row-index="54"] .ag-cell-focus')).toHaveText('Required');
 });
+
+test('format settings restore width and reopen on column selection without losing edits', async ({ page }) => {
+  const handle = page.locator('.uv-resize-handle:visible');
+  const settings = page.getByRole('complementary', { name: 'Table settings' });
+  const width = () => settings.evaluate(el => el.clientWidth);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(handle).toHaveCSS('width', '1px');
+  const height = (await settings.locator('.MuiTabs-root').boundingBox())!.height;
+  await expect(page.getByText('Table preview', { exact: true }).locator('..')).toHaveCSS('height', `${height}px`);
+  await handle.press('ArrowLeft');
+  await expect.poll(width).toBeGreaterThan(356);
+  const resized = await width();
+  await button('Cancel').click();
+  await expect(handle).toHaveCount(2);
+  await handle.last().press('ArrowLeft');
+  const dockWidth = () => handle.last().evaluate(el => el.nextElementSibling!.clientWidth);
+  await expect.poll(dockWidth).toBeGreaterThan(320);
+  const editorWidth = await dockWidth();
+  await button('Format Table').click();
+  await expect.poll(width).toBe(resized);
+  await button('Cancel').click();
+  await expect.poll(dockWidth).toBe(editorWidth);
+  await button('Format Table').click();
+  await page.getByLabel('Replicates per sample').fill('2');
+  await button('Hide table settings').click();
+  await expect(handle).toHaveCount(0);
+  await page.getByRole('columnheader', { name: 'Concentration' }).click();
+  await expect(settings.getByLabel('Name', { exact: true })).toHaveValue('Concentration');
+  await expect.poll(width).toBe(resized);
+  await page.getByRole('tab', { name: 'Table settings' }).click();
+  await expect(page.getByLabel('Replicates per sample')).toHaveValue('2');
+  await handle.dblclick();
+  await expect.poll(width).toBe(356);
+});

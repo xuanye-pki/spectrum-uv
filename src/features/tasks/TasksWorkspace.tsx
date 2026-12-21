@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Divider,
-  IconButton,
   LinearProgress,
   List,
   ListItemButton,
@@ -13,15 +12,13 @@ import {
   Stack,
   Tab,
   Tabs,
-  Tooltip,
   Typography,
 } from '@mui/material';
-import { Group, Panel } from 'react-resizable-panels';
+import { Panel } from 'react-resizable-panels';
 import {
   Activity,
   CheckCircle2,
   ExternalLink,
-  PanelRight,
   Play,
   Search,
   ShieldCheck,
@@ -31,11 +28,12 @@ import {
 import { EnumTaskStatus } from '@/contracts';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { MethodTypeBadge, TaskStatusBadge } from '@/components/common/StatusBadge';
-import { ResizeHandle } from '@/components/common/ResizeHandle';
+import { useWorkspacePanels } from '@/components/common/useWorkspacePanels';
+import { PanelToggle, ResizeGroup, ResizeHandle } from '@/components/common/ResizeHandle';
 import { FormInput, FormSelect } from '@/components/form';
 import { METHODS_PATH } from '@/workbench/navigation/systemMenu';
 import { formatDateTimeWithTz } from '@/utils/dateTime';
-import { typography } from '@/theme/designTokens';
+import { spacing, typography } from '@/theme/designTokens';
 import { RunTaskDialog } from './RunTaskDialog';
 import { TaskResultsTables } from './TaskResultsTables';
 import { TaskSpectrumAndPeaks } from './TaskSpectrumAndPeaks';
@@ -71,6 +69,7 @@ export default function TasksWorkspace() {
 
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const [rightDockOpen, setRightDockOpen] = useState(true);
+  const panels = useWorkspacePanels('tasks', rightDockOpen);
   const [rightDockTab, setRightDockTab] = useState<'logs' | 'routing'>('logs');
 
   const filteredTasks = useMemo(() => {
@@ -115,9 +114,10 @@ export default function TasksWorkspace() {
         sx={{
           minHeight: 'var(--wb-toolbar)',
           px: 'var(--wb-inset)',
-          py: 0.75,
+          py: 0.5,
+          flexShrink: 0,
           bgcolor: 'var(--wb-surface)',
-          borderBottom: '1px solid var(--wb-rule)',
+          borderBottom: '1px solid var(--wb-rule-header)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -126,6 +126,7 @@ export default function TasksWorkspace() {
         }}
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <PanelToggle side="left" name="task queue" open={panels.leftOpen} onToggle={panels.toggleLeft} />
           <Typography variant="h2" noWrap sx={{ fontSize: 16 }}>
             Tasks & Results
           </Typography>
@@ -152,7 +153,7 @@ export default function TasksWorkspace() {
           )}
         </Stack>
 
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap', ml: 'auto', justifyContent: 'flex-end' }}>
           {activeTask && (
             <Button
               variant="outlined"
@@ -217,176 +218,175 @@ export default function TasksWorkspace() {
             Run Method
           </Button>
 
-          <Tooltip title={rightDockOpen ? 'Hide execution dock' : 'Show execution dock'}>
-            <IconButton
-              aria-label={rightDockOpen ? 'Hide execution dock' : 'Show execution dock'}
-              aria-pressed={rightDockOpen}
-              onClick={() => setRightDockOpen((v) => !v)}
-              sx={{
-                border: '1px solid',
-                borderColor: rightDockOpen ? 'var(--wb-selection-border)' : 'var(--wb-rule-strong)',
-                bgcolor: rightDockOpen ? 'var(--wb-selection)' : 'var(--wb-surface)',
-                color: rightDockOpen ? 'var(--wb-accent)' : 'var(--wb-muted)',
-              }}
-            >
-              <PanelRight size={16} />
-            </IconButton>
-          </Tooltip>
+          <PanelToggle side="right" name="execution dock" open={rightDockOpen} onToggle={() => setRightDockOpen(!rightDockOpen)} />
         </Stack>
       </Box>
 
       {/* 3-Pane Resizable Tasks & Results Body */}
-      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
-        <Group orientation="horizontal" style={{ width: '100%', height: '100%' }}>
-          {/* Left Pane: Task Queue & Execution History */}
-          <Panel defaultSize={285} minSize={230} maxSize={390}>
-            <Box
-              sx={{
-                height: '100%',
-                bgcolor: 'var(--wb-surface)',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-              }}
-            >
-              <Box
-                sx={{
-                  minHeight: 'var(--wb-panel-header)',
-                  px: 'var(--wb-inset)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  borderBottom: '1px solid var(--wb-rule)',
-                }}
-              >
-                <Typography variant="h3">Task Queue</Typography>
-                <span className="wb-pill tabular-nums">{filteredTasks.length}</span>
-              </Box>
-
-              <Stack spacing={1} sx={{ p: 'var(--wb-inset)', borderBottom: '1px solid var(--wb-rule)' }}>
-                <FormInput
-                  value={taskSearch}
-                  onChange={(e) => setTaskSearch(e.target.value)}
-                  ariaLabel="Search tasks"
-                  placeholder="e.g., DNA_Purity"
-                  startIcon={<Search size={14} aria-hidden="true" />}
-                />
-                <FormSelect<'ALL' | EnumTaskStatus>
-                  value={taskStatusFilter}
-                  ariaLabel="Filter task status"
-                  onChange={(val) => {
-                    setTaskStatusFilter(val === 'ALL' ? 'ALL' : (Number(val) as EnumTaskStatus));
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflowX: 'auto', overflowY: 'hidden' }}>
+        <ResizeGroup
+          {...panels.groupProps}
+          style={{
+            minWidth: 400 + (panels.leftOpen ? 230 + spacing.shell.splitterLine : 0)
+              + (rightDockOpen ? 245 + spacing.shell.splitterLine : 0),
+            width: '100%',
+            height: '100%',
+          }}
+        >
+          {panels.leftOpen && (
+            <>
+              {/* Left Pane: Task Queue & Execution History */}
+              <Panel panelRef={panels.left} groupResizeBehavior="preserve-pixel-size" defaultSize={285} minSize={230} maxSize={390}>
+                <Box
+                  sx={{
+                    height: '100%',
+                    bgcolor: 'var(--wb-surface)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'hidden',
                   }}
                 >
-                  <MenuItem value="ALL">All Statuses</MenuItem>
-                  <MenuItem value={EnumTaskStatus.InProgress}>Running</MenuItem>
-                  <MenuItem value={EnumTaskStatus.Complete}>Complete</MenuItem>
-                  <MenuItem value={EnumTaskStatus.Reviewed}>Reviewed</MenuItem>
-                  <MenuItem value={EnumTaskStatus.Approved}>Approved</MenuItem>
-                  <MenuItem value={EnumTaskStatus.Aborted}>Aborted</MenuItem>
-                </FormSelect>
-              </Stack>
-
-              <Box sx={{ flex: 1, overflowY: 'auto', p: 0.75 }}>
-                {filteredTasks.length === 0 ? (
-                  <Box sx={{ p: 2, textAlign: 'center' }}>
-                    <Typography variant="body2" color="text.secondary">
-                      No matching tasks
-                    </Typography>
+                  <Box
+                    sx={{
+                      minHeight: spacing.shell.muiTabMin + spacing.border,
+                      flexShrink: 0,
+                      px: 'var(--wb-inset)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      borderBottom: '1px solid var(--wb-rule-header)',
+                    }}
+                  >
+                    <Typography variant="h3">Task Queue</Typography>
+                    <span className="wb-pill tabular-nums">{filteredTasks.length}</span>
                   </Box>
-                ) : (
-                  <List dense disablePadding aria-label="Tasks list">
-                    {filteredTasks.map((task) => {
-                      const selected = activeTask?.id === task.id;
-                      return (
-                        <ListItemButton
-                          key={task.id}
-                          selected={selected}
-                          onClick={() => selectTask(task.id)}
-                          sx={{
-                            position: 'relative',
-                            flexDirection: 'column',
-                            alignItems: 'stretch',
-                            gap: 0.6,
-                            borderRadius: 'var(--wb-radius)',
-                            mb: 0.5,
-                            p: 1,
-                            border: '1px solid',
-                            borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule)',
-                            bgcolor: selected ? 'var(--wb-selection)' : 'var(--wb-surface)',
-                            '&.Mui-selected': {
-                              bgcolor: 'var(--wb-selection)',
-                              '&:hover': { bgcolor: 'var(--wb-selection)' },
-                            },
-                            '&::before': selected
-                              ? {
-                                  content: '""',
-                                  position: 'absolute',
-                                  left: 0,
-                                  top: 6,
-                                  bottom: 6,
-                                  width: 2,
-                                  borderRadius: 1,
-                                  bgcolor: 'var(--wb-accent)',
-                                }
-                              : undefined,
-                          }}
-                        >
-                          <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Typography
-                              variant="body2"
-                              noWrap
+
+                  <Stack spacing={1} sx={{ p: 'var(--wb-inset)', borderBottom: '1px solid var(--wb-rule-subtle)' }}>
+                    <FormInput
+                      value={taskSearch}
+                      onChange={(e) => setTaskSearch(e.target.value)}
+                      ariaLabel="Search tasks"
+                      placeholder="e.g., DNA_Purity"
+                      startIcon={<Search size={14} aria-hidden="true" />}
+                    />
+                    <FormSelect<'ALL' | EnumTaskStatus>
+                      value={taskStatusFilter}
+                      ariaLabel="Filter task status"
+                      onChange={(val) => {
+                        setTaskStatusFilter(val === 'ALL' ? 'ALL' : (Number(val) as EnumTaskStatus));
+                      }}
+                    >
+                      <MenuItem value="ALL">All Statuses</MenuItem>
+                      <MenuItem value={EnumTaskStatus.InProgress}>Running</MenuItem>
+                      <MenuItem value={EnumTaskStatus.Complete}>Complete</MenuItem>
+                      <MenuItem value={EnumTaskStatus.Reviewed}>Reviewed</MenuItem>
+                      <MenuItem value={EnumTaskStatus.Approved}>Approved</MenuItem>
+                      <MenuItem value={EnumTaskStatus.Aborted}>Aborted</MenuItem>
+                    </FormSelect>
+                  </Stack>
+
+                  <Box sx={{ flex: 1, overflowY: 'auto', p: 0.75 }}>
+                    {filteredTasks.length === 0 ? (
+                      <Box sx={{ p: 2, textAlign: 'center' }}>
+                        <Typography variant="body2" color="text.secondary">
+                          No matching tasks
+                        </Typography>
+                      </Box>
+                    ) : (
+                      <List dense disablePadding aria-label="Tasks list">
+                        {filteredTasks.map((task) => {
+                          const selected = activeTask?.id === task.id;
+                          return (
+                            <ListItemButton
+                              key={task.id}
+                              selected={selected}
+                              onClick={() => selectTask(task.id)}
                               sx={{
-                                fontWeight: 600,
-                                color: selected ? 'var(--wb-accent)' : 'var(--wb-text)',
-                                minWidth: 0,
+                                position: 'relative',
+                                flexDirection: 'column',
+                                alignItems: 'stretch',
+                                gap: 0.6,
+                                borderRadius: 'var(--wb-radius)',
+                                mb: 0.5,
+                                p: 1,
+                                border: '1px solid',
+                                borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule-subtle)',
+                                bgcolor: selected ? 'var(--wb-selection)' : 'var(--wb-surface)',
+                                '&.Mui-selected': {
+                                  bgcolor: 'var(--wb-selection)',
+                                  '&:hover': { bgcolor: 'var(--wb-selection)' },
+                                },
+                                '&::before': selected
+                                  ? {
+                                      content: '""',
+                                      position: 'absolute',
+                                      left: 0,
+                                      top: 6,
+                                      bottom: 6,
+                                      width: 2,
+                                      borderRadius: 1,
+                                      bgcolor: 'var(--wb-accent)',
+                                    }
+                                  : undefined,
                               }}
                             >
-                              {task.dto.name}
-                            </Typography>
-                            <TaskStatusBadge status={task.dto.status} />
-                          </Stack>
+                              <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                                <Typography
+                                  variant="body2"
+                                  noWrap
+                                  sx={{
+                                    fontWeight: 600,
+                                    color: selected ? 'var(--wb-accent)' : 'var(--wb-text)',
+                                    minWidth: 0,
+                                  }}
+                                >
+                                  {task.dto.name}
+                                </Typography>
+                                <TaskStatusBadge status={task.dto.status} />
+                              </Stack>
 
-                          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                            <MethodTypeBadge type={task.methodType} />
-                            <Typography variant="caption" color="text.secondary" noWrap>
-                              {task.instrumentSubType}
-                            </Typography>
-                          </Stack>
+                              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                                <MethodTypeBadge type={task.methodType} />
+                                <Typography variant="caption" color="text.secondary" noWrap>
+                                  {task.instrumentSubType}
+                                </Typography>
+                              </Stack>
 
-                          {task.dto.status === EnumTaskStatus.InProgress && (
-                            <LinearProgress
-                              variant="determinate"
-                              value={task.progress}
-                              sx={{ height: 4, borderRadius: 2 }}
-                            />
-                          )}
+                              {task.dto.status === EnumTaskStatus.InProgress && (
+                                <LinearProgress
+                                  variant="determinate"
+                                  value={task.progress}
+                                  sx={{ height: 4, borderRadius: 2 }}
+                                />
+                              )}
 
-                          <Stack
-                            direction="row"
-                            sx={{ justifyContent: 'space-between', alignItems: 'center' }}
-                            className="tabular-nums"
-                          >
-                            <Typography variant="caption" color="text.secondary">
-                              {task.completedSamples}/{task.totalSamples} samples
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary" className="wb-mono">
-                              {formatEpoch(task.dto.updatedAt ?? task.dto.createdAt)}
-                            </Typography>
-                          </Stack>
-                        </ListItemButton>
-                      );
-                    })}
-                  </List>
-                )}
-              </Box>
-            </Box>
-          </Panel>
+                              <Stack
+                                direction="row"
+                                sx={{ justifyContent: 'space-between', alignItems: 'center' }}
+                                className="tabular-nums"
+                              >
+                                <Typography variant="caption" color="text.secondary">
+                                  {task.completedSamples}/{task.totalSamples} samples
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" className="wb-mono">
+                                  {formatEpoch(task.dto.updatedAt ?? task.dto.createdAt)}
+                                </Typography>
+                              </Stack>
+                            </ListItemButton>
+                          );
+                        })}
+                      </List>
+                    )}
+                  </Box>
+                </Box>
+              </Panel>
 
-          <ResizeHandle />
+              <ResizeHandle />
+            </>
+          )}
 
           {/* Center Pane: Container-Query Multi-Table Results + Spectrum & Peak Table */}
-          <Panel minSize={460}>
+          <Panel minSize={400}>
             <Box
               sx={{
                 height: '100%',
@@ -511,7 +511,7 @@ export default function TasksWorkspace() {
           {rightDockOpen && (
             <>
               <ResizeHandle />
-              <Panel defaultSize={300} minSize={245} maxSize={420}>
+              <Panel panelRef={panels.right} groupResizeBehavior="preserve-pixel-size" defaultSize={300} minSize={245} maxSize={420}>
                 <Box
                   sx={{
                     height: '100%',
@@ -521,15 +521,15 @@ export default function TasksWorkspace() {
                     overflow: 'hidden',
                   }}
                 >
-                  <Box sx={{ borderBottom: '1px solid var(--wb-rule)', px: 0.75 }}>
+                  <Box sx={{ borderBottom: '1px solid var(--wb-rule-header)', bgcolor: 'var(--wb-subtle)', flexShrink: 0 }}>
                     <Tabs
+                      variant="fullWidth"
                       value={rightDockTab}
                       onChange={(_, v: 'logs' | 'routing') => setRightDockTab(v)}
                       aria-label="Task inspector tabs"
                       sx={{
-                        minHeight: 34,
                         '& .MuiTab-root': {
-                          minHeight: 34,
+                          minWidth: 0,
                           py: 0.5,
                           px: 1,
                           fontSize: typography.labelSm.fontSize,
@@ -605,10 +605,9 @@ export default function TasksWorkspace() {
                                     ? 'warning'
                                     : 'info';
                             return (
-                              <Paper
+                              <Box
                                 key={entry.id}
-                                variant="outlined"
-                                sx={{ p: 1, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}
+                                sx={{ pb: 0.75, overflowWrap: 'anywhere', '&:not(:last-child)': { borderBottom: '1px solid var(--wb-rule-subtle)' } }}
                               >
                                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.25 }}>
                                   <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
@@ -624,7 +623,7 @@ export default function TasksWorkspace() {
                                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                                   {entry.message}
                                 </Typography>
-                              </Paper>
+                              </Box>
                             );
                           })}
                         </Stack>
@@ -692,7 +691,7 @@ export default function TasksWorkspace() {
               </Panel>
             </>
           )}
-        </Group>
+        </ResizeGroup>
       </Box>
 
       <RunTaskDialog

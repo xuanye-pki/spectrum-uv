@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Divider,
-  IconButton,
   List,
   ListItemButton,
   ListItemText,
@@ -12,12 +11,11 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { Group, Panel } from 'react-resizable-panels';
+import { Panel } from 'react-resizable-panels';
 import {
   ArrowLeft,
   CheckCircle2,
   Lock,
-  PanelRight,
   Play,
   Redo2,
   Save,
@@ -33,7 +31,9 @@ import {
 } from '@/schemas/methodSchema';
 import { getValidationIssuesWithPendingDraft, useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { MethodStatusBadge, MethodTypeBadge } from '@/components/common/StatusBadge';
-import { ResizeHandle } from '@/components/common/ResizeHandle';
+import { spacing } from '@/theme/designTokens';
+import { useWorkspacePanels } from '@/components/common/useWorkspacePanels';
+import { PanelToggle, ResizeGroup, ResizeHandle } from '@/components/common/ResizeHandle';
 import { FormatTableWorkspace } from './FormatTableWorkspace';
 import { RightContextDock } from './RightContextDock';
 import { SampleTableSection } from './sections/SampleTableSection';
@@ -76,6 +76,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
     [method, referenceSpectra, equationVarDrafts]
   );
   const draft = useWorkbenchStore(s => s.formatDrafts[method.id]);
+  const panels = useWorkspacePanels('editor', rightDockOpen, !draft);
   if (draft) return <FormatTableWorkspace key={method.id} method={method} draft={draft} />;
 
   const isQuant = method.methodType === 'ScanningQuant' || method.methodType === 'WavelengthQuant';
@@ -233,7 +234,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           px: 'var(--wb-inset)',
           py: 0.75,
           bgcolor: 'var(--wb-surface)',
-          borderBottom: '1px solid var(--wb-rule)',
+          borderBottom: '1px solid var(--wb-rule-header)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -242,6 +243,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
         }}
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <PanelToggle side="left" name="method sections" open={panels.leftOpen} onToggle={panels.toggleLeft} />
           <Button
             variant="outlined"
             color="inherit"
@@ -260,7 +262,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           <MethodStatusBadge status={method.status} />
         </Stack>
 
-        <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', ml: 'auto', justifyContent: 'flex-end' }}>
           <Tooltip title="Undo (Ctrl+Z)">
             <span>
               <Button
@@ -358,21 +360,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             Start acquisition (F5)
           </Button>
 
-          <Tooltip title={rightDockOpen ? 'Hide inspector dock' : 'Show inspector dock'}>
-            <IconButton
-              aria-label={rightDockOpen ? 'Hide inspector dock' : 'Show inspector dock'}
-              aria-pressed={rightDockOpen}
-              onClick={() => setRightDockOpen(!rightDockOpen)}
-              sx={{
-                border: '1px solid',
-                borderColor: rightDockOpen ? 'var(--wb-selection-border)' : 'var(--wb-rule-strong)',
-                bgcolor: rightDockOpen ? 'var(--wb-selection)' : 'var(--wb-surface)',
-                color: rightDockOpen ? 'var(--wb-accent)' : 'var(--wb-muted)',
-              }}
-            >
-              <PanelRight size={16} />
-            </IconButton>
-          </Tooltip>
+          <PanelToggle side="right" name="inspector dock" open={rightDockOpen} onToggle={() => setRightDockOpen(!rightDockOpen)} />
         </Stack>
       </Box>
 
@@ -383,7 +371,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           sx={{
             borderRadius: 0,
             py: 0.25,
-            borderBottom: '1px solid var(--wb-rule)',
+            borderBottom: '1px solid var(--wb-rule-header)',
             bgcolor: 'var(--wb-info-bg)',
             color: 'var(--wb-text)',
             '& .MuiAlert-icon': { color: 'var(--wb-info)' },
@@ -395,105 +383,116 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
 
       {/* Resizable 3-Pane Workbench Body */}
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflowX: 'auto', overflowY: 'hidden' }}>
-        <Group orientation="horizontal" style={{ minWidth: rightDockOpen ? 850 : 585, width: '100%', height: '100%' }}>
-          {/* Left Navigation Tree */}
-          <Panel defaultSize={220} minSize={175} maxSize={300}>
-            <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-              <Box
-                sx={{
-                  minHeight: 'var(--wb-panel-header)',
-                  px: 'var(--wb-inset)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  borderBottom: '1px solid var(--wb-rule)',
-                }}
-              >
-                <Typography variant="h3">Method Sections</Typography>
-              </Box>
-              <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
-                <Stack spacing={1.5}>
-                  {navGroups.map((group) => (
-                    <Box key={group.title}>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
-                        {group.title}
-                      </Typography>
-                      <List dense disablePadding>
-                        {group.items.map((it) => {
-                          const selected = activeSection === it.id;
-                          const secIssues = issues.filter((iss) => iss.section === it.id).length;
-                          return (
-                            <ListItemButton
-                              key={it.id}
-                              selected={selected}
-                              aria-current={selected ? 'page' : undefined}
-                              onClick={() => setActiveSection(it.id)}
-                              sx={{
-                                position: 'relative',
-                                borderRadius: 'var(--wb-radius)',
-                                mb: 0.25,
-                                py: 0.5,
-                                px: 1,
-                                color: selected ? 'var(--wb-accent)' : 'var(--wb-text)',
-                                '&.Mui-selected': {
-                                  bgcolor: 'var(--wb-selection)',
-                                  color: 'var(--wb-accent)',
-                                  '&:hover': { bgcolor: 'var(--wb-selection)' },
-                                },
-                                '&::before': selected
-                                  ? {
-                                      content: '""',
-                                      position: 'absolute',
-                                      left: 0,
-                                      top: 5,
-                                      bottom: 5,
-                                      width: 2,
-                                      borderRadius: 1,
-                                      bgcolor: 'var(--wb-accent)',
-                                    }
-                                  : undefined,
-                              }}
-                            >
-                              <ListItemText
-                                primary={it.label}
-                                slotProps={{ primary: { sx: { overflowWrap: 'anywhere', fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
-                              />
-                              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                                {secIssues > 0 && (
-                                  <Box
-                                    title={`${secIssues} validation issue(s)`}
-                                    sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'var(--wb-danger)' }}
+        <ResizeGroup
+          {...panels.groupProps}
+          style={{
+            minWidth: 400 + (panels.leftOpen ? 185 : 0) + (rightDockOpen ? 265 : 0),
+            width: '100%',
+            height: '100%',
+          }}
+        >
+          {panels.leftOpen && (
+            <>
+              {/* Left Navigation Tree */}
+              <Panel panelRef={panels.left} groupResizeBehavior="preserve-pixel-size" defaultSize={220} minSize={175} maxSize={300}>
+                <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                  <Box
+                    sx={{
+                      minHeight: spacing.shell.muiTabMin + spacing.border,
+                      px: 'var(--wb-inset)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      borderBottom: '1px solid var(--wb-rule-header)',
+                    }}
+                  >
+                    <Typography variant="h3">Method Sections</Typography>
+                  </Box>
+                  <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
+                    <Stack spacing={1.5}>
+                      {navGroups.map((group) => (
+                        <Box key={group.title}>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
+                            {group.title}
+                          </Typography>
+                          <List dense disablePadding>
+                            {group.items.map((it) => {
+                              const selected = activeSection === it.id;
+                              const secIssues = issues.filter((iss) => iss.section === it.id).length;
+                              return (
+                                <ListItemButton
+                                  key={it.id}
+                                  selected={selected}
+                                  aria-current={selected ? 'page' : undefined}
+                                  onClick={() => setActiveSection(it.id)}
+                                  sx={{
+                                    position: 'relative',
+                                    borderRadius: 'var(--wb-radius)',
+                                    mb: 0.25,
+                                    py: 0.5,
+                                    px: 1,
+                                    color: selected ? 'var(--wb-accent)' : 'var(--wb-text)',
+                                    '&.Mui-selected': {
+                                      bgcolor: 'var(--wb-selection)',
+                                      color: 'var(--wb-accent)',
+                                      '&:hover': { bgcolor: 'var(--wb-selection)' },
+                                    },
+                                    '&::before': selected
+                                      ? {
+                                          content: '""',
+                                          position: 'absolute',
+                                          left: 0,
+                                          top: 5,
+                                          bottom: 5,
+                                          width: 2,
+                                          borderRadius: 1,
+                                          bgcolor: 'var(--wb-accent)',
+                                        }
+                                      : undefined,
+                                  }}
+                                >
+                                  <ListItemText
+                                    primary={it.label}
+                                    slotProps={{ primary: { sx: { overflowWrap: 'anywhere', fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
                                   />
-                                )}
-                                {it.badge !== undefined && (
-                                  <Box
-                                    className="tabular-nums"
-                                    sx={{
-                                      px: 0.75,
-                                      borderRadius: 'var(--wb-radius)',
-                                      fontSize: 11,
-                                      fontWeight: 500,
-                                      border: '1px solid',
-                                      borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule)',
-                                      bgcolor: selected ? 'var(--wb-surface)' : 'var(--wb-subtle)',
-                                      color: selected ? 'var(--wb-accent)' : 'var(--wb-muted)',
-                                    }}
-                                  >
-                                    {it.badge}
-                                  </Box>
-                                )}
-                              </Stack>
-                            </ListItemButton>
-                          );
-                        })}
-                      </List>
-                    </Box>
-                  ))}
-                </Stack>
-              </Box>
-            </Box>
-          </Panel>
+                                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                                    {secIssues > 0 && (
+                                      <Box
+                                        title={`${secIssues} validation issue(s)`}
+                                        sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'var(--wb-danger)' }}
+                                      />
+                                    )}
+                                    {it.badge !== undefined && (
+                                      <Box
+                                        className="tabular-nums"
+                                        sx={{
+                                          px: 0.75,
+                                          borderRadius: 'var(--wb-radius)',
+                                          fontSize: 11,
+                                          fontWeight: 500,
+                                          border: '1px solid',
+                                          borderColor: selected ? 'var(--wb-selection-border)' : 'var(--wb-rule)',
+                                          bgcolor: selected ? 'var(--wb-surface)' : 'var(--wb-subtle)',
+                                          color: selected ? 'var(--wb-accent)' : 'var(--wb-muted)',
+                                        }}
+                                      >
+                                        {it.badge}
+                                      </Box>
+                                    )}
+                                  </Stack>
+                                </ListItemButton>
+                              );
+                            })}
+                          </List>
+                        </Box>
+                      ))}
+                    </Stack>
+                  </Box>
+                </Box>
+              </Panel>
 
-          <ResizeHandle />
+              <ResizeHandle />
+            </>
+          )}
 
           {/* Central Main Editor Canvas */}
           <Panel minSize={400}>
@@ -534,7 +533,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
           {rightDockOpen && (
             <>
               <ResizeHandle />
-              <Panel defaultSize={320} minSize={260} maxSize={460}>
+              <Panel panelRef={panels.right} groupResizeBehavior="preserve-pixel-size" defaultSize={320} minSize={260} maxSize={460}>
                 <RightContextDock
                   method={method}
                   activeSection={activeSection}
@@ -544,7 +543,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
               </Panel>
             </>
           )}
-        </Group>
+        </ResizeGroup>
       </Box>
     </Box>
   );

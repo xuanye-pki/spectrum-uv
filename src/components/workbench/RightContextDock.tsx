@@ -99,7 +99,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
 
   return (
     <Box sx={{ height: '100%', bgcolor: 'var(--wb-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <Box sx={{ borderBottom: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)', px: 0.25 }}>
+      <Box sx={{ borderBottom: '1px solid var(--wb-rule-header)', bgcolor: 'var(--wb-subtle)', px: 0.25 }}>
         <Tabs
           value={rightDockTab}
           onChange={(_, v: RightDockTab) => setRightDockTab(v)}

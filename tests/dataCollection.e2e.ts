@@ -45,7 +45,6 @@ test('range, save paths, scan speed and cycle validation agree', async ({ page }
   await end.fill('195');
   await expect(page.getByText('3 cycles · Est. total: —')).toBeVisible();
   await end.fill('400');
-  await button('Collapse system navigation').click();
   const modeGroup = page.getByRole('group', { name: 'Cycle Mode' });
   const cycleLayout = async () => {
     const [field, group] = await Promise.all([count.boundingBox(), modeGroup.boundingBox()]);
@@ -54,6 +53,7 @@ test('range, save paths, scan speed and cycle validation agree', async ({ page }
   };
   // Switching from one card per row to two makes each card narrower.
   await expect.poll(cycleLayout).toBe('inline');
+  await button('Collapse system navigation').click();
   await page.setViewportSize({ width: 1560, height: 900 });
   await expect.poll(cycleLayout).toBe('stacked');
   await page.screenshot({ path: info.outputPath('narrow-cycles.png'), animations: 'disabled' });

@@ -6,6 +6,7 @@ import { colors, radii, spacing, typography } from './designTokens';
 export interface GridThemeOverrides {
   rowHeight?: number;
   headerHeight?: number;
+  wrapperBorder?: boolean;
 }
 
 /**
@@ -24,6 +25,7 @@ export function useWorkbenchGridTheme(overrides?: GridThemeOverrides) {
         backgroundColor: color.surface,
         foregroundColor: color.onSurface,
         borderColor: color.border,
+        rowBorder: { color: 'var(--wb-rule-subtle)' },
         headerBackgroundColor: color.canvas,
         headerTextColor: color.onSurface,
         selectedRowBackgroundColor: color.accentSurface,
@@ -35,6 +37,7 @@ export function useWorkbenchGridTheme(overrides?: GridThemeOverrides) {
         headerFontWeight: typography.labelSm.fontWeight,
         headerHeight: overrides?.headerHeight ?? density.gridHeader,
         rowHeight: overrides?.rowHeight ?? density.gridRow,
+        wrapperBorder: overrides?.wrapperBorder ?? true,
         wrapperBorderRadius: radii.none,
         cellHorizontalPaddingScale: 0.85,
       }),

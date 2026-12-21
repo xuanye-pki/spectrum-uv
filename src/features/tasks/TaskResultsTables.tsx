@@ -112,7 +112,7 @@ export function TaskResultsTables({
   onTableChange,
   onSelectRowKey,
 }: TaskResultsTablesProps) {
-  const gridTheme = useWorkbenchGridTheme();
+  const gridTheme = useWorkbenchGridTheme({ wrapperBorder: false });
   const gridApiRef = useRef<GridApi | null>(null);
   const [showTempCols, setShowTempCols] = useState(true);
   const [sampleTypeFilter, setSampleTypeFilter] = useState<'ALL' | 'Sample' | 'Control' | 'Blank'>('ALL');
@@ -140,7 +140,7 @@ export function TaskResultsTables({
   // Keep AG Grid selection synchronized when selection originates from the Spectrum Chart
   useEffect(() => {
     const api = gridApiRef.current;
-    if (!api || !selectedRowKey || isCustomTable) return;
+    if (!api || api.isDestroyed() || !selectedRowKey || isCustomTable) return;
     api.forEachNode((node) => {
       const data = node.data as TaskResultRow | undefined;
       if (!data) return;
@@ -418,7 +418,7 @@ export function TaskResultsTables({
       {/* 6-Table Result Switcher */}
       <Box
         sx={{
-          borderBottom: '1px solid var(--wb-rule)',
+          borderBottom: '1px solid var(--wb-rule-header)',
           bgcolor: 'var(--wb-subtle)',
           px: 0.75,
         }}
@@ -496,7 +496,7 @@ export function TaskResultsTables({
         sx={{
           px: 1.25,
           py: 0.65,
-          borderBottom: '1px solid var(--wb-rule)',
+          borderBottom: '1px solid var(--wb-rule-header)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',

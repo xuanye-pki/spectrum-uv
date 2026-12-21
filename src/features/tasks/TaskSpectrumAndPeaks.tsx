@@ -57,7 +57,7 @@ export function TaskSpectrumAndPeaks({
   onSelectRowKey,
   onSelectPeakKey,
 }: TaskSpectrumAndPeaksProps) {
-  const gridTheme = useWorkbenchGridTheme();
+  const gridTheme = useWorkbenchGridTheme({ wrapperBorder: false });
   const peakGridApiRef = useRef<GridApi | null>(null);
   const [viewMode, setViewMode] = useState<'overlay' | 'selected'>('overlay');
   const [showRaw, setShowRaw] = useState(true);
@@ -122,7 +122,7 @@ export function TaskSpectrumAndPeaks({
   // Sync Peak Table AG Grid selection when a peak marker is clicked on the chart
   useEffect(() => {
     const api = peakGridApiRef.current;
-    if (!api) return;
+    if (!api || api.isDestroyed()) return;
     api.forEachNode((node) => {
       const data = node.data as PeakGridRow | undefined;
       if (!data) return;
@@ -280,7 +280,7 @@ export function TaskSpectrumAndPeaks({
             minHeight: 'var(--wb-panel-header)',
             px: 'var(--wb-inset)',
             py: 0.5,
-            borderBottom: '1px solid var(--wb-rule)',
+            borderBottom: '1px solid var(--wb-rule-header)',
             bgcolor: 'var(--wb-subtle)',
             display: 'flex',
             alignItems: 'center',
@@ -372,7 +372,7 @@ export function TaskSpectrumAndPeaks({
             minHeight: 'var(--wb-panel-header)',
             px: 'var(--wb-inset)',
             py: 0.5,
-            borderBottom: '1px solid var(--wb-rule)',
+            borderBottom: '1px solid var(--wb-rule-header)',
             bgcolor: 'var(--wb-subtle)',
             display: 'flex',
             alignItems: 'center',

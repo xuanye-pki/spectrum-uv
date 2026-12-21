@@ -1,11 +1,10 @@
 import { Box, Button, FormControlLabel, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
-import { Activity, Menu, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Activity, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function TopTelemetryBar() {
   const alignEnabled = useWorkbenchStore((s) => s.alignEnabled);
   const setAlignEnabled = useWorkbenchStore((s) => s.setAlignEnabled);
-  const toggleSidebarCollapsed = useWorkbenchStore((s) => s.toggleSidebarCollapsed);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const toggleThemeMode = useWorkbenchStore((s) => s.toggleThemeMode);
   const density = useWorkbenchStore((s) => s.density);
@@ -31,18 +30,6 @@ export function TopTelemetryBar() {
       }}
     >
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
-        <Tooltip title="Toggle system navigation (Ctrl+B)">
-          <IconButton
-            size="small"
-            color="inherit"
-            onClick={toggleSidebarCollapsed}
-            aria-label="Toggle system navigation"
-            sx={{ color: 'var(--wb-text)' }}
-          >
-            <Menu size={16} />
-          </IconButton>
-        </Tooltip>
-
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
           <Box
             aria-hidden="true"
@@ -63,10 +50,6 @@ export function TopTelemetryBar() {
           </Box>
           <Typography variant="subtitle1" noWrap sx={{ fontSize: 14, fontWeight: 600 }}>
             Spectrum UV
-          </Typography>
-          <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.6 }} />
-          <Typography variant="body2" color="text.secondary" noWrap sx={{ display: { xs: 'none', sm: 'block' } }}>
-            UV-Vis Workbench
           </Typography>
         </Stack>
 

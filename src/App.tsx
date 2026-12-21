@@ -60,6 +60,8 @@ export default function App() {
       '--wb-subtle': color.surfaceSubtle,
       '--wb-chrome': color.chrome,
       '--wb-rule': color.border,
+      '--wb-rule-header': 'color-mix(in srgb, var(--wb-rule) 85%, var(--wb-surface))',
+      '--wb-rule-subtle': 'color-mix(in srgb, var(--wb-rule) 65%, var(--wb-surface))',
       '--wb-rule-strong': color.borderStrong,
       '--wb-text': color.onSurface,
       '--wb-muted': color.textSecondary,

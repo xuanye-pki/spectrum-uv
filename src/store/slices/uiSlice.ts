@@ -77,29 +77,35 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
   },
 
   closeMethodTab: (id) => {
+    get().closeMethodTabs([id]);
+  },
+
+  closeMethodTabs: (ids) => {
     const state = get();
-    const draft = state.formatDrafts[id];
-    if (
-      draft &&
-      JSON.stringify(draft) !== JSON.stringify(state.methods.find((m) => m.id === id)?.tableFormat)
-    ) {
-      set({ activeTab: id });
+    const blocked = ids.find((id) => {
+      const draft = state.formatDrafts[id];
+      return draft && JSON.stringify(draft) !== JSON.stringify(state.methods.find((m) => m.id === id)?.tableFormat);
+    });
+    if (blocked !== undefined) {
+      set({ activeTab: blocked });
       state.notify('Apply or cancel table changes before closing', 'warning');
-      return;
+      return false;
     }
     set((s) => {
-      const openTabs = s.openTabs.filter((t) => t !== id);
-      const activeTab = s.activeTab === id ? (openTabs[openTabs.length - 1] ?? 'explorer') : s.activeTab;
+      const closing = new Set(ids);
+      const openTabs = s.openTabs.filter((t) => t === 'explorer' || !closing.has(t));
+      const activeTab = openTabs.includes(s.activeTab) ? s.activeTab : (openTabs.at(-1) ?? 'explorer');
       const wavelengthDrafts = { ...s.wavelengthDrafts };
-      delete wavelengthDrafts[id];
-      return {
-        openTabs,
-        activeTab,
-        wavelengthDrafts,
-        equationVarDrafts: removeEquationVarDraftsForMethod(s.equationVarDrafts, id),
-        formatDrafts: { ...s.formatDrafts, [id]: undefined },
-      };
+      const formatDrafts = { ...s.formatDrafts };
+      let equationVarDrafts = s.equationVarDrafts;
+      for (const id of closing) {
+        delete wavelengthDrafts[id];
+        delete formatDrafts[id];
+        equationVarDrafts = removeEquationVarDraftsForMethod(equationVarDrafts, id);
+      }
+      return { openTabs, activeTab, wavelengthDrafts, equationVarDrafts, formatDrafts };
     });
+    return true;
   },
 
   setActiveSection: (sec) => {

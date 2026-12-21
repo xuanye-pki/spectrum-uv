@@ -8,6 +8,24 @@ afterEach(() => {
   useWorkbenchStore.setState(initialSnapshot);
 });
 
+test('a pending table draft blocks the entire tab close operation', () => {
+  const store = useWorkbenchStore.getState;
+  const { tableFormat } = store().methods.find((method) => method.id === 101)!;
+  const draft = { ...tableFormat, columns: tableFormat.columns.slice(1) };
+  store().setFormatDraft(101, draft);
+  store().setActiveTab(102);
+
+  expect(store().closeMethodTabs([102, 101])).toBe(false);
+  expect(store().openTabs).toEqual(['explorer', 101, 102]);
+  expect(store().activeTab).toBe(101);
+  expect(store().formatDrafts[101]).toEqual(draft);
+
+  store().setFormatDraft(101);
+  expect(store().closeMethodTabs([102, 101])).toBe(true);
+  expect(store().openTabs).toEqual(['explorer']);
+  expect(store().activeTab).toBe('explorer');
+});
+
 test('explorer status filter and resetExplorerFilters update store state cleanly', () => {
   const store = useWorkbenchStore.getState;
   store().setExplorerSearch('DNA');

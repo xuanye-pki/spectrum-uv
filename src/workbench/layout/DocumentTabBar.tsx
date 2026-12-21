@@ -1,5 +1,6 @@
-import { useEffect, type KeyboardEvent } from 'react';
-import { Box, IconButton } from '@mui/material';
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import { Box, IconButton, MenuItem as MenuCommand } from '@mui/material';
+import { WorkbenchContextMenu, type ContextMenuAnchor } from '@/components/common/WorkbenchContextMenu';
 import { FlaskConical, FolderKanban, Lock, X } from 'lucide-react';
 import { isMethodReadOnly } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -10,7 +11,7 @@ import { METHODS_PATH, type MenuItem } from '@/workbench/navigation/systemMenu';
 interface Props {
   current: MenuItem;
   tabs: MenuItem[];
-  onClose: (item: MenuItem) => void;
+  onClose: (items: MenuItem[]) => void;
 }
 
 export function DocumentTabBar({ current, tabs, onClose }: Props) {
@@ -19,14 +20,45 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
   const activeTab = useWorkbenchStore((s) => s.activeTab);
   const methods = useWorkbenchStore((s) => s.methods);
   const setActiveTab = useWorkbenchStore((s) => s.setActiveTab);
-  const closeMethodTab = useWorkbenchStore((s) => s.closeMethodTab);
+  const closeMethodTabs = useWorkbenchStore((s) => s.closeMethodTabs);
 
   const visibleTabs = [
     ...openTabs.filter((key) => key === 'explorer' || methods.some((m) => m.id === key)),
     ...tabs.map((item) => item.path),
   ];
   type TabKey = (typeof visibleTabs)[number];
+  const [menu, setMenu] = useState<(ContextMenuAnchor & { key: TabKey }) | null>(null);
   const selected = current.path === METHODS_PATH ? activeTab : current.path;
+  const closable = visibleTabs.filter((key) => key !== 'explorer');
+  const targetIndex = menu ? visibleTabs.indexOf(menu.key) : -1;
+  const commands = [
+    { label: 'Close', keys: closable.filter((key) => key === menu?.key) },
+    { label: 'Close Others', keys: closable.filter((key) => key !== menu?.key) },
+    { label: 'Close to the Right', keys: visibleTabs.slice(targetIndex + 1) },
+    { label: 'Close All', keys: closable },
+  ];
+
+  function closeTabs(keys: TabKey[]) {
+    setMenu(null);
+    const ids = keys.filter((key) => typeof key === 'number');
+    if (ids.length && !closeMethodTabs(ids)) {
+      if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
+      return;
+    }
+    const workspaces = tabs.filter((item) => keys.includes(item.path));
+    if (workspaces.length) onClose(workspaces);
+    if (!keys.includes(selected)) return;
+
+    const remaining = visibleTabs.filter((key) => !keys.includes(key));
+    const next = remaining.find((key) => visibleTabs.indexOf(key) > visibleTabs.indexOf(selected))
+      ?? remaining.at(-1) ?? 'explorer';
+    if (typeof next === 'number' || next === 'explorer') {
+      setActiveTab(next);
+      if (current.path !== METHODS_PATH) navigate(METHODS_PATH, { replace: true });
+    } else {
+      navigate(next, { replace: true });
+    }
+  }
 
   useEffect(() => {
     document.getElementById(`doc-tab-${selected}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -42,6 +74,11 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
   }
 
   const handleTabKeys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      setMenu({ key: visibleTabs[index], anchorEl: event.currentTarget });
+      return;
+    }
     if (visibleTabs.length === 0) return;
     const nextIndex = {
       ArrowLeft: (index + visibleTabs.length - 1) % visibleTabs.length,
@@ -94,6 +131,16 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
             <Box
               key={tabKey}
               data-selected={isSelected}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                const anchorEl = event.currentTarget.querySelector('button');
+                if (!anchorEl) return;
+                setMenu({
+                  key: tabKey,
+                  anchorEl,
+                  mousePosition: { left: event.clientX, top: event.clientY },
+                });
+              }}
               sx={{
                 display: 'flex',
                 alignItems: 'center',
@@ -170,7 +217,7 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
                   size="small"
                   aria-label={`Close ${title}`}
                   title="Close tab"
-                  onClick={() => item ? onClose(item) : method && closeMethodTab(method.id)}
+                  onClick={() => closeTabs([tabKey])}
                   sx={{
                     width: spacing.documentTab.iconButtonSize,
                     height: spacing.documentTab.iconButtonSize,
@@ -185,6 +232,13 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
           );
         })}
       </Box>
+      <WorkbenchContextMenu anchor={targetIndex >= 0 ? menu : null} onClose={() => setMenu(null)}>
+        {commands.map(({ label, keys }) => (
+          <MenuCommand key={label} disabled={!keys.length} onClick={() => closeTabs(keys)}>
+            {label}
+          </MenuCommand>
+        ))}
+      </WorkbenchContextMenu>
     </Box>
   );
 }

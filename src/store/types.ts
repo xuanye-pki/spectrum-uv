@@ -111,6 +111,7 @@ export interface UiSlice {
   setActiveTab: (tab: 'explorer' | number) => void;
   openMethodTab: (id: number) => void;
   closeMethodTab: (id: number) => void;
+  closeMethodTabs: (ids: number[]) => boolean;
   setActiveSection: (sec: WorkbenchSection) => void;
   setRightDockOpen: (v: boolean) => void;
   setRightDockTab: (tab: RightDockTab) => void;

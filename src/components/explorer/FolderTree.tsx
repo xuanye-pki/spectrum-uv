@@ -12,11 +12,11 @@ import {
   IconButton,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
   Tooltip,
   Typography,
 } from '@mui/material';
+import { WorkbenchContextMenu, type ContextMenuAnchor } from '@/components/common/WorkbenchContextMenu';
 import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine';
 import {
   draggable,
@@ -80,10 +80,8 @@ interface VisibleNodeMeta {
   parentId: string | null;
 }
 
-interface MenuState {
+interface MenuState extends ContextMenuAnchor {
   folder: MethodFolder;
-  anchorEl?: HTMLElement;
-  mousePosition?: { left: number; top: number };
 }
 
 const INDENT_STEP_PX = 12;
@@ -1012,7 +1010,8 @@ export function FolderTree({
     event.stopPropagation();
     setMenuState({
       folder,
-      mousePosition: { left: event.clientX + 2, top: event.clientY - 4 },
+      anchorEl: event.currentTarget,
+      mousePosition: { left: event.clientX, top: event.clientY },
     });
   };
 
@@ -1169,19 +1168,7 @@ export function FolderTree({
       )}
 
       {hasActions && (
-        <Menu
-          open={Boolean(menuState)}
-          onClose={closeMenu}
-          disableRestoreFocus={Boolean(renamingId)}
-          anchorEl={menuState?.anchorEl}
-          anchorReference={menuState?.mousePosition ? 'anchorPosition' : 'anchorEl'}
-          anchorPosition={menuState?.mousePosition}
-          slotProps={{
-            paper: {
-              sx: { minWidth: 168 },
-            },
-          }}
-        >
+        <WorkbenchContextMenu anchor={menuState} onClose={closeMenu}>
           {onRequestCreateSubfolder && (
             <MenuItem
               onClick={() => {
@@ -1266,7 +1253,7 @@ export function FolderTree({
               </Typography>
             </MenuItem>
           )}
-        </Menu>
+        </WorkbenchContextMenu>
       )}
     </>
   );

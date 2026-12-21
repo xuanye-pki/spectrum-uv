@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type MouseEvent } from 'react';
 import { Box, CssBaseline, GlobalStyles } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -12,6 +12,22 @@ import { AuditTrailDialog } from '@/components/dialogs/AuditTrailDialog';
 import { WorkbenchToast } from '@/components/common/WorkbenchToast';
 
 const px = (value: number) => `${value}px`;
+
+function handleContextMenu(event: MouseEvent) {
+  const { target, clientX, clientY } = event;
+  if (event.defaultPrevented || !(target instanceof Element)) return;
+  if (target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)) return;
+  if (target instanceof HTMLInputElement && ['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes(target.type)) return;
+
+  // A selection elsewhere must not enable the browser menu across the workbench.
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && selection.containsNode(target, true)) {
+    if (event.button === 0 || Array.from(selection.getRangeAt(0).getClientRects()).some(
+      (rect) => clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
+    )) return;
+  }
+  event.preventDefault();
+}
 
 export default function App() {
   const themeMode = useWorkbenchStore((s) => s.themeMode);
@@ -98,6 +114,7 @@ export default function App() {
       <GlobalStyles styles={{ ':root': { ...wbCssVars, colorScheme: themeMode } }} />
       <Box
         className="wb-shell"
+        onContextMenu={handleContextMenu}
         data-density={density}
         data-theme={themeMode}
         sx={{ colorScheme: themeMode }}

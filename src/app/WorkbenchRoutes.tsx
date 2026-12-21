@@ -1,5 +1,5 @@
 import { Activity, lazy, Suspense, useEffect, useState } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { AuditTrailWorkspace } from '@/features/audit-trail/AuditTrailWorkspace';
 import { DocumentTabBar } from '@/workbench/layout/DocumentTabBar';
 import { ModulePlaceholder } from '@/workbench/layout/ModulePlaceholder';
@@ -16,7 +16,6 @@ function Workspace({ item }: { item: MenuItem }) {
 }
 
 function Workbench({ current }: { current: MenuItem }) {
-  const navigate = useNavigate();
   const [opened, setOpened] = useState([current]);
 
   // Direct links and browser history can activate a previously closed workspace.
@@ -25,14 +24,8 @@ function Workbench({ current }: { current: MenuItem }) {
   }, [current]);
 
   const tabs = opened.filter((item) => item.path !== METHODS_PATH);
-  function close(item: MenuItem) {
-    if (item.path === METHODS_PATH) return;
-    const index = tabs.indexOf(item);
-    if (item === current) {
-      const next = tabs[index + 1] ?? tabs[index - 1];
-      navigate(next?.path ?? METHODS_PATH, { replace: true });
-    }
-    setOpened((items) => items.filter((entry) => entry !== item));
+  function close(items: MenuItem[]) {
+    setOpened((opened) => opened.filter((entry) => !items.includes(entry)));
   }
 
   return (

@@ -8,12 +8,12 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
   Stack,
   Tooltip,
   Typography,
 } from '@mui/material';
+import { WorkbenchContextMenu, type ContextMenuAnchor } from '@/components/common/WorkbenchContextMenu';
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { AgGridReact } from 'ag-grid-react';
 import {
@@ -74,10 +74,8 @@ import {
 import { FolderTree } from './FolderTree';
 import { MethodInspectorPanel } from './MethodInspectorPanel';
 
-interface RowMenuState {
+interface RowMenuState extends ContextMenuAnchor {
   method: MethodRecord;
-  anchorEl?: HTMLElement;
-  mousePosition?: { left: number; top: number };
 }
 
 function renderBreakableMethodName(name: string) {
@@ -520,15 +518,14 @@ export function MethodsExplorer() {
     (event: CellContextMenuEvent<MethodRecord>) => {
       if (!event.data) return;
       const mouseEvent = event.event as globalThis.MouseEvent | null;
-      if (mouseEvent) {
-        mouseEvent.preventDefault();
-      }
+      const cell = mouseEvent?.target instanceof Element ? mouseEvent.target.closest<HTMLElement>('.ag-cell') : null;
+      if (!mouseEvent || !cell) return;
+      mouseEvent.preventDefault();
       setExplorerSelectedId(event.data.id);
       setRowMenuState({
         method: event.data,
-        mousePosition: mouseEvent
-          ? { left: mouseEvent.clientX + 2, top: mouseEvent.clientY - 4 }
-          : undefined,
+        anchorEl: cell,
+        mousePosition: { left: mouseEvent.clientX, top: mouseEvent.clientY },
       });
     },
     [setExplorerSelectedId]
@@ -1171,16 +1168,7 @@ export function MethodsExplorer() {
       </Group>
 
       {/* Method Row Context / Actions Menu */}
-      <Menu
-        open={Boolean(rowMenuState)}
-        onClose={() => setRowMenuState(null)}
-        anchorEl={rowMenuState?.anchorEl}
-        anchorReference={rowMenuState?.mousePosition ? 'anchorPosition' : 'anchorEl'}
-        anchorPosition={rowMenuState?.mousePosition}
-        slotProps={{
-          paper: { sx: { minWidth: 176 } },
-        }}
-      >
+      <WorkbenchContextMenu anchor={rowMenuState} onClose={() => setRowMenuState(null)}>
         <MenuItem
           onClick={() => {
             const target = activeMenuMethod;
@@ -1260,7 +1248,7 @@ export function MethodsExplorer() {
             slotProps={{ primary: { sx: { fontSize: 12.5, color: 'inherit' } } }}
           />
         </MenuItem>
-      </Menu>
+      </WorkbenchContextMenu>
 
       <CreateFolderDialog
         open={createDialogState.open}

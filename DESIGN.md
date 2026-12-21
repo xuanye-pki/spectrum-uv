@@ -305,6 +305,14 @@ Use the scientific series palette exclusively for plotted curves and markers—n
 - **Peak detection threshold**: `violet` (`#8057B8` light / `#B38CE6` dark), `1.5px` dotted.
 - **Detected peak markers**: `rose` (`#C24170` light / `#E66B98` dark) scatter with `surface` halo.
 
+## Context Menus
+
+Use [WorkbenchContextMenu](src/components/common/WorkbenchContextMenu.tsx) for non-modal row and tree actions. A second right-click on another target must immediately replace the menu and its action target. Outside clicks dismiss the menu. Escape returns focus to the invoking control.
+
+Workspace tabs use the same menu. Close commands follow visible tab order and always keep the Methods library pinned. Disable commands with no eligible tabs. Check all targeted table drafts before closing any tabs.
+
+The workbench shell suppresses the browser context menu by default. Preserve native editing commands in text and numeric inputs, text areas, and editable content. Allow copying when the menu is invoked on selected text. Component menus take precedence and must support the Context Menu key and Shift+F10.
+
 ## Typography and Scientific Precision
 
 - Use the local font fallback stack (`Noto Sans SC`, system UI) and monospace (`Cascadia Mono`, `Consolas`) for formulas, revision tags, and timestamps.

@@ -42,6 +42,15 @@ export default function App() {
     document.documentElement.style.colorScheme = themeMode;
   }, [themeMode]);
 
+  // Initialize instrument fleet & default connection at workbench startup so Methods AutoZero
+  // and global status indicators work immediately without visiting /instrument first.
+  useEffect(() => {
+    const store = useWorkbenchStore.getState();
+    if (!store.instrumentsLoaded) {
+      void store.loadInstruments();
+    }
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {

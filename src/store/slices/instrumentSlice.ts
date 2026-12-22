@@ -313,6 +313,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     sipperControl: null,
     stirrerSpeed: null,
     ipvSetups: [],
+    pendingIpvResultByInstrument: {},
     instrumentCommandLogs: [],
     instrumentBusy: false,
     selfCheckRunning: false,
@@ -1288,7 +1289,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       );
       const svc = getWorkbenchServices().instruments;
       const res = await safeServiceCall(
-        () => svc.performIpv(instrumentId, setupName, signedTicket),
+        () => svc.performIpv(instrumentId, setupName, signedTicket, performId),
         'IPV execution failed'
       );
       if (!res.ok || !res.data) {
@@ -1302,10 +1303,38 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         });
         return { ok: false, error: errMsg };
       }
-      // Record actual IPV outcome & audit BEFORE refreshing the instrument list
+      const status = res.data.ipvStatus;
+      if (!signedTicket) {
+        // Two-stage flow: retain pending unsigned result in store until Save Results (ES) succeeds
+        // or the operator explicitly discards it. Do not overwrite persisted signed ipvStatus yet.
+        set((state) => ({
+          pendingIpvResultByInstrument: {
+            ...state.pendingIpvResultByInstrument,
+            [instrumentId]: {
+              performId,
+              instrumentId,
+              setupName,
+              status,
+              completedAt: nowIsoTimestamp(),
+              sessionId: connectionSessionId,
+            },
+          },
+        }));
+        get().appendInstrumentLog({
+          category: 'Self-Check',
+          command: 'Perform IPV',
+          outcome: status === 'Pass' ? 'success' : status === 'Fail' ? 'error' : 'warning',
+          detail: `${setupName} (${performId}) — ${status} (Pending Signature)`,
+        });
+        get().notify(
+          `IPV "${setupName}" completed (${status}). Sign to save verified results.`,
+          status === 'Fail' ? 'warning' : 'info'
+        );
+        return { ok: true, performId, status, instrument: res.data };
+      }
+      // Legacy direct signed call: record actual IPV outcome & audit BEFORE refreshing the instrument list
       // so a secondary refresh failure can never drop the completed verification record.
       upsertInstrumentRecord(res.data);
-      const status = res.data.ipvStatus;
       get().addAuditLog(
         'IPV Performed',
         res.data.displayName,
@@ -1361,6 +1390,11 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         return false;
       }
       upsertInstrumentRecord(res.data);
+      set((state) => {
+        const nextPending = { ...state.pendingIpvResultByInstrument };
+        delete nextPending[instrumentId];
+        return { pendingIpvResultByInstrument: nextPending };
+      });
       get().addAuditLog(
         'IPV_RESULTS_SAVE',
         res.data.displayName,
@@ -1376,6 +1410,23 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       get().notify(`IPV "${setupName}" results saved (${status})`, status === 'Fail' ? 'warning' : 'success');
       await refreshInstrumentsSilently();
       return true;
+    },
+
+    discardPendingIpvResult: (instrumentId: string, reason?: string) => {
+      const pending = get().pendingIpvResultByInstrument[instrumentId];
+      if (!pending) return;
+      const inst = get().instruments.find((i) => i.id === instrumentId);
+      set((state) => {
+        const nextPending = { ...state.pendingIpvResultByInstrument };
+        delete nextPending[instrumentId];
+        return { pendingIpvResultByInstrument: nextPending };
+      });
+      get().addAuditLog(
+        'IPV_RESULT_DISCARDED',
+        inst?.displayName ?? instrumentId,
+        `Discarded unsigned "${pending.setupName}" (${pending.performId} · ${pending.status})${reason ? ` — ${reason}` : ''}`
+      );
+      get().notify(`Discarded unsigned IPV result (${pending.performId})`, 'info');
     },
   };
 };

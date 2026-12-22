@@ -70,7 +70,11 @@ export function BottomStatusBar() {
           noWrap
           sx={{ color: 'inherit', display: { xs: 'none', lg: 'block' } }}
         >
-          {activeMethod && !formatting ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start' : 'Ctrl+B Sidebar'}
+          {activeMethod && !formatting
+            ? selfCheckRunning || instrumentStateUnknown
+              ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar'
+              : 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start'
+            : 'Ctrl+B Sidebar'}
         </Typography>
       </Stack>
 

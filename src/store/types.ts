@@ -335,6 +335,15 @@ export type InstrumentControlStateKey =
   | 'stirrer'
   | 'ipv';
 
+export interface PendingIpvResult {
+  performId: string;
+  instrumentId: string;
+  setupName: string;
+  status: InstrumentRecord['ipvStatus'];
+  completedAt: string;
+  sessionId: number;
+}
+
 export interface InstrumentSlice {
   instruments: InstrumentRecord[];
   instrumentsLoaded: boolean;
@@ -356,6 +365,7 @@ export interface InstrumentSlice {
   sipperControl: SipperControlSetting | null;
   stirrerSpeed: StirrerSpeed | null;
   ipvSetups: InstrumentIpvSetup[];
+  pendingIpvResultByInstrument: Record<string, PendingIpvResult>;
   instrumentCommandLogs: InstrumentCommandLogEntry[];
   instrumentBusy: boolean;
   selfCheckRunning: boolean;
@@ -437,6 +447,7 @@ export interface InstrumentSlice {
     signedTicket?: SignedTicket,
     expectedSessionId?: number
   ) => Promise<boolean>;
+  discardPendingIpvResult: (instrumentId: string, reason?: string) => void;
 }
 
 export type WorkbenchStoreState = UiSlice &

@@ -122,6 +122,8 @@ export default function InstrumentWorkspace() {
   const setDefaultIpvSetup = useWorkbenchStore((s) => s.setDefaultIpvSetup);
   const performIpv = useWorkbenchStore((s) => s.performIpv);
   const saveIpvResult = useWorkbenchStore((s) => s.saveIpvResult);
+  const discardPendingIpvResult = useWorkbenchStore((s) => s.discardPendingIpvResult);
+  const pendingIpvResultByInstrument = useWorkbenchStore((s) => s.pendingIpvResultByInstrument);
   const preAlignWavelengthByInstrument = useWorkbenchStore((s) => s.preAlignWavelengthByInstrument);
   const requestESign = useWorkbenchStore((s) => s.requestESign);
 
@@ -132,7 +134,7 @@ export default function InstrumentWorkspace() {
   const [editingInstrument, setEditingInstrument] = useState<InstrumentRecord | null>(null);
   const [selfCheckOpen, setSelfCheckOpen] = useState(false);
   const [lampTarget, setLampTarget] = useState<InstrumentRecord | null>(null);
-  const [ipvTarget, setIpvTarget] = useState<InstrumentRecord | null>(null);
+  const [ipvTargetId, setIpvTargetId] = useState<string | null>(null);
   const [switchTarget, setSwitchTarget] = useState<InstrumentRecord | null>(null);
   const [disconnectTarget, setDisconnectTarget] = useState<InstrumentRecord | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<InstrumentRecord | null>(null);
@@ -165,6 +167,10 @@ export default function InstrumentWorkspace() {
   const connectedInstrument = useMemo(
     () => instruments.find((i) => i.id === connectedInstrumentId) ?? null,
     [instruments, connectedInstrumentId]
+  );
+  const ipvTarget = useMemo(
+    () => (ipvTargetId ? instruments.find((i) => i.id === ipvTargetId) ?? null : null),
+    [instruments, ipvTargetId]
   );
 
   const selectedInstrument = useMemo(
@@ -738,7 +744,7 @@ export default function InstrumentWorkspace() {
                     )
                   }
                   onLampAfterSelfCheck={() => setLampTarget(selectedInstrument)}
-                  onConfigureIpv={() => setIpvTarget(selectedInstrument)}
+                  onConfigureIpv={() => setIpvTargetId(selectedInstrument.id)}
                   onOpenSection={setInstrumentSection}
                   onEdit={() => openEditDialog(selectedInstrument)}
                 />
@@ -1052,8 +1058,9 @@ export default function InstrumentWorkspace() {
         open={ipvTarget !== null}
         instrument={ipvTarget}
         setups={ipvSetups}
+        pendingResult={ipvTarget ? pendingIpvResultByInstrument[ipvTarget.id] ?? null : null}
         canPerform={Boolean(ipvTarget && ipvTarget.id === connectedInstrumentId && !isControlInterlocked)}
-        onClose={() => setIpvTarget(null)}
+        onClose={() => setIpvTargetId(null)}
         onSetDefault={async (setupName) => {
           if (!ipvTarget) return;
           await setDefaultIpvSetup(ipvTarget.id, setupName);
@@ -1093,6 +1100,10 @@ export default function InstrumentWorkspace() {
               );
             },
           });
+        }}
+        onDiscardPending={() => {
+          if (!ipvTarget) return;
+          discardPendingIpvResult(ipvTarget.id);
         }}
       />
 

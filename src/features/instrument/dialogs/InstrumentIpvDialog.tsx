@@ -9,21 +9,17 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { ClipboardCheck, Play, Save, Star } from 'lucide-react';
+import { ClipboardCheck, Play, Save, Star, Trash2 } from 'lucide-react';
 import type { InstrumentIpvSetup, InstrumentRecord } from '@/contracts';
+import type { PendingIpvResult } from '@/store/types';
 import { FormField, FormSelect } from '@/components/form';
 import { InstrumentIpvBadge } from '../InstrumentBadges';
-
-interface PendingIpvResult {
-  performId: string;
-  setupName: string;
-  status: InstrumentRecord['ipvStatus'];
-}
 
 interface InstrumentIpvDialogProps {
   open: boolean;
   instrument: InstrumentRecord | null;
   setups: InstrumentIpvSetup[];
+  pendingResult: PendingIpvResult | null;
   canPerform?: boolean;
   onClose: () => void;
   onSetDefault: (setupName: string | null) => Promise<void>;
@@ -38,30 +34,33 @@ interface InstrumentIpvDialogProps {
     setupName: string,
     status: InstrumentRecord['ipvStatus']
   ) => void;
+  onDiscardPending: () => void;
 }
 
 export function InstrumentIpvDialog({
   open,
   instrument,
   setups,
+  pendingResult,
   canPerform = true,
   onClose,
   onSetDefault,
   onPerform,
   onRequestSaveResult,
+  onDiscardPending,
 }: InstrumentIpvDialogProps) {
   const titleId = useId();
   const [selectedName, setSelectedName] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [performing, setPerforming] = useState(false);
-  const [pendingResult, setPendingResult] = useState<PendingIpvResult | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
     if (!open || !instrument) return;
-    setSelectedName(instrument.defaultIpvName ?? setups[0]?.name ?? '');
-    setPendingResult(null);
+    setSelectedName(pendingResult?.setupName ?? instrument.defaultIpvName ?? setups[0]?.name ?? '');
     setPerforming(false);
-  }, [open, instrument?.id, setups]);
+    setConfirmDiscard(false);
+  }, [open, instrument?.id, pendingResult?.performId, setups]);
 
   if (!instrument) return null;
 
@@ -87,7 +86,7 @@ export function InstrumentIpvDialog({
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {instrument.displayName}
           </Typography>
-          <InstrumentIpvBadge status={pendingResult?.status ?? instrument.ipvStatus} />
+          <InstrumentIpvBadge status={instrument.ipvStatus} />
         </Stack>
 
         <FormField
@@ -121,28 +120,67 @@ export function InstrumentIpvDialog({
                   : 'warning'
             }
           >
-            Result: <strong>{pendingResult.status}</strong> ({pendingResult.performId}). Sign to save verified results.
+            Pending Signature — Result: <strong>{pendingResult.status}</strong> ({pendingResult.performId}).
+            Sign to save verified results.
+          </Alert>
+        )}
+
+        {pendingResult && confirmDiscard && (
+          <Alert
+            severity="warning"
+            action={
+              <Stack direction="row" spacing={0.5}>
+                <Button size="small" color="inherit" onClick={() => setConfirmDiscard(false)}>
+                  Keep
+                </Button>
+                <Button
+                  size="small"
+                  color="error"
+                  variant="contained"
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    onDiscardPending();
+                  }}
+                >
+                  Confirm Discard
+                </Button>
+              </Stack>
+            }
+          >
+            Discard unsigned result ({pendingResult.performId})? This will be logged in Audit Trail.
           </Alert>
         )}
       </DialogContent>
 
       <DialogActions sx={{ px: 2, py: 1.25, justifyContent: 'space-between' }}>
-        <Button
-          variant="outlined"
-          color="inherit"
-          startIcon={<Star size={14} />}
-          disabled={busy || !selectedName || pendingResult !== null}
-          onClick={async () => {
-            setSaving(true);
-            try {
-              await onSetDefault(isSelectedDefault ? null : selectedName);
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          {isSelectedDefault ? 'Clear Default' : 'Set Default'}
-        </Button>
+        {pendingResult ? (
+          <Button
+            variant="outlined"
+            color="error"
+            startIcon={<Trash2 size={14} />}
+            disabled={busy || confirmDiscard}
+            onClick={() => setConfirmDiscard(true)}
+          >
+            Discard Result
+          </Button>
+        ) : (
+          <Button
+            variant="outlined"
+            color="inherit"
+            startIcon={<Star size={14} />}
+            disabled={busy || !selectedName}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await onSetDefault(isSelectedDefault ? null : selectedName);
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            {isSelectedDefault ? 'Clear Default' : 'Set Default'}
+          </Button>
+        )}
 
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" color="inherit" disabled={busy} onClick={onClose}>
@@ -169,14 +207,7 @@ export function InstrumentIpvDialog({
               onClick={async () => {
                 setPerforming(true);
                 try {
-                  const res = await onPerform(selectedName);
-                  if (res.ok && res.performId && res.status) {
-                    setPendingResult({
-                      performId: res.performId,
-                      setupName: selectedName,
-                      status: res.status,
-                    });
-                  }
+                  await onPerform(selectedName);
                 } finally {
                   setPerforming(false);
                 }

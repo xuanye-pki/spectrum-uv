@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getInstrumentCapabilities } from '@/contracts';
+import { EnumTaskStatus, getInstrumentCapabilities } from '@/contracts';
 import {
   HttpInstrumentService,
   LocalInstrumentService,
@@ -963,5 +963,142 @@ describe('Instrument Store & HTTP Round-2 Regression Guards', () => {
 
     useWorkbenchStore.getState().setFormatDraft(firstMethod.id, undefined);
     expect(useWorkbenchStore.getState().getBlockedMethodTabClose([firstMethod.id])).toBeNull();
+  });
+
+  it('aborts pending task if instrument enters unverified state while saveTask() is in flight (R8 P1-01)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const services = getWorkbenchServices();
+    const beforeCount = useWorkbenchStore.getState().tasks.length;
+    const origSave = services.tasks.saveTask.bind(services.tasks);
+
+    let releaseSave!: () => void;
+    vi.spyOn(services.tasks, 'saveTask').mockImplementation(async (req) => {
+      const created = await origSave(req);
+      await new Promise<void>((resolve) => {
+        releaseSave = resolve;
+      });
+      return created;
+    });
+    const updateStatusSpy = vi.spyOn(services.tasks, 'updateTaskStatus');
+
+    const firstMethodId = useWorkbenchStore.getState().methods[0].id;
+    const runPromise = useWorkbenchStore.getState().runMethodAsTask(firstMethodId);
+
+    await vi.waitFor(() => expect(releaseSave).toBeTypeOf('function'));
+    useWorkbenchStore.setState({ instrumentStateUnknown: true });
+    releaseSave();
+
+    const res = await runPromise;
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('unverified');
+    expect(useWorkbenchStore.getState().tasks.length).toBe(beforeCount);
+    expect(updateStatusSpy).toHaveBeenCalledWith(expect.any(Number), EnumTaskStatus.Aborted);
+  });
+
+  it('persists pending IPV result across failed save and validates performId & HTTP contract (R8 P1-02, P1-03)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const services = getWorkbenchServices();
+    const sessionId = useWorkbenchStore.getState().connectionSessionId;
+
+    const perf = await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', undefined, undefined, undefined, sessionId);
+    expect(perf.ok).toBe(true);
+    expect(useWorkbenchStore.getState().pendingIpvResultByInstrument['local-lambda-365-plus']?.performId).toBe(
+      perf.performId
+    );
+
+    // Reject unknown performId and wrong instrumentId in LocalInstrumentService
+    const wrongIdRes = await services.instruments.saveIpvResult(
+      'local-lambda-365-plus',
+      'ipv-nonexistent',
+      'EP Wavelength Accuracy',
+      'ticket-x'
+    );
+    expect(wrongIdRes.ok).toBe(false);
+
+    const wrongInstRes = await services.instruments.saveIpvResult(
+      'local-lambda-35-peak',
+      perf.performId!,
+      'EP Wavelength Accuracy',
+      'ticket-x'
+    );
+    expect(wrongInstRes.ok).toBe(false);
+
+    // Failed save preserves pending result for retry
+    const saveFailSpy = vi
+      .spyOn(services.instruments, 'saveIpvResult')
+      .mockResolvedValueOnce({ ok: false, error: 'Server timeout' });
+    const firstTry = await useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf.performId!,
+        'EP Wavelength Accuracy',
+        perf.status!,
+        'qa_lead',
+        'Retry test',
+        'ticket-1',
+        sessionId
+      );
+    expect(firstTry).toBe(false);
+    expect(useWorkbenchStore.getState().pendingIpvResultByInstrument['local-lambda-365-plus']).toBeDefined();
+    saveFailSpy.mockRestore();
+
+    // Retry succeeds and clears pending result; duplicate save is rejected
+    const secondTry = await useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf.performId!,
+        'EP Wavelength Accuracy',
+        perf.status!,
+        'qa_lead',
+        'Retry test',
+        'ticket-2',
+        sessionId
+      );
+    expect(secondTry).toBe(true);
+    expect(useWorkbenchStore.getState().pendingIpvResultByInstrument['local-lambda-365-plus']).toBeUndefined();
+
+    const dupRes = await services.instruments.saveIpvResult(
+      'local-lambda-365-plus',
+      perf.performId!,
+      'EP Wavelength Accuracy',
+      'ticket-dup'
+    );
+    expect(dupRes.ok).toBe(false);
+
+    // HTTP adapter sends same performGuid to perform and TouchUI savesetupresult endpoint
+    const calls: Array<{ url: string; body: string }> = [];
+    const httpServices = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async (input, init) => {
+        calls.push({ url: String(input), body: String(init?.body ?? '') });
+        return new Response(
+          JSON.stringify({ id: 'inst-1', displayName: 'L365', ipvStatus: 'Pass' }),
+          { status: 200 }
+        );
+      },
+    });
+    await httpServices.instruments.performIpv('inst-1', 'EP IPV', undefined, 'guid-42');
+    await httpServices.instruments.saveIpvResult('inst-1', 'guid-42', 'EP IPV', 'es-ticket-42');
+    expect(calls[0].url).toContain('/api/datastorage/ipv/perform');
+    expect(JSON.parse(calls[0].body).performGuid).toBe('guid-42');
+    expect(calls[1].url).toContain('/api/datastorage/ipv/savesetupresult');
+    expect(JSON.parse(calls[1].body).performGuid).toBe('guid-42');
+  });
+
+  it('blocks top-bar Align when Manual Control has unsaved draft (R8 P2-01)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    useWorkbenchStore.setState({ instrumentManualDirty: true, alignEnabled: false });
+
+    useWorkbenchStore.getState().setAlignEnabled(true);
+    expect(useWorkbenchStore.getState().alignEnabled).toBe(false);
+    expect(useWorkbenchStore.getState().instrumentManualDirty).toBe(true);
   });
 });

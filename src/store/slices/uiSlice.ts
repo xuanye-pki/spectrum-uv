@@ -61,6 +61,10 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
       state.notify('Alignment blocked while acquisition is in progress.', 'warning');
       return;
     }
+    if (state.instrumentManualDirty) {
+      state.notify('Apply or reset Manual Control changes before toggling Alignment.', 'warning');
+      return;
+    }
     const manual = state.manualControl;
     const connectedId = state.connectedInstrumentId;
     if (connectedId && manual && manual.alignmentMode !== v) {

@@ -62,7 +62,7 @@ export class LocalTaskService implements ITaskService {
       taskType: dto.methodInfo.methodType,
       methodType: dto.methodInfo.methodType,
       methodId: req.method.id,
-      status: EnumTaskStatus.InProgress,
+      status: EnumTaskStatus.Pending,
       instrumentSubType: req.method.instrumentSubType,
       instrumentName: req.method.instrumentSubType,
       createdAt: now,

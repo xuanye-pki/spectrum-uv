@@ -78,10 +78,11 @@ test.describe('Instrument Control Workspace E2E', () => {
     await topAlign.click();
     await expect(wlInput).toHaveValue('260');
 
-    // Unsaved Manual Control changes prompt before tab switch, survive Audit Trail round-trip,
-    // and survive right-click + Esc on another instrument
+    // Unsaved Manual Control changes disable top-bar Align (R8 P2-01), prompt before tab switch,
+    // survive Audit Trail round-trip, and survive right-click + Esc on another instrument
     await wlInput.fill('399');
     await expect(page.getByText('Modified')).toBeVisible();
+    await expect(topAlign).toBeDisabled();
 
     await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     const unsavedDialog = page.getByRole('dialog', { name: 'Unsaved Manual Changes' });
@@ -173,13 +174,29 @@ test.describe('Instrument Control Workspace E2E', () => {
     await calSignDialog.getByRole('button', { name: 'Verify & Sign' }).click();
     await expect(page.getByText('Cell Changer calibration saved')).toBeVisible();
 
-    // Two-stage IPV: Perform -> inspect result -> Save Results (ES) with cleared password (R7 P1-03)
+    // Two-stage IPV: Clear/Set Default live sync (R8 P2-03), Perform -> Cancel ES -> Reopen & Save Results (ES) (R8 P1-02)
     await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'IPV Settings', exact: true }).click();
     const ipvDialog = page.getByRole('dialog', { name: /Instrument Performance Verification/ });
     await expect(ipvDialog).toBeVisible();
+    await ipvDialog.getByRole('button', { name: 'Clear Default', exact: true }).click();
+    await expect(ipvDialog.getByRole('button', { name: 'Set Default', exact: true })).toBeVisible();
+    await ipvDialog.getByRole('button', { name: 'Set Default', exact: true }).click();
+    await expect(ipvDialog.getByRole('button', { name: 'Clear Default', exact: true })).toBeVisible();
+
     await ipvDialog.getByRole('button', { name: 'Perform', exact: true }).click();
-    await expect(ipvDialog.getByText(/Result:/)).toBeVisible();
+    await expect(ipvDialog.getByText(/Pending Signature/)).toBeVisible();
+    await ipvDialog.getByRole('button', { name: 'Save Results (ES)', exact: true }).click();
+    await expect(ipvDialog).toBeHidden();
+
+    // Cancel ES and verify reopening IPV Settings restores Pending Signature result
+    const firstSignDialog = page.getByRole('dialog');
+    await expect(firstSignDialog.getByText(/ES Electronic Signature · Save IPV Results/)).toBeVisible();
+    await firstSignDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(firstSignDialog).toBeHidden();
+
+    await page.getByRole('button', { name: 'IPV Settings', exact: true }).click();
+    await expect(ipvDialog.getByText(/Pending Signature/)).toBeVisible();
     await ipvDialog.getByRole('button', { name: 'Save Results (ES)', exact: true }).click();
     await expect(ipvDialog).toBeHidden();
 
@@ -210,5 +227,15 @@ test.describe('Instrument Control Workspace E2E', () => {
     await expect(page.getByText('Apply or cancel table changes before closing')).toBeVisible();
     await expect(page.locator('#doc-tab-\\/instrument')).toBeVisible();
     await expect(page.locator('#doc-tab-\\/audit-trail')).toBeVisible();
+  });
+
+  test('cold start on Methods enables AutoZero immediately without visiting Instrument (R8 P2-02)', async ({
+    page,
+  }) => {
+    await page.goto('/#/methods');
+    const autoZeroBtn = page.getByRole('button', { name: 'AutoZero', exact: true });
+    await expect(autoZeroBtn).toBeEnabled();
+    await autoZeroBtn.click();
+    await expect(page.getByText('AutoZero completed')).toBeVisible();
   });
 });

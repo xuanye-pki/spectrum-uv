@@ -294,7 +294,8 @@ export interface IInstrumentService {
   performIpv(
     id: string,
     setupName: string,
-    signedTicket?: SignedTicket
+    signedTicket?: SignedTicket,
+    performId?: string
   ): Promise<ServiceMutationResult<InstrumentRecord>>;
   saveIpvResult(
     id: string,
@@ -413,6 +414,7 @@ export const TOUCH_UI_ENDPOINTS = {
     lampAfterSelfCheck: '/api/datastorage/instrument/lamp-after-self-check',
     ipvSetups: '/api/datastorage/ipv/setups',
     ipvPerform: '/api/datastorage/ipv/perform',
+    ipvSaveResult: '/api/datastorage/ipv/savesetupresult',
   },
   signalR: {
     instrumentHub: '/ws/instrument/instrctrl',

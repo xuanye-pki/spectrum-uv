@@ -341,27 +341,27 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
       };
     }
 
-    // Re-verify instrument interlocks and connection session after async validation
-    // so a self-check failure, disconnect, or instrument switch cannot be bypassed.
-    const latest = get();
-    if (latest.selfCheckRunning) {
-      return { ok: false, error: 'Cannot start acquisition while System Self-Check is running.' };
-    }
-    if (latest.instrumentStateUnknown) {
-      return {
-        ok: false,
-        error: 'Instrument state is unverified. Reconnect the instrument before starting acquisition.',
-      };
-    }
-    if (
-      initialConnectedId &&
-      (latest.connectedInstrumentId !== initialConnectedId ||
-        latest.connectionSessionId !== initialSessionId)
-    ) {
-      return {
-        ok: false,
-        error: 'Instrument connection changed during method validation. Retry starting acquisition.',
-      };
+    const checkInterlock = (stage: string): string | null => {
+      const latest = get();
+      if (latest.selfCheckRunning) {
+        return 'Cannot start acquisition while System Self-Check is running.';
+      }
+      if (latest.instrumentStateUnknown) {
+        return 'Instrument state is unverified. Reconnect the instrument before starting acquisition.';
+      }
+      if (
+        initialConnectedId &&
+        (latest.connectedInstrumentId !== initialConnectedId ||
+          latest.connectionSessionId !== initialSessionId)
+      ) {
+        return `Instrument connection changed during ${stage}. Retry starting acquisition.`;
+      }
+      return null;
+    };
+
+    const postValidationError = checkInterlock('method validation');
+    if (postValidationError) {
+      return { ok: false, error: postValidationError };
     }
 
     const snapshot = deepClone(sourceMethod);
@@ -375,6 +375,17 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
     });
     if (!saved.ok || !saved.data) {
       return { ok: false, error: saved.error ?? 'Failed to create task' };
+    }
+
+    // Re-verify interlocks after async saveTask() before transitioning from Pending -> InProgress/Complete.
+    const postSaveError = checkInterlock('task creation');
+    if (postSaveError) {
+      try {
+        await taskService.updateTaskStatus(saved.data.id, EnumTaskStatus.Aborted);
+      } catch {
+        // Best-effort abort of pending task
+      }
+      return { ok: false, error: postSaveError };
     }
 
     const dto = saved.data;
@@ -411,12 +422,21 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
     }
 
     const isImmediate = options.immediate === true;
-    const finalDto: PbDtoTask = isImmediate
-      ? (await taskService.updateTaskStatus(dto.id, EnumTaskStatus.Complete)).data ?? {
-          ...dto,
-          status: EnumTaskStatus.Complete,
-        }
-      : dto;
+    const targetStatus = isImmediate ? EnumTaskStatus.Complete : EnumTaskStatus.InProgress;
+    const transitioned = await taskService.updateTaskStatus(dto.id, targetStatus);
+    const postStartError = checkInterlock('task startup');
+    if (postStartError) {
+      try {
+        await taskService.updateTaskStatus(dto.id, EnumTaskStatus.Aborted);
+      } catch {
+        // Best-effort abort
+      }
+      return { ok: false, error: postStartError };
+    }
+    const finalDto: PbDtoTask = transitioned.data ?? {
+      ...dto,
+      status: targetStatus,
+    };
 
     if (isImmediate) {
       initialLogs.push({

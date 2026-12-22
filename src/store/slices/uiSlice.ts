@@ -48,17 +48,30 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
   toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
 
   setAlignEnabled: (v) => {
-    set({ alignEnabled: v });
-    const manual = get().manualControl;
-    const connectedId = get().connectedInstrumentId;
-    if (connectedId && manual && manual.alignmentMode !== v) {
-      void get().applyManualControl({ ...manual, alignmentMode: v });
+    const state = get();
+    if (state.selfCheckRunning) {
+      state.notify('Alignment blocked while System Self-Check is running.', 'warning');
       return;
     }
+    if (state.instrumentStateUnknown) {
+      state.notify('Instrument state is unverified. Reconnect before toggling Alignment.', 'warning');
+      return;
+    }
+    if (state.instrumentTelemetry.instrumentStatus === 'Acquiring') {
+      state.notify('Alignment blocked while acquisition is in progress.', 'warning');
+      return;
+    }
+    const manual = state.manualControl;
+    const connectedId = state.connectedInstrumentId;
+    if (connectedId && manual && manual.alignmentMode !== v) {
+      void state.applyManualControl({ ...manual, alignmentMode: v });
+      return;
+    }
+    set({ alignEnabled: v });
     void getWorkbenchServices().telemetry.setAlignment(v).then(() => {
       set({ instrumentTelemetry: getWorkbenchServices().telemetry.getLatestRealTime() });
     });
-    get().notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
+    state.notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
   },
 
   setActiveTab: (tab) => {

@@ -41,11 +41,13 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
   function closeTabs(keys: TabKey[]) {
     setMenu(null);
     const ids = keys.filter((key) => typeof key === 'number');
-    if (ids.length && !closeMethodTabs(ids)) {
-      if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
-      return;
-    }
-    const navigateAfterClose = () => {
+    const workspaces = tabs.filter((item) => keys.includes(item.path));
+
+    const finishClose = () => {
+      if (ids.length && !closeMethodTabs(ids)) {
+        if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
+        return;
+      }
       if (!keys.includes(selected)) return;
       const remaining = visibleTabs.filter((key) => !keys.includes(key));
       const next = remaining.find((key) => visibleTabs.indexOf(key) > visibleTabs.indexOf(selected))
@@ -57,12 +59,12 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
         navigate(next, { replace: true });
       }
     };
-    const workspaces = tabs.filter((item) => keys.includes(item.path));
+
     if (workspaces.length) {
-      const closedImmediately = onClose(workspaces, navigateAfterClose);
+      const closedImmediately = onClose(workspaces, finishClose);
       if (!closedImmediately) return;
     }
-    navigateAfterClose();
+    finishClose();
   }
 
   useEffect(() => {

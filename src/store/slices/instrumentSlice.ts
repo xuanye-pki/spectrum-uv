@@ -487,7 +487,10 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
           return { ok: false, error: res.error };
         }
         const instruments = await svc.listInstruments();
-        set({ instruments, selectedInstrumentId: res.data.id });
+        set((state) => ({
+          instruments,
+          selectedInstrumentId: state.selectedInstrumentId ?? res.data!.id,
+        }));
         get().addAuditLog(
           'Instrument Registered',
           res.data.displayName,

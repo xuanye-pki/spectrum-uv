@@ -270,8 +270,9 @@ export default function InstrumentWorkspace() {
     const stepsSnapshot = [...steps];
     requestESign({
       actionLabel: 'Save Cell Changer Calibration',
+      signatureName: 'MulticellCalibrationSave',
       description: `Apply ${stepsSnapshot.length} calibrated cell positions to ${targetName}.`,
-      auditCode: 'CELL_CHANGER_CALIBRATION',
+      auditCode: 'INS_MULTICELL_CAL_SAVE',
       targetId,
       targetName,
       onConfirm: (reason, signer, signedTicket) => {
@@ -667,7 +668,7 @@ export default function InstrumentWorkspace() {
                         size="small"
                         color="inherit"
                         disabled={instrumentBusy || isInterlocked}
-                        onClick={() => void connectInstrument(connectedInstrument.id, { force: true })}
+                        onClick={() => void connectInstrument(connectedInstrument.id)}
                       >
                         Reconnect
                       </Button>
@@ -1060,8 +1061,9 @@ export default function InstrumentWorkspace() {
           const targetSession = connectionSessionId;
           requestESign({
             actionLabel: 'Perform Instrument IPV',
+            signatureName: 'IPVPerformSave',
             description: `Execute "${setupName}" on ${target.displayName}.`,
-            auditCode: 'INSTRUMENT_IPV_PERFORM',
+            auditCode: 'IPV_PERFORM_START',
             targetId: target.id,
             targetName: target.displayName,
             onConfirm: (reason, signer, signedTicket) => {

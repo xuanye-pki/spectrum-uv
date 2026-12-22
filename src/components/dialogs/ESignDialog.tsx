@@ -63,6 +63,7 @@ export function ESignDialog() {
         username: signer,
         password: pwd,
         actionLabel: activeReq.actionLabel,
+        signatureName: activeReq.signatureName,
         reason: reason.trim() || undefined,
         auditCode: activeReq.auditCode,
         targetId: activeReq.targetId,

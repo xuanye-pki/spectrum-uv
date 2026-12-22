@@ -800,8 +800,63 @@ describe('Instrument Store & HTTP Round-2 Regression Guards', () => {
     // Recovery via reconnect clears instrumentStateUnknown and restores control
     const reconnected = await useWorkbenchStore
       .getState()
-      .connectInstrument('local-lambda-365-plus', { force: true });
+      .connectInstrument('local-lambda-365-plus');
     expect(reconnected.ok).toBe(true);
     expect(useWorkbenchStore.getState().instrumentStateUnknown).toBe(false);
+  });
+
+  it('blocks task execution and top-bar Align across the workbench while instrumentStateUnknown is true (R6 P1-01)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    useWorkbenchStore.setState({ instrumentStateUnknown: true, alignEnabled: false });
+
+    const firstMethodId = useWorkbenchStore.getState().methods[0].id;
+    const runRes = await useWorkbenchStore.getState().runMethodAsTask(firstMethodId);
+    expect(runRes.ok).toBe(false);
+    expect(runRes.error).toContain('unverified');
+
+    useWorkbenchStore.getState().setAlignEnabled(true);
+    expect(useWorkbenchStore.getState().alignEnabled).toBe(false);
+    expect(useWorkbenchStore.getState().instrumentTelemetry.wavelengthNm).toBe(260);
+  });
+
+  it('sends separate TouchUI signatureName in HttpAuthService and preserves selection on registerInstrument (R6 P1-03, P2-01)', async () => {
+    let capturedBody = '';
+    const httpAuth = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async (_input, init) => {
+        capturedBody = String(init?.body ?? '');
+        return new Response(JSON.stringify({ ID: 902, OwnerName: 'qa_lead' }), { status: 200 });
+      },
+    });
+    await httpAuth.auth.verifyESign({
+      username: 'qa',
+      password: 'pw',
+      actionLabel: 'Save Cell Changer Calibration',
+      signatureName: 'MulticellCalibrationSave',
+      auditCode: 'INS_MULTICELL_CAL_SAVE',
+    });
+    const parsed = JSON.parse(capturedBody);
+    expect(parsed.SignatureName).toBe('MulticellCalibrationSave');
+    expect(parsed.AuditCode).toBe('INS_MULTICELL_CAL_SAVE');
+
+    // Registering a new instrument while Bench A has unsaved edits preserves Bench A selection
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    useWorkbenchStore.setState({ instrumentManualDirty: true });
+    const prevSelected = useWorkbenchStore.getState().selectedInstrumentId;
+    const reg = await useWorkbenchStore.getState().registerInstrument({
+      displayName: 'Lambda 365+ · Bench Z',
+      subType: 'Lambda 365+',
+      connectionType: 'tcp',
+      host: '127.0.0.1',
+      port: 5070,
+      deviceSource: 'simulator',
+      accessories: [],
+    });
+    expect(reg.ok).toBe(true);
+    expect(useWorkbenchStore.getState().selectedInstrumentId).toBe(prevSelected);
+    expect(useWorkbenchStore.getState().instrumentManualDirty).toBe(true);
   });
 });

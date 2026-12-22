@@ -309,6 +309,15 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
 
   runMethodAsTask: async (methodId, options = {}) => {
     const state = get();
+    if (state.selfCheckRunning) {
+      return { ok: false, error: 'Cannot start acquisition while System Self-Check is running.' };
+    }
+    if (state.instrumentStateUnknown) {
+      return {
+        ok: false,
+        error: 'Instrument state is unverified. Reconnect the instrument before starting acquisition.',
+      };
+    }
     const sourceMethod = state.methods.find((m) => m.id === methodId);
     if (!sourceMethod) {
       return { ok: false, error: 'Selected method was not found' };

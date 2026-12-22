@@ -302,6 +302,7 @@ export interface ESignVerificationRequest {
   username: string;
   password: string;
   actionLabel: string;
+  signatureName?: string;
   reason?: string;
   signType?: number;
   auditCode?: string;

@@ -77,6 +77,7 @@ export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
 
 export interface ESignRequest {
   actionLabel: string;
+  signatureName?: string;
   description: string;
   auditCode?: string;
   targetId?: string;

@@ -342,6 +342,7 @@ export interface PendingIpvResult {
   status: InstrumentRecord['ipvStatus'];
   completedAt: string;
   sessionId: number;
+  saving?: boolean;
 }
 
 export interface InstrumentSlice {

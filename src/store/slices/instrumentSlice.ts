@@ -53,6 +53,8 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     ipv: 0,
   };
   let connectionSessionId = 0;
+  let instrumentsLoadSeq = 0;
+  let inFlightLoadPromise: Promise<void> | null = null;
 
   function bumpConnectionSession(): number {
     connectionSessionId += 1;
@@ -340,69 +342,92 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     },
 
     loadInstruments: async () => {
-      const services = getWorkbenchServices();
-      set({ instrumentLoadError: null, instrumentPartialErrors: [] });
+      if (inFlightLoadPromise) {
+        return inFlightLoadPromise;
+      }
+      const mySeq = ++instrumentsLoadSeq;
+      const startSession = connectionSessionId;
+      const run = (async () => {
+        const services = getWorkbenchServices();
+        set({ instrumentLoadError: null, instrumentPartialErrors: [] });
 
-      let instruments: InstrumentRecord[];
-      try {
-        instruments = await services.instruments.listInstruments();
-      } catch (err) {
+        let instruments: InstrumentRecord[];
+        try {
+          instruments = await services.instruments.listInstruments();
+        } catch (err) {
+          if (mySeq !== instrumentsLoadSeq || connectionSessionId !== startSession) return;
+          set({
+            instrumentsLoaded: true,
+            instrumentLoadError:
+              err instanceof Error ? err.message : 'Failed to load registered instruments.',
+          });
+          return;
+        }
+
+        const auxErrors: string[] = [];
+        const [defaultRes, ipvRes] = await Promise.allSettled([
+          services.instruments.getDefaultInstrumentId(),
+          services.instruments.listIpvSetups('Lambda 365+'),
+        ]);
+
+        // Discard stale startup/reload response if a newer load or connect/disconnect occurred.
+        if (mySeq !== instrumentsLoadSeq || connectionSessionId !== startSession) {
+          return;
+        }
+
+        const defaultInstrumentId =
+          defaultRes.status === 'fulfilled' ? defaultRes.value : get().defaultInstrumentId;
+        if (defaultRes.status === 'rejected') {
+          auxErrors.push('Default instrument preference could not be loaded.');
+        }
+        const ipvSetups = ipvRes.status === 'fulfilled' ? ipvRes.value : get().ipvSetups;
+        if (ipvRes.status === 'rejected') {
+          auxErrors.push('IPV setup catalog could not be loaded.');
+        }
+
+        const connected = instruments.find((i) => i.status === 'connected') ?? null;
+        const prevConnectedId = get().connectedInstrumentId;
+        const prevSelected = get().selectedInstrumentId;
+        const selectedInstrumentId =
+          (prevSelected && instruments.some((i) => i.id === prevSelected) ? prevSelected : null) ??
+          connected?.id ??
+          instruments[0]?.id ??
+          null;
+
         set({
+          instruments,
           instrumentsLoaded: true,
-          instrumentLoadError:
-            err instanceof Error ? err.message : 'Failed to load registered instruments.',
+          defaultInstrumentId,
+          ipvSetups,
+          connectedInstrumentId: connected?.id ?? null,
+          selectedInstrumentId,
+          instrumentPartialErrors: auxErrors,
+          instrumentSection: connected
+            ? get().instrumentSection === 'fleet'
+              ? 'overview'
+              : get().instrumentSection
+            : 'fleet',
         });
-        return;
-      }
 
-      const auxErrors: string[] = [];
-      const [defaultRes, ipvRes] = await Promise.allSettled([
-        services.instruments.getDefaultInstrumentId(),
-        services.instruments.listIpvSetups('Lambda 365+'),
-      ]);
-
-      const defaultInstrumentId =
-        defaultRes.status === 'fulfilled' ? defaultRes.value : get().defaultInstrumentId;
-      if (defaultRes.status === 'rejected') {
-        auxErrors.push('Default instrument preference could not be loaded.');
-      }
-      const ipvSetups = ipvRes.status === 'fulfilled' ? ipvRes.value : get().ipvSetups;
-      if (ipvRes.status === 'rejected') {
-        auxErrors.push('IPV setup catalog could not be loaded.');
-      }
-
-      const connected = instruments.find((i) => i.status === 'connected') ?? null;
-      const prevSelected = get().selectedInstrumentId;
-      const selectedInstrumentId =
-        (prevSelected && instruments.some((i) => i.id === prevSelected) ? prevSelected : null) ??
-        connected?.id ??
-        instruments[0]?.id ??
-        null;
-
-      set({
-        instruments,
-        instrumentsLoaded: true,
-        defaultInstrumentId,
-        ipvSetups,
-        connectedInstrumentId: connected?.id ?? null,
-        selectedInstrumentId,
-        instrumentPartialErrors: auxErrors,
-        instrumentSection: connected
-          ? get().instrumentSection === 'fleet'
-            ? 'overview'
-            : get().instrumentSection
-          : 'fleet',
-      });
-
-      if (connected) {
-        if (get().connectedInstrumentId !== connected.id || connectionSessionId === 0) {
-          const nextSession = bumpConnectionSession();
-          set({ connectionSessionId: nextSession });
+        if (connected) {
+          if (prevConnectedId !== connected.id || connectionSessionId === 0) {
+            const nextSession = bumpConnectionSession();
+            set({ connectionSessionId: nextSession });
+          }
+          if (get().telemetryConnectionState !== 'connected') {
+            await get().connectInstrumentTelemetry(connected.id);
+          }
+          await loadControlState(connected.id);
         }
-        if (get().telemetryConnectionState !== 'connected') {
-          await get().connectInstrumentTelemetry(connected.id);
+      })();
+
+      inFlightLoadPromise = run;
+      try {
+        await run;
+      } finally {
+        if (inFlightLoadPromise === run) {
+          inFlightLoadPromise = null;
         }
-        await loadControlState(connected.id);
       }
     },
 
@@ -1280,6 +1305,11 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         get().notify(msg, 'warning');
         return { ok: false, error: msg };
       }
+      if (get().pendingIpvResultByInstrument[instrumentId]?.saving) {
+        const msg = 'IPV results are currently being saved. Wait for completion before running again.';
+        get().notify(msg, 'warning');
+        return { ok: false, error: msg };
+      }
       const performId = `ipv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const targetInst = get().instruments.find((i) => i.id === instrumentId);
       get().addAuditLog(
@@ -1373,31 +1403,76 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         get().notify(blocked, 'warning');
         return false;
       }
+      const existingPending = get().pendingIpvResultByInstrument[instrumentId];
+      if (existingPending?.saving) {
+        get().notify('IPV results are already being saved.', 'warning');
+        return false;
+      }
+      const requiredSession = expectedSessionId ?? existingPending?.sessionId;
       if (
         get().connectedInstrumentId !== instrumentId ||
-        (expectedSessionId !== undefined && !isSessionActive(instrumentId, expectedSessionId))
+        (requiredSession !== undefined && !isSessionActive(instrumentId, requiredSession))
       ) {
-        get().notify('Instrument connection changed. Re-run IPV before saving results.', 'warning');
+        get().notify('Instrument connection session changed. Discard the old result and run IPV again.', 'warning');
         return false;
+      }
+      if (existingPending && existingPending.performId === performId) {
+        set((state) => ({
+          pendingIpvResultByInstrument: {
+            ...state.pendingIpvResultByInstrument,
+            [instrumentId]: { ...existingPending, saving: true },
+          },
+        }));
       }
       const svc = getWorkbenchServices().instruments;
       const res = await safeServiceCall(
         () => svc.saveIpvResult(instrumentId, performId, setupName, signedTicket),
         'Failed to save IPV results'
       );
-      if (!res.ok || !res.data) {
+
+      // Guard against stale save responses if a different performId is now pending.
+      const currentPending = get().pendingIpvResultByInstrument[instrumentId];
+      if (currentPending && currentPending.performId !== performId) {
+        return false;
+      }
+
+      if (!res.ok) {
+        if (currentPending && currentPending.performId === performId) {
+          set((state) => ({
+            pendingIpvResultByInstrument: {
+              ...state.pendingIpvResultByInstrument,
+              [instrumentId]: { ...currentPending, saving: false },
+            },
+          }));
+        }
         get().notify(res.error ?? 'Failed to save IPV results', 'error');
         return false;
       }
-      upsertInstrumentRecord(res.data);
+
+      const instRecord =
+        res.data && typeof res.data.id === 'string'
+          ? res.data
+          : get().instruments.find((i) => i.id === instrumentId) ?? null;
+
+      if (res.data && typeof res.data.id === 'string') {
+        upsertInstrumentRecord(res.data);
+      } else if (instRecord) {
+        upsertInstrumentRecord({ ...instRecord, ipvStatus: status });
+      }
+
       set((state) => {
+        const cur = state.pendingIpvResultByInstrument[instrumentId];
+        if (!cur || cur.performId !== performId) {
+          return {};
+        }
         const nextPending = { ...state.pendingIpvResultByInstrument };
         delete nextPending[instrumentId];
         return { pendingIpvResultByInstrument: nextPending };
       });
+      const displayName = instRecord?.displayName ?? instrumentId;
       get().addAuditLog(
         'IPV_RESULTS_SAVE',
-        res.data.displayName,
+        displayName,
         `${setupName} (${performId}) — ${status}${reason ? ` (${reason})` : ''}`,
         signer
       );
@@ -1415,6 +1490,10 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     discardPendingIpvResult: (instrumentId: string, reason?: string) => {
       const pending = get().pendingIpvResultByInstrument[instrumentId];
       if (!pending) return;
+      if (pending.saving) {
+        get().notify('Cannot discard IPV result while saving is in progress.', 'warning');
+        return;
+      }
       const inst = get().instruments.find((i) => i.id === instrumentId);
       set((state) => {
         const nextPending = { ...state.pendingIpvResultByInstrument };

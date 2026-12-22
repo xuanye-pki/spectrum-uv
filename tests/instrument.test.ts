@@ -1101,4 +1101,185 @@ describe('Instrument Store & HTTP Round-2 Regression Guards', () => {
     expect(useWorkbenchStore.getState().alignEnabled).toBe(false);
     expect(useWorkbenchStore.getState().instrumentManualDirty).toBe(true);
   });
+
+  it('rejects runMethodAsTask without creating task or RUN_TASK audit when updateTaskStatus fails or throws (R9 P1-01)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const services = getWorkbenchServices();
+    const beforeTasks = useWorkbenchStore.getState().tasks.length;
+    const beforeRunAudits = useWorkbenchStore
+      .getState()
+      .auditLogs.filter((l) => l.action === 'RUN_TASK').length;
+
+    const statusSpy = vi
+      .spyOn(services.tasks, 'updateTaskStatus')
+      .mockResolvedValueOnce({ ok: false, error: 'Start rejected' });
+    const firstMethodId = useWorkbenchStore.getState().methods[0].id;
+
+    const res1 = await useWorkbenchStore.getState().runMethodAsTask(firstMethodId);
+    expect(res1.ok).toBe(false);
+    expect(res1.error).toContain('Start rejected');
+    expect(useWorkbenchStore.getState().tasks.length).toBe(beforeTasks);
+    expect(
+      useWorkbenchStore.getState().auditLogs.filter((l) => l.action === 'RUN_TASK').length
+    ).toBe(beforeRunAudits);
+
+    statusSpy.mockRejectedValueOnce(new Error('Network dropped'));
+    const res2 = await useWorkbenchStore.getState().runMethodAsTask(firstMethodId);
+    expect(res2.ok).toBe(false);
+    expect(res2.error).toContain('Network dropped');
+    expect(useWorkbenchStore.getState().tasks.length).toBe(beforeTasks);
+    statusSpy.mockRestore();
+  });
+
+  it('prevents stale loadInstruments() response from overwriting a newly connected instrument (R9 P1-02)', async () => {
+    resetWorkbenchServices();
+    const services = getWorkbenchServices();
+    const initialList = await services.instruments.listInstruments();
+
+    let releaseFirstList!: (list: typeof initialList) => void;
+    const listSpy = vi.spyOn(services.instruments, 'listInstruments').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseFirstList = resolve;
+        })
+    );
+
+    const loadPromise = useWorkbenchStore.getState().loadInstruments();
+    await vi.waitFor(() => expect(releaseFirstList).toBeTypeOf('function'));
+
+    // User switches to QC-2 while initial loadInstruments is still in flight
+    const switchRes = await useWorkbenchStore.getState().connectInstrument('local-lambda-35-peak');
+    expect(switchRes.ok).toBe(true);
+    expect(useWorkbenchStore.getState().connectedInstrumentId).toBe('local-lambda-35-peak');
+
+    // Stale initial list resolves with Bench A connected — must be discarded
+    releaseFirstList(initialList);
+    await loadPromise;
+    expect(useWorkbenchStore.getState().connectedInstrumentId).toBe('local-lambda-35-peak');
+    listSpy.mockRestore();
+  });
+
+  it('locks pending IPV result during Saving and parses TouchUI BoolRes correctly (R9 P1-03, P1-04)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const services = getWorkbenchServices();
+    const sessionId = useWorkbenchStore.getState().connectionSessionId;
+
+    const perf = await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', undefined, undefined, undefined, sessionId);
+    expect(perf.ok).toBe(true);
+
+    let releaseSave!: () => void;
+    const origSave = services.instruments.saveIpvResult.bind(services.instruments);
+    vi.spyOn(services.instruments, 'saveIpvResult').mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => {
+        releaseSave = resolve;
+      });
+      return origSave(...args);
+    });
+
+    const savePromise = useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf.performId!,
+        'EP Wavelength Accuracy',
+        perf.status!,
+        'qa_lead',
+        'Verified',
+        'ticket-save',
+        sessionId
+      );
+
+    await vi.waitFor(() => expect(releaseSave).toBeTypeOf('function'));
+    expect(useWorkbenchStore.getState().pendingIpvResultByInstrument['local-lambda-365-plus']?.saving).toBe(true);
+
+    // Discard and re-perform are blocked while Saving is in flight
+    useWorkbenchStore.getState().discardPendingIpvResult('local-lambda-365-plus');
+    expect(useWorkbenchStore.getState().pendingIpvResultByInstrument['local-lambda-365-plus']).toBeDefined();
+
+    const blockedPerform = await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', undefined, undefined, undefined, sessionId);
+    expect(blockedPerform.ok).toBe(false);
+
+    releaseSave();
+    expect(await savePromise).toBe(true);
+    expect(useWorkbenchStore.getState().pendingIpvResultByInstrument['local-lambda-365-plus']).toBeUndefined();
+
+    // HTTP TouchUI BoolRes { value: false } rejects; { value: true } succeeds without malformed record
+    const httpFalse = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async () => new Response(JSON.stringify({ value: false }), { status: 200 }),
+    });
+    const falseRes = await httpFalse.instruments.saveIpvResult('inst-1', 'guid-1', 'EP IPV', 'ticket');
+    expect(falseRes.ok).toBe(false);
+
+    const httpTrue = createWorkbenchServices({
+      mode: 'http',
+      baseUrl: 'http://localhost:8080',
+      fetchImpl: async () => new Response(JSON.stringify({ value: true }), { status: 200 }),
+    });
+    const trueRes = await httpTrue.instruments.saveIpvResult('inst-1', 'guid-1', 'EP IPV', 'ticket');
+    expect(trueRes.ok).toBe(true);
+    expect(trueRes.data).toBeUndefined();
+  });
+
+  it('enforces IPV session continuity across reconnect and preserves Clear Default after save (R9 P2-02, P2-03)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    await useWorkbenchStore.getState().setDefaultIpvSetup('local-lambda-365-plus', null);
+    expect(
+      useWorkbenchStore.getState().instruments.find((i) => i.id === 'local-lambda-365-plus')?.defaultIpvName
+    ).toBeNull();
+
+    const session1 = useWorkbenchStore.getState().connectionSessionId;
+    const perf1 = await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', undefined, undefined, undefined, session1);
+    expect(perf1.ok).toBe(true);
+
+    // Save within same session succeeds and keeps defaultIpvName === null (R9 P2-03)
+    const saved1 = await useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf1.performId!,
+        'EP Wavelength Accuracy',
+        perf1.status!,
+        'qa_lead',
+        'Check',
+        'ticket-1',
+        session1
+      );
+    expect(saved1).toBe(true);
+    expect(
+      useWorkbenchStore.getState().instruments.find((i) => i.id === 'local-lambda-365-plus')?.defaultIpvName
+    ).toBeNull();
+
+    // Perform again, disconnect & reconnect same instrument -> old session save must be rejected (R9 P2-02)
+    const perf2 = await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', undefined, undefined, undefined, session1);
+    expect(perf2.ok).toBe(true);
+    await useWorkbenchStore.getState().disconnectInstrument('local-lambda-365-plus');
+    await useWorkbenchStore.getState().connectInstrument('local-lambda-365-plus');
+
+    const savedAfterReconnect = await useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf2.performId!,
+        'EP Wavelength Accuracy',
+        perf2.status!,
+        'qa_lead',
+        'Late sign',
+        'ticket-2',
+        session1
+      );
+    expect(savedAfterReconnect).toBe(false);
+  });
 });

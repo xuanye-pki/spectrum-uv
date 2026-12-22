@@ -6,9 +6,14 @@ import { AccessoryTag, InstrumentIpvBadge, InstrumentStatusBadge } from './Instr
 interface InstrumentRightDockProps {
   instrument: InstrumentRecord | null;
   isDefault: boolean;
+  hasPendingIpv?: boolean;
 }
 
-export function InstrumentRightDock({ instrument, isDefault }: InstrumentRightDockProps) {
+export function InstrumentRightDock({
+  instrument,
+  isDefault,
+  hasPendingIpv = false,
+}: InstrumentRightDockProps) {
   return (
     <Box
       sx={{
@@ -64,6 +69,18 @@ export function InstrumentRightDock({ instrument, isDefault }: InstrumentRightDo
               <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
                 <InstrumentStatusBadge status={instrument.status} verified={Boolean(instrument.verifiedAt)} />
                 <InstrumentIpvBadge status={instrument.ipvStatus} />
+                {hasPendingIpv && (
+                  <span
+                    className="wb-pill"
+                    style={{
+                      background: 'var(--wb-warning-bg)',
+                      color: 'var(--wb-warning)',
+                      borderColor: 'var(--wb-warning)',
+                    }}
+                  >
+                    Pending Signature
+                  </span>
+                )}
                 {isDefault && <span className="wb-pill">Default</span>}
               </Stack>
             </Stack>

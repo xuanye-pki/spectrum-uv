@@ -423,7 +423,38 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
 
     const isImmediate = options.immediate === true;
     const targetStatus = isImmediate ? EnumTaskStatus.Complete : EnumTaskStatus.InProgress;
-    const transitioned = await taskService.updateTaskStatus(dto.id, targetStatus);
+    let transitioned: { ok: boolean; data?: PbDtoTask; error?: string };
+    try {
+      transitioned = await taskService.updateTaskStatus(dto.id, targetStatus);
+    } catch (err) {
+      try {
+        await taskService.updateTaskStatus(dto.id, EnumTaskStatus.Aborted);
+      } catch {
+        // Best-effort abort of pending task
+      }
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to start acquisition.',
+      };
+    }
+
+    if (
+      !transitioned.ok ||
+      !transitioned.data ||
+      transitioned.data.id !== dto.id ||
+      transitioned.data.status !== targetStatus
+    ) {
+      try {
+        await taskService.updateTaskStatus(dto.id, EnumTaskStatus.Aborted);
+      } catch {
+        // Best-effort abort of pending task
+      }
+      return {
+        ok: false,
+        error: transitioned.error ?? 'Task start was rejected by the instrument service.',
+      };
+    }
+
     const postStartError = checkInterlock('task startup');
     if (postStartError) {
       try {
@@ -433,10 +464,7 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
       }
       return { ok: false, error: postStartError };
     }
-    const finalDto: PbDtoTask = transitioned.data ?? {
-      ...dto,
-      status: targetStatus,
-    };
+    const finalDto: PbDtoTask = transitioned.data;
 
     if (isImmediate) {
       initialLogs.push({
@@ -525,15 +553,44 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
             clearTaskTimers(record.id);
             return;
           }
-          const updated = await getWorkbenchServices().tasks.updateTaskStatus(
-            record.id,
-            EnumTaskStatus.Complete
-          );
-          const completedDto = updated.data ?? {
-            ...current.dto,
-            status: EnumTaskStatus.Complete,
-            updatedAt: Date.now(),
-          };
+          let updated: { ok: boolean; data?: PbDtoTask; error?: string };
+          try {
+            updated = await getWorkbenchServices().tasks.updateTaskStatus(
+              record.id,
+              EnumTaskStatus.Complete
+            );
+          } catch (err) {
+            updated = {
+              ok: false,
+              error: err instanceof Error ? err.message : 'Failed to finalize task completion.',
+            };
+          }
+          if (!updated.ok || !updated.data || updated.data.status !== EnumTaskStatus.Complete) {
+            const errMsg = updated.error ?? 'Failed to finalize task completion.';
+            set((prev) => ({
+              tasks: prev.tasks.map((task) =>
+                task.id === record.id
+                  ? {
+                      ...task,
+                      executionLogs: [
+                        ...task.executionLogs,
+                        {
+                          id: `log_${record.id}_err`,
+                          time: nowTimeStr(),
+                          level: 'negative',
+                          stage: 'Completion Error',
+                          message: errMsg,
+                        },
+                      ],
+                    }
+                  : task
+              ),
+            }));
+            get().notify(errMsg, 'error');
+            clearTaskTimers(record.id);
+            return;
+          }
+          const completedDto = updated.data;
           set((prev) => ({
             tasks: prev.tasks.map((task) =>
               task.id === record.id

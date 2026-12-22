@@ -20,6 +20,7 @@ interface InstrumentIpvDialogProps {
   instrument: InstrumentRecord | null;
   setups: InstrumentIpvSetup[];
   pendingResult: PendingIpvResult | null;
+  currentSessionId?: number;
   canPerform?: boolean;
   onClose: () => void;
   onSetDefault: (setupName: string | null) => Promise<void>;
@@ -32,7 +33,8 @@ interface InstrumentIpvDialogProps {
   onRequestSaveResult: (
     performId: string,
     setupName: string,
-    status: InstrumentRecord['ipvStatus']
+    status: InstrumentRecord['ipvStatus'],
+    runSessionId: number
   ) => void;
   onDiscardPending: () => void;
 }
@@ -42,6 +44,7 @@ export function InstrumentIpvDialog({
   instrument,
   setups,
   pendingResult,
+  currentSessionId,
   canPerform = true,
   onClose,
   onSetDefault,
@@ -66,12 +69,18 @@ export function InstrumentIpvDialog({
 
   const isSelectedDefault = Boolean(selectedName && instrument.defaultIpvName === selectedName);
   const selectedSetup = setups.find((s) => s.name === selectedName);
-  const busy = saving || performing;
+  const isSavingPending = Boolean(pendingResult?.saving);
+  const sessionExpired = Boolean(
+    pendingResult &&
+      currentSessionId !== undefined &&
+      pendingResult.sessionId !== currentSessionId
+  );
+  const busy = saving || performing || isSavingPending;
 
   return (
     <Dialog
       open={open}
-      onClose={busy ? undefined : onClose}
+      onClose={saving || performing ? undefined : onClose}
       fullWidth
       maxWidth="xs"
       aria-labelledby={titleId}
@@ -86,7 +95,12 @@ export function InstrumentIpvDialog({
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {instrument.displayName}
           </Typography>
-          <InstrumentIpvBadge status={instrument.ipvStatus} />
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            <Typography variant="caption" color="text.secondary">
+              Last Saved
+            </Typography>
+            <InstrumentIpvBadge status={instrument.ipvStatus} />
+          </Stack>
         </Stack>
 
         <FormField
@@ -113,19 +127,35 @@ export function InstrumentIpvDialog({
         {pendingResult && (
           <Alert
             severity={
-              pendingResult.status === 'Pass'
-                ? 'success'
-                : pendingResult.status === 'Fail'
-                  ? 'error'
-                  : 'warning'
+              isSavingPending
+                ? 'info'
+                : sessionExpired
+                  ? 'warning'
+                  : pendingResult.status === 'Pass'
+                    ? 'success'
+                    : pendingResult.status === 'Fail'
+                      ? 'error'
+                      : 'warning'
             }
           >
-            Pending Signature — Result: <strong>{pendingResult.status}</strong> ({pendingResult.performId}).
-            Sign to save verified results.
+            {isSavingPending ? (
+              <>
+                Saving verified result: <strong>{pendingResult.status}</strong> ({pendingResult.performId})…
+              </>
+            ) : sessionExpired ? (
+              <>
+                Latest Run: <strong>{pendingResult.status}</strong> ({pendingResult.performId}) — connection session
+                changed. Discard and re-run IPV before signing.
+              </>
+            ) : (
+              <>
+                Latest Run: <strong>{pendingResult.status}</strong> ({pendingResult.performId}) · Pending Signature.
+              </>
+            )}
           </Alert>
         )}
 
-        {pendingResult && confirmDiscard && (
+        {pendingResult && !isSavingPending && confirmDiscard && (
           <Alert
             severity="warning"
             action={
@@ -183,21 +213,21 @@ export function InstrumentIpvDialog({
         )}
 
         <Stack direction="row" spacing={1}>
-          <Button variant="outlined" color="inherit" disabled={busy} onClick={onClose}>
+          <Button variant="outlined" color="inherit" disabled={saving || performing} onClick={onClose}>
             {pendingResult ? 'Close' : 'Cancel'}
           </Button>
           {pendingResult ? (
             <Button
               variant="contained"
               startIcon={<Save size={14} />}
-              disabled={busy || !canPerform}
+              disabled={busy || !canPerform || sessionExpired}
               onClick={() => {
                 const res = pendingResult;
                 onClose();
-                onRequestSaveResult(res.performId, res.setupName, res.status);
+                onRequestSaveResult(res.performId, res.setupName, res.status, res.sessionId);
               }}
             >
-              Save Results (ES)
+              {isSavingPending ? 'Saving…' : 'Save Results (ES)'}
             </Button>
           ) : (
             <Button

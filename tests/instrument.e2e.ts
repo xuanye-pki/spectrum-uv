@@ -174,26 +174,25 @@ test.describe('Instrument Control Workspace E2E', () => {
     await calSignDialog.getByRole('button', { name: 'Verify & Sign' }).click();
     await expect(page.getByText('Cell Changer calibration saved')).toBeVisible();
 
-    // Two-stage IPV: Clear/Set Default live sync (R8 P2-03), Perform -> Cancel ES -> Reopen & Save Results (ES) (R8 P1-02)
+    // Two-stage IPV: Clear Default persists after save (R9 P2-03), Perform -> Cancel ES -> Overview shows Pending Signature (R9 P2-01) -> Reopen & Save Results (ES) (R8 P1-02)
     await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'IPV Settings', exact: true }).click();
     const ipvDialog = page.getByRole('dialog', { name: /Instrument Performance Verification/ });
     await expect(ipvDialog).toBeVisible();
     await ipvDialog.getByRole('button', { name: 'Clear Default', exact: true }).click();
     await expect(ipvDialog.getByRole('button', { name: 'Set Default', exact: true })).toBeVisible();
-    await ipvDialog.getByRole('button', { name: 'Set Default', exact: true }).click();
-    await expect(ipvDialog.getByRole('button', { name: 'Clear Default', exact: true })).toBeVisible();
 
     await ipvDialog.getByRole('button', { name: 'Perform', exact: true }).click();
     await expect(ipvDialog.getByText(/Pending Signature/)).toBeVisible();
     await ipvDialog.getByRole('button', { name: 'Save Results (ES)', exact: true }).click();
     await expect(ipvDialog).toBeHidden();
 
-    // Cancel ES and verify reopening IPV Settings restores Pending Signature result
+    // Cancel ES and verify Overview shows Pending Signature & reopening IPV Settings restores result
     const firstSignDialog = page.getByRole('dialog');
     await expect(firstSignDialog.getByText(/ES Electronic Signature · Save IPV Results/)).toBeVisible();
     await firstSignDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(firstSignDialog).toBeHidden();
+    await expect(page.getByText('Pending Signature').first()).toBeVisible();
 
     await page.getByRole('button', { name: 'IPV Settings', exact: true }).click();
     await expect(ipvDialog.getByText(/Pending Signature/)).toBeVisible();
@@ -206,6 +205,11 @@ test.describe('Instrument Control Workspace E2E', () => {
     await ipvSignDialog.getByRole('textbox', { name: 'Password' }).fill('lab-es-2026');
     await ipvSignDialog.getByRole('button', { name: 'Verify & Sign' }).click();
     await expect(page.getByText(/results saved/)).toBeVisible();
+
+    // Reopen IPV Settings and verify Clear Default was NOT silently reverted by Save Results
+    await page.getByRole('button', { name: 'IPV Settings', exact: true }).click();
+    await expect(ipvDialog.getByRole('button', { name: 'Set Default', exact: true })).toBeVisible();
+    await ipvDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   });
 
   test('Close All preserves all workspaces when Methods has a blocking format draft (R7 P2-02)', async ({

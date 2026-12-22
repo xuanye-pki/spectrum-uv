@@ -514,14 +514,30 @@ export class HttpInstrumentService implements IInstrumentService {
     setupName: string,
     signedTicket?: SignedTicket
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
-    return this.safeMutate(
-      () =>
-        this.http.post<InstrumentRecord>(
-          TOUCH_UI_ENDPOINTS.instrument.ipvSaveResult,
-          { instrumentId: id, performGuid: performId, setupName },
-          { signedTicket }
-        ),
-      'Failed to save IPV results.'
-    );
+    try {
+      const res = await this.http.post<
+        | { value?: boolean; Value?: boolean }
+        | InstrumentRecord
+      >(
+        TOUCH_UI_ENDPOINTS.instrument.ipvSaveResult,
+        { instrumentId: id, performGuid: performId, setupName },
+        { signedTicket }
+      );
+      if (res && typeof res === 'object' && ('value' in res || 'Value' in res)) {
+        const accepted = (res.value ?? res.Value) === true;
+        return accepted
+          ? { ok: true }
+          : { ok: false, error: 'Server rejected saving IPV results.' };
+      }
+      if (res && typeof res === 'object' && 'id' in res && typeof res.id === 'string' && res.id.length > 0) {
+        return { ok: true, data: res as InstrumentRecord };
+      }
+      return { ok: false, error: 'Unexpected response from IPV save endpoint.' };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to save IPV results.',
+      };
+    }
   }
 }

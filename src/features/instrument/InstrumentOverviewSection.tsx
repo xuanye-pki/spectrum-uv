@@ -27,6 +27,7 @@ interface InstrumentOverviewSectionProps {
   isConnected: boolean;
   hasOtherConnected: boolean;
   isDefault: boolean;
+  hasPendingIpv?: boolean;
   interlocked?: boolean;
   telemetry: RealTimeInstrumentTelemetry;
   peltierTelemetry: PeltierTelemetrySnapshot | null;
@@ -65,6 +66,7 @@ export function InstrumentOverviewSection({
   isConnected,
   hasOtherConnected,
   isDefault,
+  hasPendingIpv = false,
   interlocked = false,
   telemetry,
   peltierTelemetry,
@@ -117,6 +119,18 @@ export function InstrumentOverviewSection({
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.75 }}>
             <InstrumentStatusBadge status={instrument.status} verified={Boolean(instrument.verifiedAt)} />
             <InstrumentIpvBadge status={instrument.ipvStatus} />
+            {hasPendingIpv && (
+              <span
+                className="wb-pill"
+                style={{
+                  background: 'var(--wb-warning-bg)',
+                  color: 'var(--wb-warning)',
+                  borderColor: 'var(--wb-warning)',
+                }}
+              >
+                Pending Signature
+              </span>
+            )}
             {isDefault && <span className="wb-pill">Default</span>}
             {instrument.deviceSource === 'simulator' && <span className="wb-pill">Simulator</span>}
           </Stack>

@@ -731,6 +731,7 @@ export default function InstrumentWorkspace() {
                   isConnected={isSelectedConnected}
                   hasOtherConnected={Boolean(connectedInstrument && connectedInstrument.id !== selectedInstrument.id)}
                   isDefault={selectedInstrument.id === defaultInstrumentId}
+                  hasPendingIpv={Boolean(pendingIpvResultByInstrument[selectedInstrument.id])}
                   interlocked={isInterlocked}
                   telemetry={instrumentTelemetry}
                   peltierTelemetry={peltierTelemetry}
@@ -947,6 +948,9 @@ export default function InstrumentWorkspace() {
                 <InstrumentRightDock
                   instrument={selectedInstrument}
                   isDefault={selectedInstrument?.id === defaultInstrumentId}
+                  hasPendingIpv={Boolean(
+                    selectedInstrument && pendingIpvResultByInstrument[selectedInstrument.id]
+                  )}
                 />
               </Panel>
             </>
@@ -1059,6 +1063,7 @@ export default function InstrumentWorkspace() {
         instrument={ipvTarget}
         setups={ipvSetups}
         pendingResult={ipvTarget ? pendingIpvResultByInstrument[ipvTarget.id] ?? null : null}
+        currentSessionId={connectionSessionId}
         canPerform={Boolean(ipvTarget && ipvTarget.id === connectedInstrumentId && !isControlInterlocked)}
         onClose={() => setIpvTargetId(null)}
         onSetDefault={async (setupName) => {
@@ -1076,10 +1081,9 @@ export default function InstrumentWorkspace() {
             connectionSessionId
           );
         }}
-        onRequestSaveResult={(performId, setupName, status) => {
+        onRequestSaveResult={(performId, setupName, status, runSessionId) => {
           if (!ipvTarget) return;
           const target = ipvTarget;
-          const targetSession = connectionSessionId;
           requestESign({
             actionLabel: 'Save IPV Results',
             signatureName: 'IPVPerformSave',
@@ -1096,7 +1100,7 @@ export default function InstrumentWorkspace() {
                 signer,
                 reason,
                 signedTicket,
-                targetSession
+                runSessionId
               );
             },
           });

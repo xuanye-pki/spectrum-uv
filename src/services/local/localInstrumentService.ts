@@ -998,16 +998,13 @@ export class LocalInstrumentService implements IInstrumentService {
       return { ok: true, data: { ...this.clone(target), ipvStatus: outcome } };
     }
     target.ipvStatus = outcome;
-    if (!target.defaultIpvName) {
-      target.defaultIpvName = setupName;
-    }
     return { ok: true, data: this.clone(target) };
   }
 
   async saveIpvResult(
     id: string,
     performId: string,
-    setupName: string,
+    _setupName: string,
     _signedTicket?: SignedTicket
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
     const target = this.instruments.find((i) => i.id === id);
@@ -1024,9 +1021,6 @@ export class LocalInstrumentService implements IInstrumentService {
     }
     run.saved = true;
     target.ipvStatus = run.outcome;
-    if (!target.defaultIpvName) {
-      target.defaultIpvName = setupName;
-    }
     return { ok: true, data: this.clone(target) };
   }
 }

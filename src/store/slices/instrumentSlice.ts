@@ -54,10 +54,12 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
   };
   let connectionSessionId = 0;
   let instrumentsLoadSeq = 0;
+  let instrumentsListEpoch = 0;
   let inFlightLoadPromise: Promise<void> | null = null;
 
   function bumpConnectionSession(): number {
     connectionSessionId += 1;
+    instrumentsListEpoch += 1;
     return connectionSessionId;
   }
 
@@ -66,6 +68,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
   }
 
   function upsertInstrumentRecord(record: InstrumentRecord) {
+    instrumentsListEpoch += 1;
     set((state) => {
       const exists = state.instruments.some((i) => i.id === record.id);
       return {
@@ -77,8 +80,12 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
   }
 
   async function refreshInstrumentsSilently() {
+    const startEpoch = instrumentsListEpoch;
     try {
       const instruments = await getWorkbenchServices().instruments.listInstruments();
+      if (startEpoch !== instrumentsListEpoch) {
+        return;
+      }
       set({ instruments });
     } catch {
       get().notify('Instrument list refresh failed. Retry to sync latest status.', 'warning');
@@ -414,7 +421,10 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
             const nextSession = bumpConnectionSession();
             set({ connectionSessionId: nextSession });
           }
-          if (get().telemetryConnectionState !== 'connected') {
+          if (
+            get().telemetryConnectionState !== 'connected' ||
+            get().instrumentTelemetry.instrumentId !== connected.id
+          ) {
             await get().connectInstrumentTelemetry(connected.id);
           }
           await loadControlState(connected.id);
@@ -1310,6 +1320,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         get().notify(msg, 'warning');
         return { ok: false, error: msg };
       }
+      const runSessionId = connectionSessionId;
       const performId = `ipv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const targetInst = get().instruments.find((i) => i.id === instrumentId);
       get().addAuditLog(
@@ -1335,8 +1346,9 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
       const status = res.data.ipvStatus;
       if (!signedTicket) {
-        // Two-stage flow: retain pending unsigned result in store until Save Results (ES) succeeds
-        // or the operator explicitly discards it. Do not overwrite persisted signed ipvStatus yet.
+        // Two-stage flow: retain pending unsigned result bound to the original runSessionId
+        // (even if a disconnect/reconnect happened while performIpv was in flight).
+        const sessionChanged = !isSessionActive(instrumentId, runSessionId);
         set((state) => ({
           pendingIpvResultByInstrument: {
             ...state.pendingIpvResultByInstrument,
@@ -1346,7 +1358,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
               setupName,
               status,
               completedAt: nowIsoTimestamp(),
-              sessionId: connectionSessionId,
+              sessionId: runSessionId,
             },
           },
         }));
@@ -1354,11 +1366,13 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
           category: 'Self-Check',
           command: 'Perform IPV',
           outcome: status === 'Pass' ? 'success' : status === 'Fail' ? 'error' : 'warning',
-          detail: `${setupName} (${performId}) — ${status} (Pending Signature)`,
+          detail: `${setupName} (${performId}) — ${status}${sessionChanged ? ' (Session Changed)' : ' (Pending Signature)'}`,
         });
         get().notify(
-          `IPV "${setupName}" completed (${status}). Sign to save verified results.`,
-          status === 'Fail' ? 'warning' : 'info'
+          sessionChanged
+            ? `IPV "${setupName}" finished after connection changed. Discard and re-run IPV.`
+            : `IPV "${setupName}" completed (${status}). Sign to save verified results.`,
+          sessionChanged || status === 'Fail' ? 'warning' : 'info'
         );
         return { ok: true, performId, status, instrument: res.data };
       }
@@ -1404,13 +1418,18 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         return false;
       }
       const existingPending = get().pendingIpvResultByInstrument[instrumentId];
-      if (existingPending?.saving) {
+      if (!existingPending || existingPending.performId !== performId) {
+        get().notify('This IPV execution result is no longer pending and cannot be saved.', 'warning');
+        return false;
+      }
+      if (existingPending.saving) {
         get().notify('IPV results are already being saved.', 'warning');
         return false;
       }
-      const requiredSession = expectedSessionId ?? existingPending?.sessionId;
+      const requiredSession = expectedSessionId ?? existingPending.sessionId;
       if (
         get().connectedInstrumentId !== instrumentId ||
+        existingPending.sessionId !== connectionSessionId ||
         (requiredSession !== undefined && !isSessionActive(instrumentId, requiredSession))
       ) {
         get().notify('Instrument connection session changed. Discard the old result and run IPV again.', 'warning');

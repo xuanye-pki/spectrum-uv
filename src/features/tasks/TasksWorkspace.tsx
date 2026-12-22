@@ -180,8 +180,8 @@ export default function TasksWorkspace() {
               color="error"
               startIcon={<Square size={13} />}
               onClick={() => {
-                void abortTask(activeTask.id).then(() => {
-                  notify(`Aborted "${activeTask.dto.name}"`, 'warning');
+                void abortTask(activeTask.id).then((ok) => {
+                  if (ok) notify(`Aborted "${activeTask.dto.name}"`, 'warning');
                 });
               }}
             >
@@ -195,8 +195,8 @@ export default function TasksWorkspace() {
               color="inherit"
               startIcon={<CheckCircle2 size={13} />}
               onClick={() => {
-                void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Reviewed).then(() => {
-                  notify(`Marked "${activeTask.dto.name}" as Reviewed`, 'success');
+                void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Reviewed).then((ok) => {
+                  if (ok) notify(`Marked "${activeTask.dto.name}" as Reviewed`, 'success');
                 });
               }}
             >
@@ -210,8 +210,8 @@ export default function TasksWorkspace() {
               color="success"
               startIcon={<ShieldCheck size={13} />}
               onClick={() => {
-                void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Approved).then(() => {
-                  notify(`Marked "${activeTask.dto.name}" as Approved`, 'success');
+                void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Approved).then((ok) => {
+                  if (ok) notify(`Marked "${activeTask.dto.name}" as Approved`, 'success');
                 });
               }}
             >

@@ -1,18 +1,24 @@
 import { Box, Divider, Stack, Typography } from '@mui/material';
 import type { InstrumentRecord } from '@/contracts';
 import { formatDateTimeWithTz } from '@/utils/dateTime';
-import { AccessoryTag, InstrumentIpvBadge, InstrumentStatusBadge } from './InstrumentBadges';
+import {
+  AccessoryTag,
+  InstrumentIpvBadge,
+  InstrumentStatusBadge,
+  PendingIpvBadge,
+  type PendingIpvBadgeState,
+} from './InstrumentBadges';
 
 interface InstrumentRightDockProps {
   instrument: InstrumentRecord | null;
   isDefault: boolean;
-  hasPendingIpv?: boolean;
+  pendingIpvState?: PendingIpvBadgeState | null;
 }
 
 export function InstrumentRightDock({
   instrument,
   isDefault,
-  hasPendingIpv = false,
+  pendingIpvState = null,
 }: InstrumentRightDockProps) {
   return (
     <Box
@@ -69,18 +75,7 @@ export function InstrumentRightDock({
               <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
                 <InstrumentStatusBadge status={instrument.status} verified={Boolean(instrument.verifiedAt)} />
                 <InstrumentIpvBadge status={instrument.ipvStatus} />
-                {hasPendingIpv && (
-                  <span
-                    className="wb-pill"
-                    style={{
-                      background: 'var(--wb-warning-bg)',
-                      color: 'var(--wb-warning)',
-                      borderColor: 'var(--wb-warning)',
-                    }}
-                  >
-                    Pending Signature
-                  </span>
-                )}
+                {pendingIpvState && <PendingIpvBadge state={pendingIpvState} />}
                 {isDefault && <span className="wb-pill">Default</span>}
               </Stack>
             </Stack>

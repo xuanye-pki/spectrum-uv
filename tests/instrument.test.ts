@@ -1282,4 +1282,183 @@ describe('Instrument Store & HTTP Round-2 Regression Guards', () => {
       );
     expect(savedAfterReconnect).toBe(false);
   });
+
+  it('prevents late Complete response from resurrecting an aborted task and guards rejected Abort (R10 P1-01, P1-02)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const services = getWorkbenchServices();
+    const origUpdate = services.tasks.updateTaskStatus.bind(services.tasks);
+
+    let releaseComplete!: () => void;
+    const statusSpy = vi.spyOn(services.tasks, 'updateTaskStatus').mockImplementation(async (id, status) => {
+      if (status === EnumTaskStatus.Complete) {
+        const result = await origUpdate(id, status);
+        await new Promise<void>((resolve) => {
+          releaseComplete = resolve;
+        });
+        return result;
+      }
+      return origUpdate(id, status);
+    });
+
+    const firstMethodId = useWorkbenchStore.getState().methods[0].id;
+    const runRes = await useWorkbenchStore.getState().runMethodAsTask(firstMethodId);
+    expect(runRes.ok).toBe(true);
+    const taskId = runRes.taskId!;
+
+    // Wait for t2 to initiate Complete and pause on releaseComplete
+    await vi.waitFor(() => expect(releaseComplete).toBeTypeOf('function'), { timeout: 2000 });
+
+    // First simulate rejected Abort -> must keep InProgress & Acquiring, no ABORT_TASK audit
+    const beforeAbortAudits = useWorkbenchStore
+      .getState()
+      .auditLogs.filter((l) => l.action === 'ABORT_TASK').length;
+    statusSpy.mockResolvedValueOnce({ ok: false, error: 'Abort rejected' });
+    const rejectedAbort = await useWorkbenchStore.getState().abortTask(taskId);
+    expect(rejectedAbort).toBe(false);
+    expect(useWorkbenchStore.getState().tasks.find((t) => t.id === taskId)?.dto.status).toBe(
+      EnumTaskStatus.InProgress
+    );
+    expect(useWorkbenchStore.getState().instrumentTelemetry.instrumentStatus).toBe('Acquiring');
+    expect(
+      useWorkbenchStore.getState().auditLogs.filter((l) => l.action === 'ABORT_TASK').length
+    ).toBe(beforeAbortAudits);
+
+    // Now allow Abort to succeed, then release the stale Complete response
+    const aborted = await useWorkbenchStore.getState().abortTask(taskId);
+    expect(aborted).toBe(true);
+    expect(useWorkbenchStore.getState().tasks.find((t) => t.id === taskId)?.dto.status).toBe(
+      EnumTaskStatus.Aborted
+    );
+
+    releaseComplete();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(useWorkbenchStore.getState().tasks.find((t) => t.id === taskId)?.dto.status).toBe(
+      EnumTaskStatus.Aborted
+    );
+    statusSpy.mockRestore();
+  });
+
+  it('prevents stale background list refresh from overwriting saved IPV Fail back to Pass (R10 P1-03)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const services = getWorkbenchServices();
+    const svc = services.instruments as LocalInstrumentService;
+    const staleList = await svc.listInstruments();
+
+    // Delay the background refresh triggered by setDefaultIpvSetup
+    let releaseStaleList!: (list: typeof staleList) => void;
+    const listSpy = vi.spyOn(svc, 'listInstruments').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseStaleList = resolve;
+        })
+    );
+
+    const defaultPromise = useWorkbenchStore.getState().setDefaultIpvSetup('local-lambda-365-plus', null);
+    await vi.waitFor(() => expect(releaseStaleList).toBeTypeOf('function'));
+
+    // Perform and save an IPV Fail while the older refresh is still in flight
+    svc.setNextIpvOutcome('Fail');
+    const sessionId = useWorkbenchStore.getState().connectionSessionId;
+    const perf = await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', undefined, undefined, undefined, sessionId);
+    expect(perf.ok).toBe(true);
+    const saved = await useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf.performId!,
+        'EP Wavelength Accuracy',
+        'Fail',
+        'qa_lead',
+        'Failed check',
+        'ticket-fail',
+        sessionId
+      );
+    expect(saved).toBe(true);
+    expect(
+      useWorkbenchStore.getState().instruments.find((i) => i.id === 'local-lambda-365-plus')?.ipvStatus
+    ).toBe('Fail');
+
+    // Now release the stale Pass list from earlier — must be discarded
+    releaseStaleList(staleList);
+    await defaultPromise;
+    expect(
+      useWorkbenchStore.getState().instruments.find((i) => i.id === 'local-lambda-365-plus')?.ipvStatus
+    ).toBe('Fail');
+    listSpy.mockRestore();
+  });
+
+  it('binds IPV perform session before await, blocks saving discarded results, and syncs telemetry on non-default boot (R10 P1-04, P1-05, P2-01)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const services = getWorkbenchServices();
+    const svc = services.instruments as LocalInstrumentService;
+
+    // 1. Reconnect while performIpv is in flight -> result stays bound to old session and cannot be saved (R10 P1-04)
+    const origPerform = svc.performIpv.bind(svc);
+    let releasePerform!: () => void;
+    vi.spyOn(svc, 'performIpv').mockImplementationOnce(async (...args) => {
+      const result = await origPerform(...args);
+      await new Promise<void>((resolve) => {
+        releasePerform = resolve;
+      });
+      return result;
+    });
+
+    const startSession = useWorkbenchStore.getState().connectionSessionId;
+    const perfPromise = useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', undefined, undefined, undefined, startSession);
+    await vi.waitFor(() => expect(releasePerform).toBeTypeOf('function'));
+
+    await useWorkbenchStore.getState().disconnectInstrument('local-lambda-365-plus');
+    await useWorkbenchStore.getState().connectInstrument('local-lambda-365-plus');
+    releasePerform();
+    const perf = await perfPromise;
+    expect(perf.ok).toBe(true);
+    expect(useWorkbenchStore.getState().pendingIpvResultByInstrument['local-lambda-365-plus']?.sessionId).toBe(
+      startSession
+    );
+    const saveExpired = await useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf.performId!,
+        'EP Wavelength Accuracy',
+        perf.status!,
+        'qa_lead',
+        'Expired',
+        'ticket-exp'
+      );
+    expect(saveExpired).toBe(false);
+
+    // 2. Discard pending IPV result -> subsequent saveIpvResult with discarded performId is rejected (R10 P2-01)
+    useWorkbenchStore.getState().discardPendingIpvResult('local-lambda-365-plus');
+    const saveDiscarded = await useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf.performId!,
+        'EP Wavelength Accuracy',
+        perf.status!,
+        'qa_lead',
+        'After discard',
+        'ticket-disc'
+      );
+    expect(saveDiscarded).toBe(false);
+
+    // 3. Startup with non-default instrument connected re-binds telemetry to that instrument (R10 P1-05)
+    resetWorkbenchServices();
+    const freshServices = getWorkbenchServices();
+    await freshServices.instruments.lockAndConnect('local-lambda-35-peak');
+    // Simulate telemetry initially subscribed to default Bench A before loadInstruments runs
+    await useWorkbenchStore.getState().connectInstrumentTelemetry('local-lambda-365-plus');
+    useWorkbenchStore.setState({ instrumentsLoaded: false, connectedInstrumentId: null });
+    await useWorkbenchStore.getState().loadInstruments();
+    expect(useWorkbenchStore.getState().connectedInstrumentId).toBe('local-lambda-35-peak');
+    expect(useWorkbenchStore.getState().instrumentTelemetry.instrumentId).toBe('local-lambda-35-peak');
+  });
 });

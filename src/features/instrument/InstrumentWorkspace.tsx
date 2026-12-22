@@ -168,6 +168,16 @@ export default function InstrumentWorkspace() {
     () => instruments.find((i) => i.id === connectedInstrumentId) ?? null,
     [instruments, connectedInstrumentId]
   );
+  const resolvePendingIpvState = (instrumentId: string | undefined) => {
+    if (!instrumentId) return null;
+    const pending = pendingIpvResultByInstrument[instrumentId];
+    if (!pending) return null;
+    if (pending.saving) return 'saving' as const;
+    if (connectedInstrumentId !== instrumentId || pending.sessionId !== connectionSessionId) {
+      return 'expired' as const;
+    }
+    return 'pending' as const;
+  };
   const ipvTarget = useMemo(
     () => (ipvTargetId ? instruments.find((i) => i.id === ipvTargetId) ?? null : null),
     [instruments, ipvTargetId]
@@ -731,7 +741,7 @@ export default function InstrumentWorkspace() {
                   isConnected={isSelectedConnected}
                   hasOtherConnected={Boolean(connectedInstrument && connectedInstrument.id !== selectedInstrument.id)}
                   isDefault={selectedInstrument.id === defaultInstrumentId}
-                  hasPendingIpv={Boolean(pendingIpvResultByInstrument[selectedInstrument.id])}
+                  pendingIpvState={resolvePendingIpvState(selectedInstrument.id)}
                   interlocked={isInterlocked}
                   telemetry={instrumentTelemetry}
                   peltierTelemetry={peltierTelemetry}
@@ -948,9 +958,7 @@ export default function InstrumentWorkspace() {
                 <InstrumentRightDock
                   instrument={selectedInstrument}
                   isDefault={selectedInstrument?.id === defaultInstrumentId}
-                  hasPendingIpv={Boolean(
-                    selectedInstrument && pendingIpvResultByInstrument[selectedInstrument.id]
-                  )}
+                  pendingIpvState={resolvePendingIpvState(selectedInstrument?.id)}
                 />
               </Panel>
             </>

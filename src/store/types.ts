@@ -309,11 +309,11 @@ export interface TaskSlice {
     methodId: number,
     options?: { taskName?: string; immediate?: boolean }
   ) => Promise<{ ok: boolean; taskId?: number; error?: string }>;
-  abortTask: (taskId: number) => Promise<void>;
+  abortTask: (taskId: number) => Promise<boolean>;
   updateTaskLifecycleStatus: (
     taskId: number,
     status: typeof EnumTaskStatus.Reviewed | typeof EnumTaskStatus.Approved
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }
 
 export type InstrumentControlSection =

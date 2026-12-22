@@ -132,6 +132,7 @@ export interface UiSlice {
   setActiveTab: (tab: 'explorer' | number) => void;
   openMethodTab: (id: number) => void;
   closeMethodTab: (id: number) => void;
+  getBlockedMethodTabClose: (ids: number[]) => number | null;
   closeMethodTabs: (ids: number[]) => boolean;
   setActiveSection: (sec: WorkbenchSection) => void;
   setRightDockOpen: (v: boolean) => void;
@@ -346,6 +347,7 @@ export interface InstrumentSlice {
   controlStateInstrumentId: string | null;
   controlStateLoading: boolean;
   controlSectionErrors: Partial<Record<InstrumentControlStateKey, string>>;
+  preAlignWavelengthByInstrument: Record<string, number>;
   manualControl: ManualControlSetting | null;
   peltierControl: PeltierControlSetting | null;
   cellChangerControl: CellChangerControlSetting | null;
@@ -418,7 +420,23 @@ export interface InstrumentSlice {
     reason?: string,
     signedTicket?: SignedTicket,
     expectedSessionId?: number
-  ) => Promise<void>;
+  ) => Promise<{
+    ok: boolean;
+    performId?: string;
+    status?: InstrumentRecord['ipvStatus'];
+    instrument?: InstrumentRecord;
+    error?: string;
+  }>;
+  saveIpvResult: (
+    instrumentId: string,
+    performId: string,
+    setupName: string,
+    status: InstrumentRecord['ipvStatus'],
+    signer?: string,
+    reason?: string,
+    signedTicket?: SignedTicket,
+    expectedSessionId?: number
+  ) => Promise<boolean>;
 }
 
 export type WorkbenchStoreState = UiSlice &

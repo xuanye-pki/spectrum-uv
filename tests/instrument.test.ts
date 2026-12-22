@@ -859,4 +859,109 @@ describe('Instrument Store & HTTP Round-2 Regression Guards', () => {
     expect(useWorkbenchStore.getState().selectedInstrumentId).toBe(prevSelected);
     expect(useWorkbenchStore.getState().instrumentManualDirty).toBe(true);
   });
+
+  it('aborts runMethodAsTask if instrument enters unverified state during async validation (R7 P1-01)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const services = getWorkbenchServices();
+    const beforeCount = useWorkbenchStore.getState().tasks.length;
+
+    let releaseValidation!: () => void;
+    vi.spyOn(services.tasks, 'validateMethodForTask').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseValidation = () => resolve({ valid: true, issues: [] });
+        })
+    );
+    const saveSpy = vi.spyOn(services.tasks, 'saveTask');
+
+    const firstMethodId = useWorkbenchStore.getState().methods[0].id;
+    const runPromise = useWorkbenchStore.getState().runMethodAsTask(firstMethodId);
+
+    // Simulate self-check timeout / disconnect failure occurring while validation is in flight
+    useWorkbenchStore.setState({ instrumentStateUnknown: true });
+    releaseValidation();
+
+    const res = await runPromise;
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('unverified');
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(useWorkbenchStore.getState().tasks.length).toBe(beforeCount);
+  });
+
+  it('restores pre-alignment wavelength when toggling top-bar Align off (R7 P1-02)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const current = useWorkbenchStore.getState().manualControl!;
+    const applied = await useWorkbenchStore
+      .getState()
+      .applyManualControl({ ...current, wavelengthNm: 399, alignmentMode: false });
+    expect(applied).toBe(true);
+    expect(useWorkbenchStore.getState().manualControl?.wavelengthNm).toBe(399);
+
+    // Enable Align via top-bar action -> 0 nm
+    useWorkbenchStore.getState().setAlignEnabled(true);
+    await vi.waitFor(() => {
+      expect(useWorkbenchStore.getState().alignEnabled).toBe(true);
+      expect(useWorkbenchStore.getState().manualControl?.wavelengthNm).toBe(0);
+    });
+
+    // Disable Align via top-bar action -> restores 399 nm instead of failing with 0 nm validation error
+    useWorkbenchStore.getState().setAlignEnabled(false);
+    await vi.waitFor(() => {
+      expect(useWorkbenchStore.getState().alignEnabled).toBe(false);
+      expect(useWorkbenchStore.getState().manualControl?.wavelengthNm).toBe(399);
+    });
+  });
+
+  it('separates IPV start audit from ES-signed result save with performId (R7 P1-03)', async () => {
+    resetWorkbenchServices();
+    await useWorkbenchStore.getState().loadInstruments();
+    const sessionId = useWorkbenchStore.getState().connectionSessionId;
+
+    const perf = await useWorkbenchStore
+      .getState()
+      .performIpv('local-lambda-365-plus', 'EP Wavelength Accuracy', undefined, undefined, undefined, sessionId);
+    expect(perf.ok).toBe(true);
+    expect(perf.performId).toMatch(/^ipv-/);
+    expect(perf.status).toBe('Pass');
+
+    const startAudit = useWorkbenchStore
+      .getState()
+      .auditLogs.find((l) => l.action === 'IPV_PERFORM_START' && l.detail.includes(perf.performId!));
+    expect(startAudit).toBeDefined();
+
+    const saved = await useWorkbenchStore
+      .getState()
+      .saveIpvResult(
+        'local-lambda-365-plus',
+        perf.performId!,
+        'EP Wavelength Accuracy',
+        perf.status!,
+        'qa_lead',
+        'Verified',
+        'ticket-ipv-save',
+        sessionId
+      );
+    expect(saved).toBe(true);
+    const saveAudit = useWorkbenchStore
+      .getState()
+      .auditLogs.find((l) => l.action === 'IPV_RESULTS_SAVE' && l.detail.includes(perf.performId!));
+    expect(saveAudit).toBeDefined();
+    expect(saveAudit?.user).toBe('qa_lead');
+  });
+
+  it('detects blocking method format drafts in preflight before closing tabs (R7 P2-02)', () => {
+    const firstMethod = useWorkbenchStore.getState().methods[0];
+    expect(useWorkbenchStore.getState().getBlockedMethodTabClose([firstMethod.id])).toBeNull();
+
+    useWorkbenchStore.getState().setFormatDraft(firstMethod.id, {
+      ...firstMethod.tableFormat,
+      replicates: firstMethod.tableFormat.replicates + 1,
+    });
+    expect(useWorkbenchStore.getState().getBlockedMethodTabClose([firstMethod.id])).toBe(firstMethod.id);
+
+    useWorkbenchStore.getState().setFormatDraft(firstMethod.id, undefined);
+    expect(useWorkbenchStore.getState().getBlockedMethodTabClose([firstMethod.id])).toBeNull();
+  });
 });

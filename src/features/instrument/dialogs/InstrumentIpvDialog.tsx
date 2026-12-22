@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import {
+  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -8,10 +9,16 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { ClipboardCheck, Play, Star } from 'lucide-react';
+import { ClipboardCheck, Play, Save, Star } from 'lucide-react';
 import type { InstrumentIpvSetup, InstrumentRecord } from '@/contracts';
 import { FormField, FormSelect } from '@/components/form';
 import { InstrumentIpvBadge } from '../InstrumentBadges';
+
+interface PendingIpvResult {
+  performId: string;
+  setupName: string;
+  status: InstrumentRecord['ipvStatus'];
+}
 
 interface InstrumentIpvDialogProps {
   open: boolean;
@@ -20,7 +27,17 @@ interface InstrumentIpvDialogProps {
   canPerform?: boolean;
   onClose: () => void;
   onSetDefault: (setupName: string | null) => Promise<void>;
-  onRequestPerform: (setupName: string) => void;
+  onPerform: (setupName: string) => Promise<{
+    ok: boolean;
+    performId?: string;
+    status?: InstrumentRecord['ipvStatus'];
+    error?: string;
+  }>;
+  onRequestSaveResult: (
+    performId: string,
+    setupName: string,
+    status: InstrumentRecord['ipvStatus']
+  ) => void;
 }
 
 export function InstrumentIpvDialog({
@@ -30,26 +47,32 @@ export function InstrumentIpvDialog({
   canPerform = true,
   onClose,
   onSetDefault,
-  onRequestPerform,
+  onPerform,
+  onRequestSaveResult,
 }: InstrumentIpvDialogProps) {
   const titleId = useId();
   const [selectedName, setSelectedName] = useState<string>('');
   const [saving, setSaving] = useState(false);
+  const [performing, setPerforming] = useState(false);
+  const [pendingResult, setPendingResult] = useState<PendingIpvResult | null>(null);
 
   useEffect(() => {
     if (!open || !instrument) return;
     setSelectedName(instrument.defaultIpvName ?? setups[0]?.name ?? '');
-  }, [open, instrument, setups]);
+    setPendingResult(null);
+    setPerforming(false);
+  }, [open, instrument?.id, setups]);
 
   if (!instrument) return null;
 
   const isSelectedDefault = Boolean(selectedName && instrument.defaultIpvName === selectedName);
   const selectedSetup = setups.find((s) => s.name === selectedName);
+  const busy = saving || performing;
 
   return (
     <Dialog
       open={open}
-      onClose={saving ? undefined : onClose}
+      onClose={busy ? undefined : onClose}
       fullWidth
       maxWidth="xs"
       aria-labelledby={titleId}
@@ -64,7 +87,7 @@ export function InstrumentIpvDialog({
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {instrument.displayName}
           </Typography>
-          <InstrumentIpvBadge status={instrument.ipvStatus} />
+          <InstrumentIpvBadge status={pendingResult?.status ?? instrument.ipvStatus} />
         </Stack>
 
         <FormField
@@ -73,7 +96,7 @@ export function InstrumentIpvDialog({
         >
           <FormSelect<string>
             value={selectedName}
-            disabled={saving || setups.length === 0}
+            disabled={busy || setups.length === 0 || pendingResult !== null}
             options={setups.map((s) => ({
               value: s.name,
               label: `${s.name} (${s.standard})`,
@@ -87,6 +110,20 @@ export function InstrumentIpvDialog({
             Standard: {selectedSetup.standard} · Re-qualification interval: {selectedSetup.intervalDays} days
           </Typography>
         )}
+
+        {pendingResult && (
+          <Alert
+            severity={
+              pendingResult.status === 'Pass'
+                ? 'success'
+                : pendingResult.status === 'Fail'
+                  ? 'error'
+                  : 'warning'
+            }
+          >
+            Result: <strong>{pendingResult.status}</strong> ({pendingResult.performId}). Sign to save verified results.
+          </Alert>
+        )}
       </DialogContent>
 
       <DialogActions sx={{ px: 2, py: 1.25, justifyContent: 'space-between' }}>
@@ -94,7 +131,7 @@ export function InstrumentIpvDialog({
           variant="outlined"
           color="inherit"
           startIcon={<Star size={14} />}
-          disabled={saving || !selectedName}
+          disabled={busy || !selectedName || pendingResult !== null}
           onClick={async () => {
             setSaving(true);
             try {
@@ -108,20 +145,46 @@ export function InstrumentIpvDialog({
         </Button>
 
         <Stack direction="row" spacing={1}>
-          <Button variant="outlined" color="inherit" disabled={saving} onClick={onClose}>
-            Cancel
+          <Button variant="outlined" color="inherit" disabled={busy} onClick={onClose}>
+            {pendingResult ? 'Close' : 'Cancel'}
           </Button>
-          <Button
-            variant="contained"
-            startIcon={<Play size={14} />}
-            disabled={saving || !selectedName || !canPerform}
-            onClick={() => {
-              onClose();
-              onRequestPerform(selectedName);
-            }}
-          >
-            Perform (ES)
-          </Button>
+          {pendingResult ? (
+            <Button
+              variant="contained"
+              startIcon={<Save size={14} />}
+              disabled={busy || !canPerform}
+              onClick={() => {
+                const res = pendingResult;
+                onClose();
+                onRequestSaveResult(res.performId, res.setupName, res.status);
+              }}
+            >
+              Save Results (ES)
+            </Button>
+          ) : (
+            <Button
+              variant="contained"
+              startIcon={<Play size={14} />}
+              disabled={busy || !selectedName || !canPerform}
+              onClick={async () => {
+                setPerforming(true);
+                try {
+                  const res = await onPerform(selectedName);
+                  if (res.ok && res.performId && res.status) {
+                    setPendingResult({
+                      performId: res.performId,
+                      setupName: selectedName,
+                      status: res.status,
+                    });
+                  }
+                } finally {
+                  setPerforming(false);
+                }
+              }}
+            >
+              {performing ? 'Running…' : 'Perform'}
+            </Button>
+          )}
         </Stack>
       </DialogActions>
     </Dialog>

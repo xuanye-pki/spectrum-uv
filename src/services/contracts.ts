@@ -296,6 +296,12 @@ export interface IInstrumentService {
     setupName: string,
     signedTicket?: SignedTicket
   ): Promise<ServiceMutationResult<InstrumentRecord>>;
+  saveIpvResult(
+    id: string,
+    performId: string,
+    setupName: string,
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<InstrumentRecord>>;
 }
 
 export interface ESignVerificationRequest {

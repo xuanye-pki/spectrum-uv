@@ -265,24 +265,31 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       }
     }
 
-    set((state) => ({
-      controlStateInstrumentId: instrumentId,
-      controlStateLoading: false,
-      controlSectionErrors: sectionErrors,
-      manualControl,
-      peltierControl,
-      cellChangerControl,
-      cellChangerCalibrationTrace: isScopedRetry ? state.cellChangerCalibrationTrace : [],
-      autosamplerControl,
-      sipperControl,
-      stirrerSpeed,
-      ipvSetups,
-      alignEnabled:
-        isFresh('manual') && manualControl
-          ? manualControl.alignmentMode
-          : state.alignEnabled,
-      instrumentPartialErrors: Object.values(sectionErrors).filter((v): v is string => Boolean(v)),
-    }));
+    set((state) => {
+      const nextPreAlign =
+        isFresh('manual') && manualControl && !manualControl.alignmentMode && manualControl.wavelengthNm >= 190
+          ? { ...state.preAlignWavelengthByInstrument, [instrumentId]: manualControl.wavelengthNm }
+          : state.preAlignWavelengthByInstrument;
+      return {
+        controlStateInstrumentId: instrumentId,
+        controlStateLoading: false,
+        controlSectionErrors: sectionErrors,
+        preAlignWavelengthByInstrument: nextPreAlign,
+        manualControl,
+        peltierControl,
+        cellChangerControl,
+        cellChangerCalibrationTrace: isScopedRetry ? state.cellChangerCalibrationTrace : [],
+        autosamplerControl,
+        sipperControl,
+        stirrerSpeed,
+        ipvSetups,
+        alignEnabled:
+          isFresh('manual') && manualControl
+            ? manualControl.alignmentMode
+            : state.alignEnabled,
+        instrumentPartialErrors: Object.values(sectionErrors).filter((v): v is string => Boolean(v)),
+      };
+    });
   }
 
   return {
@@ -297,6 +304,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
     controlStateInstrumentId: null,
     controlStateLoading: false,
     controlSectionErrors: {},
+    preAlignWavelengthByInstrument: {},
     manualControl: null,
     peltierControl: null,
     cellChangerControl: null,
@@ -716,6 +724,20 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         return false;
       }
       const sessionId = connectionSessionId;
+      const prevManual = get().manualControl;
+      if (
+        setting.alignmentMode &&
+        prevManual &&
+        !prevManual.alignmentMode &&
+        prevManual.wavelengthNm >= 190
+      ) {
+        set((state) => ({
+          preAlignWavelengthByInstrument: {
+            ...state.preAlignWavelengthByInstrument,
+            [id]: prevManual.wavelengthNm,
+          },
+        }));
+      }
       const svc = getWorkbenchServices().instruments;
       const res = await safeServiceCall(
         () => svc.applyManualSetting(id, setting),
@@ -734,11 +756,15 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         });
         return false;
       }
-      set({
-        manualControl: res.data,
-        alignEnabled: res.data.alignmentMode,
+      set((state) => ({
+        manualControl: res.data!,
+        alignEnabled: res.data!.alignmentMode,
+        preAlignWavelengthByInstrument:
+          !res.data!.alignmentMode && res.data!.wavelengthNm >= 190
+            ? { ...state.preAlignWavelengthByInstrument, [id]: res.data!.wavelengthNm }
+            : state.preAlignWavelengthByInstrument,
         instrumentTelemetry: getWorkbenchServices().telemetry.getLatestRealTime(),
-      });
+      }));
       get().appendInstrumentLog({
         category: 'Manual',
         command: 'Apply settings',
@@ -1243,29 +1269,38 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       const blocked = getInterlockReason();
       if (blocked) {
         get().notify(blocked, 'warning');
-        return;
+        return { ok: false, error: blocked };
       }
       if (
         get().connectedInstrumentId !== instrumentId ||
         (expectedSessionId !== undefined && !isSessionActive(instrumentId, expectedSessionId))
       ) {
-        get().notify('Instrument connection changed. Connect this instrument before performing IPV.', 'warning');
-        return;
+        const msg = 'Instrument connection changed. Connect this instrument before performing IPV.';
+        get().notify(msg, 'warning');
+        return { ok: false, error: msg };
       }
+      const performId = `ipv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const targetInst = get().instruments.find((i) => i.id === instrumentId);
+      get().addAuditLog(
+        'IPV_PERFORM_START',
+        targetInst?.displayName ?? instrumentId,
+        `Started "${setupName}" (${performId})`
+      );
       const svc = getWorkbenchServices().instruments;
       const res = await safeServiceCall(
         () => svc.performIpv(instrumentId, setupName, signedTicket),
         'IPV execution failed'
       );
       if (!res.ok || !res.data) {
-        get().notify(res.error ?? 'IPV execution failed', 'error');
+        const errMsg = res.error ?? 'IPV execution failed';
+        get().notify(errMsg, 'error');
         get().appendInstrumentLog({
           category: 'Self-Check',
           command: 'Perform IPV',
           outcome: 'error',
-          detail: res.error ?? 'IPV execution failed',
+          detail: errMsg,
         });
-        return;
+        return { ok: false, error: errMsg };
       }
       // Record actual IPV outcome & audit BEFORE refreshing the instrument list
       // so a secondary refresh failure can never drop the completed verification record.
@@ -1274,7 +1309,7 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
       get().addAuditLog(
         'IPV Performed',
         res.data.displayName,
-        `${setupName} — ${status}${reason ? ` (${reason})` : ''}`,
+        `${setupName} (${performId}) — ${status}${reason ? ` (${reason})` : ''}`,
         signer
       );
       get().appendInstrumentLog({
@@ -1291,6 +1326,56 @@ export const createInstrumentSlice: WorkbenchSliceCreator<InstrumentSlice> = (se
         get().notify(`IPV "${setupName}" completed with status: ${status}`, 'warning');
       }
       await refreshInstrumentsSilently();
+      return { ok: true, performId, status, instrument: res.data };
+    },
+
+    saveIpvResult: async (
+      instrumentId: string,
+      performId: string,
+      setupName: string,
+      status: InstrumentRecord['ipvStatus'],
+      signer?: string,
+      reason?: string,
+      signedTicket?: SignedTicket,
+      expectedSessionId?: number
+    ) => {
+      const blocked = getInterlockReason();
+      if (blocked) {
+        get().notify(blocked, 'warning');
+        return false;
+      }
+      if (
+        get().connectedInstrumentId !== instrumentId ||
+        (expectedSessionId !== undefined && !isSessionActive(instrumentId, expectedSessionId))
+      ) {
+        get().notify('Instrument connection changed. Re-run IPV before saving results.', 'warning');
+        return false;
+      }
+      const svc = getWorkbenchServices().instruments;
+      const res = await safeServiceCall(
+        () => svc.saveIpvResult(instrumentId, performId, setupName, signedTicket),
+        'Failed to save IPV results'
+      );
+      if (!res.ok || !res.data) {
+        get().notify(res.error ?? 'Failed to save IPV results', 'error');
+        return false;
+      }
+      upsertInstrumentRecord(res.data);
+      get().addAuditLog(
+        'IPV_RESULTS_SAVE',
+        res.data.displayName,
+        `${setupName} (${performId}) — ${status}${reason ? ` (${reason})` : ''}`,
+        signer
+      );
+      get().appendInstrumentLog({
+        category: 'Self-Check',
+        command: 'Save IPV results',
+        outcome: status === 'Pass' ? 'success' : status === 'Fail' ? 'error' : 'warning',
+        detail: `${setupName} (${performId}) saved — ${status}`,
+      });
+      get().notify(`IPV "${setupName}" results saved (${status})`, status === 'Fail' ? 'warning' : 'success');
+      await refreshInstrumentsSilently();
+      return true;
     },
   };
 };

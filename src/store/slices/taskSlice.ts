@@ -318,6 +318,8 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
         error: 'Instrument state is unverified. Reconnect the instrument before starting acquisition.',
       };
     }
+    const initialConnectedId = state.connectedInstrumentId;
+    const initialSessionId = state.connectionSessionId;
     const sourceMethod = state.methods.find((m) => m.id === methodId);
     if (!sourceMethod) {
       return { ok: false, error: 'Selected method was not found' };
@@ -336,6 +338,29 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
       return {
         ok: false,
         error: `Cannot start task: ${totalIssues} validation error(s) found`,
+      };
+    }
+
+    // Re-verify instrument interlocks and connection session after async validation
+    // so a self-check failure, disconnect, or instrument switch cannot be bypassed.
+    const latest = get();
+    if (latest.selfCheckRunning) {
+      return { ok: false, error: 'Cannot start acquisition while System Self-Check is running.' };
+    }
+    if (latest.instrumentStateUnknown) {
+      return {
+        ok: false,
+        error: 'Instrument state is unverified. Reconnect the instrument before starting acquisition.',
+      };
+    }
+    if (
+      initialConnectedId &&
+      (latest.connectedInstrumentId !== initialConnectedId ||
+        latest.connectionSessionId !== initialSessionId)
+    ) {
+      return {
+        ok: false,
+        error: 'Instrument connection changed during method validation. Retry starting acquisition.',
       };
     }
 

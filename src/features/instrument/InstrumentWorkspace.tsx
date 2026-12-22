@@ -121,6 +121,8 @@ export default function InstrumentWorkspace() {
   const setAutosamplerProbeDepth = useWorkbenchStore((s) => s.setAutosamplerProbeDepth);
   const setDefaultIpvSetup = useWorkbenchStore((s) => s.setDefaultIpvSetup);
   const performIpv = useWorkbenchStore((s) => s.performIpv);
+  const saveIpvResult = useWorkbenchStore((s) => s.saveIpvResult);
+  const preAlignWavelengthByInstrument = useWorkbenchStore((s) => s.preAlignWavelengthByInstrument);
   const requestESign = useWorkbenchStore((s) => s.requestESign);
 
   const [rightDockOpen, setRightDockOpen] = useState(true);
@@ -745,6 +747,7 @@ export default function InstrumentWorkspace() {
                   <ManualControlSection
                     instrument={selectedInstrument}
                     setting={manualControl}
+                    preAlignWavelength={preAlignWavelengthByInstrument[selectedInstrument.id]}
                     interlocked={isControlInterlocked}
                     onApply={applyManualControl}
                     onAutoZero={runAutoZero}
@@ -1055,19 +1058,39 @@ export default function InstrumentWorkspace() {
           if (!ipvTarget) return;
           await setDefaultIpvSetup(ipvTarget.id, setupName);
         }}
-        onRequestPerform={(setupName) => {
+        onPerform={async (setupName) => {
+          if (!ipvTarget) return { ok: false, error: 'No instrument selected.' };
+          return performIpv(
+            ipvTarget.id,
+            setupName,
+            undefined,
+            undefined,
+            undefined,
+            connectionSessionId
+          );
+        }}
+        onRequestSaveResult={(performId, setupName, status) => {
           if (!ipvTarget) return;
           const target = ipvTarget;
           const targetSession = connectionSessionId;
           requestESign({
-            actionLabel: 'Perform Instrument IPV',
+            actionLabel: 'Save IPV Results',
             signatureName: 'IPVPerformSave',
-            description: `Execute "${setupName}" on ${target.displayName}.`,
-            auditCode: 'IPV_PERFORM_START',
-            targetId: target.id,
-            targetName: target.displayName,
+            description: `Save IPV "${setupName}" (${status}) result (${performId}) for ${target.displayName}.`,
+            auditCode: 'IPV_RESULTS_SAVE',
+            targetId: performId,
+            targetName: `${target.displayName} · ${setupName}`,
             onConfirm: (reason, signer, signedTicket) => {
-              void performIpv(target.id, setupName, signer, reason, signedTicket, targetSession);
+              void saveIpvResult(
+                target.id,
+                performId,
+                setupName,
+                status,
+                signer,
+                reason,
+                signedTicket,
+                targetSession
+              );
             },
           });
         }}

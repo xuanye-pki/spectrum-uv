@@ -64,7 +64,11 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
     const manual = state.manualControl;
     const connectedId = state.connectedInstrumentId;
     if (connectedId && manual && manual.alignmentMode !== v) {
-      void state.applyManualControl({ ...manual, alignmentMode: v });
+      const nextWavelength = v
+        ? 0
+        : (state.preAlignWavelengthByInstrument[connectedId] ??
+            (manual.wavelengthNm >= 190 ? manual.wavelengthNm : 260));
+      void state.applyManualControl({ ...manual, alignmentMode: v, wavelengthNm: nextWavelength });
       return;
     }
     set({ alignEnabled: v });
@@ -103,13 +107,19 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
     get().closeMethodTabs([id]);
   },
 
-  closeMethodTabs: (ids) => {
+  getBlockedMethodTabClose: (ids) => {
     const state = get();
     const blocked = ids.find((id) => {
       const draft = state.formatDrafts[id];
       return draft && JSON.stringify(draft) !== JSON.stringify(state.methods.find((m) => m.id === id)?.tableFormat);
     });
-    if (blocked !== undefined) {
+    return blocked ?? null;
+  },
+
+  closeMethodTabs: (ids) => {
+    const state = get();
+    const blocked = state.getBlockedMethodTabClose(ids);
+    if (blocked !== null) {
       set({ activeTab: blocked });
       state.notify('Apply or cancel table changes before closing', 'warning');
       return false;

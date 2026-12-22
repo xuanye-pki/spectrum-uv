@@ -70,6 +70,27 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   const updateActiveMethodStatus = useWorkbenchStore((s) => s.updateActiveMethodStatus);
   const addAuditLog = useWorkbenchStore((s) => s.addAuditLog);
   const notify = useWorkbenchStore((s) => s.notify);
+  const runAutoZero = useWorkbenchStore((s) => s.runAutoZero);
+  const connectedInstrumentId = useWorkbenchStore((s) => s.connectedInstrumentId);
+  const selfCheckRunning = useWorkbenchStore((s) => s.selfCheckRunning);
+  const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
+  const instrumentStatus = useWorkbenchStore((s) => s.instrumentTelemetry.instrumentStatus);
+
+  const acquisitionBlockReason = selfCheckRunning
+    ? 'Blocked while System Self-Check is running'
+    : instrumentStateUnknown
+      ? 'Instrument state is unverified. Reconnect first.'
+      : null;
+
+  const autoZeroBlockReason = !connectedInstrumentId
+    ? 'Connect an instrument to run AutoZero'
+    : selfCheckRunning
+      ? 'Blocked while System Self-Check is running'
+      : instrumentStateUnknown
+        ? 'Instrument state is unverified. Reconnect first.'
+        : instrumentStatus === 'Acquiring'
+          ? 'Blocked while acquisition is in progress'
+          : null;
 
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
   const equationVarDrafts = useWorkbenchStore((s) => s.equationVarDrafts);
@@ -354,16 +375,30 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
 
           <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
 
-          <Button
-            variant="outlined"
-            color="inherit"
-            onClick={() => notify('AutoZero command sent to Lambda 365+', 'info')}
-          >
-            AutoZero
-          </Button>
-          <Button variant="contained" startIcon={<Play size={14} />} onClick={handleRun}>
-            Start acquisition (F5)
-          </Button>
+          <Tooltip title={autoZeroBlockReason ?? ''}>
+            <span>
+              <Button
+                variant="outlined"
+                color="inherit"
+                disabled={Boolean(autoZeroBlockReason)}
+                onClick={() => void runAutoZero()}
+              >
+                AutoZero
+              </Button>
+            </span>
+          </Tooltip>
+          <Tooltip title={acquisitionBlockReason ?? ''}>
+            <span>
+              <Button
+                variant="contained"
+                startIcon={<Play size={14} />}
+                disabled={Boolean(acquisitionBlockReason)}
+                onClick={handleRun}
+              >
+                Start acquisition (F5)
+              </Button>
+            </span>
+          </Tooltip>
 
           <PanelToggle side="right" name="inspector dock" open={rightDockOpen} onToggle={() => setRightDockOpen(!rightDockOpen)} />
         </Stack>

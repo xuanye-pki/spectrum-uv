@@ -506,4 +506,21 @@ export class HttpInstrumentService implements IInstrumentService {
       'IPV execution failed.'
     );
   }
+
+  async saveIpvResult(
+    id: string,
+    performId: string,
+    setupName: string,
+    signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<InstrumentRecord>> {
+    return this.safeMutate(
+      () =>
+        this.http.post<InstrumentRecord>(
+          `${TOUCH_UI_ENDPOINTS.instrument.ipvPerform}/results`,
+          { instrumentId: id, performId, setupName },
+          { signedTicket }
+        ),
+      'Failed to save IPV results.'
+    );
+  }
 }

@@ -979,4 +979,18 @@ export class LocalInstrumentService implements IInstrumentService {
     }
     return { ok: true, data: this.clone(target) };
   }
+
+  async saveIpvResult(
+    id: string,
+    _performId: string,
+    setupName: string,
+    _signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<InstrumentRecord>> {
+    const target = this.instruments.find((i) => i.id === id);
+    if (!target) return { ok: false, error: 'Instrument not found.' };
+    if (!target.defaultIpvName) {
+      target.defaultIpvName = setupName;
+    }
+    return { ok: true, data: this.clone(target) };
+  }
 }

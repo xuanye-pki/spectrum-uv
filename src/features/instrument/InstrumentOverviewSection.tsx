@@ -20,13 +20,20 @@ import type {
 import { getInstrumentCapabilities } from '@/contracts';
 import type { InstrumentControlSection } from '@/store/types';
 import { FormSectionCard } from '@/components/form';
-import { AccessoryIcon, InstrumentIpvBadge, InstrumentStatusBadge } from './InstrumentBadges';
+import {
+  AccessoryIcon,
+  InstrumentIpvBadge,
+  InstrumentStatusBadge,
+  PendingIpvBadge,
+  type PendingIpvBadgeState,
+} from './InstrumentBadges';
 
 interface InstrumentOverviewSectionProps {
   instrument: InstrumentRecord;
   isConnected: boolean;
   hasOtherConnected: boolean;
   isDefault: boolean;
+  pendingIpvState?: PendingIpvBadgeState | null;
   interlocked?: boolean;
   telemetry: RealTimeInstrumentTelemetry;
   peltierTelemetry: PeltierTelemetrySnapshot | null;
@@ -65,6 +72,7 @@ export function InstrumentOverviewSection({
   isConnected,
   hasOtherConnected,
   isDefault,
+  pendingIpvState = null,
   interlocked = false,
   telemetry,
   peltierTelemetry,
@@ -117,6 +125,7 @@ export function InstrumentOverviewSection({
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.75 }}>
             <InstrumentStatusBadge status={instrument.status} verified={Boolean(instrument.verifiedAt)} />
             <InstrumentIpvBadge status={instrument.ipvStatus} />
+            {pendingIpvState && <PendingIpvBadge state={pendingIpvState} />}
             {isDefault && <span className="wb-pill">Default</span>}
             {instrument.deviceSource === 'simulator' && <span className="wb-pill">Simulator</span>}
           </Stack>

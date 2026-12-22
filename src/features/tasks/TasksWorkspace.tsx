@@ -12,6 +12,7 @@ import {
   Stack,
   Tab,
   Tabs,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { Panel } from 'react-resizable-panels';
@@ -55,6 +56,14 @@ export default function TasksWorkspace() {
   const taskStatusFilter = useWorkbenchStore((s) => s.taskStatusFilter);
   const instrumentTelemetry = useWorkbenchStore((s) => s.instrumentTelemetry);
   const peltierTelemetry = useWorkbenchStore((s) => s.peltierTelemetry);
+  const selfCheckRunning = useWorkbenchStore((s) => s.selfCheckRunning);
+  const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
+
+  const runBlockReason = selfCheckRunning
+    ? 'Blocked while System Self-Check is running'
+    : instrumentStateUnknown
+      ? 'Instrument state is unverified. Reconnect first.'
+      : null;
 
   const selectTask = useWorkbenchStore((s) => s.selectTask);
   const setActiveResultTable = useWorkbenchStore((s) => s.setActiveResultTable);
@@ -171,8 +180,8 @@ export default function TasksWorkspace() {
               color="error"
               startIcon={<Square size={13} />}
               onClick={() => {
-                void abortTask(activeTask.id).then(() => {
-                  notify(`Aborted "${activeTask.dto.name}"`, 'warning');
+                void abortTask(activeTask.id).then((ok) => {
+                  if (ok) notify(`Aborted "${activeTask.dto.name}"`, 'warning');
                 });
               }}
             >
@@ -186,8 +195,8 @@ export default function TasksWorkspace() {
               color="inherit"
               startIcon={<CheckCircle2 size={13} />}
               onClick={() => {
-                void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Reviewed).then(() => {
-                  notify(`Marked "${activeTask.dto.name}" as Reviewed`, 'success');
+                void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Reviewed).then((ok) => {
+                  if (ok) notify(`Marked "${activeTask.dto.name}" as Reviewed`, 'success');
                 });
               }}
             >
@@ -201,8 +210,8 @@ export default function TasksWorkspace() {
               color="success"
               startIcon={<ShieldCheck size={13} />}
               onClick={() => {
-                void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Approved).then(() => {
-                  notify(`Marked "${activeTask.dto.name}" as Approved`, 'success');
+                void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Approved).then((ok) => {
+                  if (ok) notify(`Marked "${activeTask.dto.name}" as Approved`, 'success');
                 });
               }}
             >
@@ -210,13 +219,18 @@ export default function TasksWorkspace() {
             </Button>
           )}
 
-          <Button
-            variant="contained"
-            startIcon={<Play size={14} />}
-            onClick={() => setRunDialogOpen(true)}
-          >
-            Run Method
-          </Button>
+          <Tooltip title={runBlockReason ?? ''}>
+            <span>
+              <Button
+                variant="contained"
+                startIcon={<Play size={14} />}
+                disabled={Boolean(runBlockReason)}
+                onClick={() => setRunDialogOpen(true)}
+              >
+                Run Method
+              </Button>
+            </span>
+          </Tooltip>
 
           <PanelToggle side="right" name="execution dock" open={rightDockOpen} onToggle={() => setRightDockOpen(!rightDockOpen)} />
         </Stack>

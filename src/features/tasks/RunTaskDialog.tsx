@@ -30,6 +30,13 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
   const equationVarDrafts = useWorkbenchStore((s) => s.equationVarDrafts);
   const runMethodAsTask = useWorkbenchStore((s) => s.runMethodAsTask);
   const notify = useWorkbenchStore((s) => s.notify);
+  const selfCheckRunning = useWorkbenchStore((s) => s.selfCheckRunning);
+  const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
+  const interlockReason = selfCheckRunning
+    ? 'Cannot start acquisition while System Self-Check is running.'
+    : instrumentStateUnknown
+      ? 'Instrument state is unverified. Reconnect the instrument before starting acquisition.'
+      : null;
 
   const [selectedMethodId, setSelectedMethodId] = useState<number>(methods[0]?.id ?? 0);
   const [taskName, setTaskName] = useState('');
@@ -161,6 +168,12 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
             </Paper>
           )}
 
+          {interlockReason && (
+            <Alert severity="warning" icon={<AlertTriangle size={16} />}>
+              {interlockReason}
+            </Alert>
+          )}
+
           {issues.length > 0 && (
             <Alert
               severity="error"
@@ -184,7 +197,7 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
         <Button
           variant="contained"
           startIcon={<Play size={14} />}
-          disabled={!selectedMethod || issues.length > 0 || submitting}
+          disabled={!selectedMethod || issues.length > 0 || submitting || Boolean(interlockReason)}
           onClick={() => void handleStart()}
         >
           Start Task

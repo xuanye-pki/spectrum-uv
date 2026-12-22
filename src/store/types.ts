@@ -77,6 +77,7 @@ export type RightDockTab = 'visual' | 'inspector' | 'sop' | 'validation';
 
 export interface ESignRequest {
   actionLabel: string;
+  signatureName?: string;
   description: string;
   auditCode?: string;
   targetId?: string;
@@ -131,6 +132,7 @@ export interface UiSlice {
   setActiveTab: (tab: 'explorer' | number) => void;
   openMethodTab: (id: number) => void;
   closeMethodTab: (id: number) => void;
+  getBlockedMethodTabClose: (ids: number[]) => number | null;
   closeMethodTabs: (ids: number[]) => boolean;
   setActiveSection: (sec: WorkbenchSection) => void;
   setRightDockOpen: (v: boolean) => void;
@@ -307,11 +309,11 @@ export interface TaskSlice {
     methodId: number,
     options?: { taskName?: string; immediate?: boolean }
   ) => Promise<{ ok: boolean; taskId?: number; error?: string }>;
-  abortTask: (taskId: number) => Promise<void>;
+  abortTask: (taskId: number) => Promise<boolean>;
   updateTaskLifecycleStatus: (
     taskId: number,
     status: typeof EnumTaskStatus.Reviewed | typeof EnumTaskStatus.Approved
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }
 
 export type InstrumentControlSection =
@@ -333,6 +335,16 @@ export type InstrumentControlStateKey =
   | 'stirrer'
   | 'ipv';
 
+export interface PendingIpvResult {
+  performId: string;
+  instrumentId: string;
+  setupName: string;
+  status: InstrumentRecord['ipvStatus'];
+  completedAt: string;
+  sessionId: number;
+  saving?: boolean;
+}
+
 export interface InstrumentSlice {
   instruments: InstrumentRecord[];
   instrumentsLoaded: boolean;
@@ -345,6 +357,7 @@ export interface InstrumentSlice {
   controlStateInstrumentId: string | null;
   controlStateLoading: boolean;
   controlSectionErrors: Partial<Record<InstrumentControlStateKey, string>>;
+  preAlignWavelengthByInstrument: Record<string, number>;
   manualControl: ManualControlSetting | null;
   peltierControl: PeltierControlSetting | null;
   cellChangerControl: CellChangerControlSetting | null;
@@ -353,6 +366,7 @@ export interface InstrumentSlice {
   sipperControl: SipperControlSetting | null;
   stirrerSpeed: StirrerSpeed | null;
   ipvSetups: InstrumentIpvSetup[];
+  pendingIpvResultByInstrument: Record<string, PendingIpvResult>;
   instrumentCommandLogs: InstrumentCommandLogEntry[];
   instrumentBusy: boolean;
   selfCheckRunning: boolean;
@@ -417,7 +431,24 @@ export interface InstrumentSlice {
     reason?: string,
     signedTicket?: SignedTicket,
     expectedSessionId?: number
-  ) => Promise<void>;
+  ) => Promise<{
+    ok: boolean;
+    performId?: string;
+    status?: InstrumentRecord['ipvStatus'];
+    instrument?: InstrumentRecord;
+    error?: string;
+  }>;
+  saveIpvResult: (
+    instrumentId: string,
+    performId: string,
+    setupName: string,
+    status: InstrumentRecord['ipvStatus'],
+    signer?: string,
+    reason?: string,
+    signedTicket?: SignedTicket,
+    expectedSessionId?: number
+  ) => Promise<boolean>;
+  discardPendingIpvResult: (instrumentId: string, reason?: string) => void;
 }
 
 export type WorkbenchStoreState = UiSlice &

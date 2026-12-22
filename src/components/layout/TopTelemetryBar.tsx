@@ -8,6 +8,20 @@ export function TopTelemetryBar() {
   const collapsed = useWorkbenchStore((s) => s.sidebarCollapsed);
   const alignEnabled = useWorkbenchStore((s) => s.alignEnabled);
   const setAlignEnabled = useWorkbenchStore((s) => s.setAlignEnabled);
+  const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
+  const selfCheckRunning = useWorkbenchStore((s) => s.selfCheckRunning);
+  const instrumentManualDirty = useWorkbenchStore((s) => s.instrumentManualDirty);
+  const instrumentStatus = useWorkbenchStore((s) => s.instrumentTelemetry.instrumentStatus);
+  const alignBlockReason = selfCheckRunning
+    ? 'Blocked while System Self-Check is running'
+    : instrumentStateUnknown
+      ? 'Instrument state is unverified. Reconnect first.'
+      : instrumentStatus === 'Acquiring'
+        ? 'Blocked while acquisition is in progress'
+        : instrumentManualDirty
+          ? 'Apply or reset Manual Control changes before toggling Alignment'
+          : null;
+  const alignDisabled = Boolean(alignBlockReason);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const toggleThemeMode = useWorkbenchStore((s) => s.toggleThemeMode);
   const density = useWorkbenchStore((s) => s.density);
@@ -79,17 +93,22 @@ export function TopTelemetryBar() {
       </Stack>
 
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
-        <FormControlLabel
-          sx={{ m: 0, flexShrink: 0, display: { xs: 'none', md: 'inline-flex' } }}
-          control={
-            <Switch
-              size="small"
-              checked={alignEnabled}
-              onChange={(e) => setAlignEnabled(e.target.checked)}
+        <Tooltip title={alignBlockReason ?? ''}>
+          <span>
+            <FormControlLabel
+              sx={{ m: 0, flexShrink: 0, display: { xs: 'none', md: 'inline-flex' } }}
+              control={
+                <Switch
+                  size="small"
+                  checked={alignEnabled}
+                  disabled={alignDisabled}
+                  onChange={(e) => setAlignEnabled(e.target.checked)}
+                />
+              }
+              label={<Typography variant="body2">Align</Typography>}
             />
-          }
-          label={<Typography variant="body2">Align</Typography>}
-        />
+          </span>
+        </Tooltip>
 
         <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.55, display: { xs: 'none', md: 'block' } }} />
 

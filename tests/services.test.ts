@@ -86,7 +86,7 @@ describe('Local / Mock Services', () => {
 
     const saved = await tasks.saveTask({ name: 'Run_DNA_Batch_01', method });
     expect(saved.ok).toBe(true);
-    expect(saved.data?.status).toBe(EnumTaskStatus.InProgress);
+    expect(saved.data?.status).toBe(EnumTaskStatus.Pending);
 
     const completed = await tasks.updateTaskStatus(saved.data!.id, EnumTaskStatus.Complete);
     expect(completed.data?.status).toBe(EnumTaskStatus.Complete);

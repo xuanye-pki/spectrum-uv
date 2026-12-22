@@ -12,6 +12,18 @@ export function BottomStatusBar() {
   const activeTab = useWorkbenchStore((s) => s.activeTab);
   const methods = useWorkbenchStore((s) => s.methods);
   const instrumentTelemetry = useWorkbenchStore((s) => s.instrumentTelemetry);
+  const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
+  const selfCheckRunning = useWorkbenchStore((s) => s.selfCheckRunning);
+  const statusLabel = instrumentStateUnknown
+    ? 'State Unverified'
+    : selfCheckRunning
+      ? 'Self-Check'
+      : instrumentTelemetry.instrumentStatus;
+  const statusDot = instrumentStateUnknown || selfCheckRunning
+    ? 'warning'
+    : instrumentTelemetry.instrumentStatus === 'Acquiring'
+      ? 'info'
+      : 'good';
   const auditLogs = useWorkbenchStore((s) => s.auditLogs);
   const setAuditDialogOpen = useWorkbenchStore((s) => s.setAuditDialogOpen);
 
@@ -58,7 +70,11 @@ export function BottomStatusBar() {
           noWrap
           sx={{ color: 'inherit', display: { xs: 'none', lg: 'block' } }}
         >
-          {activeMethod && !formatting ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start' : 'Ctrl+B Sidebar'}
+          {activeMethod && !formatting
+            ? selfCheckRunning || instrumentStateUnknown
+              ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar'
+              : 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start'
+            : 'Ctrl+B Sidebar'}
         </Typography>
       </Stack>
 
@@ -129,14 +145,14 @@ export function BottomStatusBar() {
         >
           <Box
             component="i"
-            className={`wb-dot ${instrumentTelemetry.instrumentStatus === 'Acquiring' ? 'info' : 'good'}`}
+            className={`wb-dot ${statusDot}`}
             aria-hidden="true"
           />
           <Typography variant="body2" sx={{ color: 'var(--wb-text)', fontWeight: 600 }}>
             {instrumentTelemetry.instrumentSubType}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {instrumentTelemetry.instrumentStatus}
+            {statusLabel}
           </Typography>
         </Stack>
       </Stack>

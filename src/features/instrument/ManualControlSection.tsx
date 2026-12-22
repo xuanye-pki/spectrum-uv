@@ -19,6 +19,7 @@ import {
 interface ManualControlSectionProps {
   instrument: InstrumentRecord;
   setting: ManualControlSetting;
+  preAlignWavelength?: number;
   interlocked?: boolean;
   onApply: (setting: ManualControlSetting) => Promise<boolean>;
   onAutoZero: () => Promise<void>;
@@ -45,6 +46,7 @@ function validateWavelengthRange(raw: string, label: string): { value: number | 
 export function ManualControlSection({
   instrument,
   setting,
+  preAlignWavelength,
   interlocked = false,
   onApply,
   onAutoZero,
@@ -55,8 +57,20 @@ export function ManualControlSection({
   const [wavelengthText, setWavelengthText] = useState<string>(String(setting.wavelengthNm));
   const [lampChangeText, setLampChangeText] = useState<string>(String(setting.lampChangeNm));
   const [applying, setApplying] = useState(false);
-  const savedWavelengthRef = useRef(setting.wavelengthNm > 0 ? String(setting.wavelengthNm) : '260');
+  const savedWavelengthRef = useRef(
+    setting.wavelengthNm >= 190
+      ? String(setting.wavelengthNm)
+      : preAlignWavelength && preAlignWavelength >= 190
+        ? String(preAlignWavelength)
+        : '260'
+  );
   const prevSettingRef = useRef<ManualControlSetting>(setting);
+
+  useEffect(() => {
+    if (preAlignWavelength && preAlignWavelength >= 190) {
+      savedWavelengthRef.current = String(preAlignWavelength);
+    }
+  }, [preAlignWavelength]);
 
   useEffect(() => {
     // React 19 <Activity> re-runs effects when revealing a hidden workspace.
@@ -66,7 +80,7 @@ export function ManualControlSection({
     setDraft(setting);
     setWavelengthText(String(setting.wavelengthNm));
     setLampChangeText(String(setting.lampChangeNm));
-    if (!setting.alignmentMode && setting.wavelengthNm > 0) {
+    if (!setting.alignmentMode && setting.wavelengthNm >= 190) {
       savedWavelengthRef.current = String(setting.wavelengthNm);
     }
   }, [setting]);

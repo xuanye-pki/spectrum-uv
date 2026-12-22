@@ -294,6 +294,13 @@ export interface IInstrumentService {
   performIpv(
     id: string,
     setupName: string,
+    signedTicket?: SignedTicket,
+    performId?: string
+  ): Promise<ServiceMutationResult<InstrumentRecord>>;
+  saveIpvResult(
+    id: string,
+    performId: string,
+    setupName: string,
     signedTicket?: SignedTicket
   ): Promise<ServiceMutationResult<InstrumentRecord>>;
 }
@@ -302,6 +309,7 @@ export interface ESignVerificationRequest {
   username: string;
   password: string;
   actionLabel: string;
+  signatureName?: string;
   reason?: string;
   signType?: number;
   auditCode?: string;
@@ -406,6 +414,7 @@ export const TOUCH_UI_ENDPOINTS = {
     lampAfterSelfCheck: '/api/datastorage/instrument/lamp-after-self-check',
     ipvSetups: '/api/datastorage/ipv/setups',
     ipvPerform: '/api/datastorage/ipv/perform',
+    ipvSaveResult: '/api/datastorage/ipv/savesetupresult',
   },
   signalR: {
     instrumentHub: '/ws/instrument/instrctrl',

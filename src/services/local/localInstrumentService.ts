@@ -256,12 +256,8 @@ export class LocalInstrumentService implements IInstrumentService {
     };
   }
 
-  private syncTelemetryForInstrument(inst: InstrumentRecord): void {
+  private syncRealTimeTelemetryForInstrument(inst: InstrumentRecord): void {
     const manual = this.manualSettings.get(inst.id) ?? createDefaultManualSetting(inst.subType);
-    const peltier = this.peltierSettings.get(inst.id);
-    const cellChanger = this.cellChangerSettings.get(inst.id);
-    const stirrer = this.stirrerSpeeds.get(inst.id) ?? 'stop';
-
     const current = this.telemetry.getLatestRealTime();
     this.telemetry.emitRealTime({
       ...current,
@@ -277,6 +273,14 @@ export class LocalInstrumentService implements IInstrumentService {
       isInitialized: true,
       timestamp: nowIsoTimestamp(),
     });
+  }
+
+  private syncTelemetryForInstrument(inst: InstrumentRecord): void {
+    const peltier = this.peltierSettings.get(inst.id);
+    const cellChanger = this.cellChangerSettings.get(inst.id);
+    const stirrer = this.stirrerSpeeds.get(inst.id) ?? 'stop';
+
+    this.syncRealTimeTelemetryForInstrument(inst);
 
     const peltierAcc = inst.accessories.find((a) => a.type === 'Peltier' && a.connected);
     if (peltierAcc && peltier) {
@@ -654,7 +658,7 @@ export class LocalInstrumentService implements IInstrumentService {
     };
     this.manualSettings.set(id, normalized);
     if (inst.status === 'connected') {
-      this.syncTelemetryForInstrument(inst);
+      this.syncRealTimeTelemetryForInstrument(inst);
     }
     return { ok: true, data: { ...normalized } };
   }
@@ -959,6 +963,15 @@ export class LocalInstrumentService implements IInstrumentService {
   }
 
   private nextIpvOutcome: InstrumentRecord['ipvStatus'] | null = null;
+  private pendingIpvRuns = new Map<
+    string,
+    {
+      instrumentId: string;
+      setupName: string;
+      outcome: InstrumentRecord['ipvStatus'];
+      saved: boolean;
+    }
+  >();
 
   setNextIpvOutcome(outcome: InstrumentRecord['ipvStatus'] | null): void {
     this.nextIpvOutcome = outcome;
@@ -967,16 +980,47 @@ export class LocalInstrumentService implements IInstrumentService {
   async performIpv(
     id: string,
     setupName: string,
-    _signedTicket?: SignedTicket
+    signedTicket?: SignedTicket,
+    performId?: string
   ): Promise<ServiceMutationResult<InstrumentRecord>> {
     const target = this.instruments.find((i) => i.id === id);
     if (!target) return { ok: false, error: 'Instrument not found.' };
     const outcome = this.nextIpvOutcome ?? 'Pass';
     this.nextIpvOutcome = null;
-    target.ipvStatus = outcome;
-    if (!target.defaultIpvName) {
-      target.defaultIpvName = setupName;
+    if (performId && !signedTicket) {
+      this.pendingIpvRuns.set(performId, {
+        instrumentId: id,
+        setupName,
+        outcome,
+        saved: false,
+      });
+      // Return execution result preview without overwriting persisted signed ipvStatus yet.
+      return { ok: true, data: { ...this.clone(target), ipvStatus: outcome } };
     }
+    target.ipvStatus = outcome;
+    return { ok: true, data: this.clone(target) };
+  }
+
+  async saveIpvResult(
+    id: string,
+    performId: string,
+    _setupName: string,
+    _signedTicket?: SignedTicket
+  ): Promise<ServiceMutationResult<InstrumentRecord>> {
+    const target = this.instruments.find((i) => i.id === id);
+    if (!target) return { ok: false, error: 'Instrument not found.' };
+    const run = this.pendingIpvRuns.get(performId);
+    if (!run) {
+      return { ok: false, error: `IPV execution "${performId}" was not found.` };
+    }
+    if (run.instrumentId !== id) {
+      return { ok: false, error: 'IPV execution belongs to a different instrument.' };
+    }
+    if (run.saved) {
+      return { ok: false, error: `IPV execution "${performId}" has already been saved.` };
+    }
+    run.saved = true;
+    target.ipvStatus = run.outcome;
     return { ok: true, data: this.clone(target) };
   }
 }

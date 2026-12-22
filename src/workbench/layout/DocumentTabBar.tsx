@@ -11,7 +11,7 @@ import { METHODS_PATH, type MenuItem } from '@/workbench/navigation/systemMenu';
 interface Props {
   current: MenuItem;
   tabs: MenuItem[];
-  onClose: (items: MenuItem[], onConfirmed?: () => void) => boolean;
+  onClose: (items: MenuItem[], onConfirmed: (commitWorkspaces: () => void) => void) => void;
 }
 
 export function DocumentTabBar({ current, tabs, onClose }: Props) {
@@ -20,7 +20,9 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
   const activeTab = useWorkbenchStore((s) => s.activeTab);
   const methods = useWorkbenchStore((s) => s.methods);
   const setActiveTab = useWorkbenchStore((s) => s.setActiveTab);
+  const getBlockedMethodTabClose = useWorkbenchStore((s) => s.getBlockedMethodTabClose);
   const closeMethodTabs = useWorkbenchStore((s) => s.closeMethodTabs);
+  const notify = useWorkbenchStore((s) => s.notify);
 
   const visibleTabs = [
     ...openTabs.filter((key) => key === 'explorer' || methods.some((m) => m.id === key)),
@@ -41,11 +43,27 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
   function closeTabs(keys: TabKey[]) {
     setMenu(null);
     const ids = keys.filter((key) => typeof key === 'number');
-    if (ids.length && !closeMethodTabs(ids)) {
-      if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
-      return;
+    const workspaces = tabs.filter((item) => keys.includes(item.path));
+
+    // Phase 1 (Preflight): verify no method tab has blocking table-format drafts
+    // BEFORE closing any workspace tabs or opening confirmation dialogs.
+    if (ids.length) {
+      const blockedId = getBlockedMethodTabClose(ids);
+      if (blockedId !== null) {
+        setActiveTab(blockedId);
+        notify('Apply or cancel table changes before closing', 'warning');
+        if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
+        return;
+      }
     }
-    const navigateAfterClose = () => {
+
+    // Phase 2 (Commit): re-verify method close atomically before committing workspace removal.
+    const commitClose = (commitWorkspaces?: () => void) => {
+      if (ids.length && !closeMethodTabs(ids)) {
+        if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
+        return;
+      }
+      commitWorkspaces?.();
       if (!keys.includes(selected)) return;
       const remaining = visibleTabs.filter((key) => !keys.includes(key));
       const next = remaining.find((key) => visibleTabs.indexOf(key) > visibleTabs.indexOf(selected))
@@ -57,12 +75,12 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
         navigate(next, { replace: true });
       }
     };
-    const workspaces = tabs.filter((item) => keys.includes(item.path));
+
     if (workspaces.length) {
-      const closedImmediately = onClose(workspaces, navigateAfterClose);
-      if (!closedImmediately) return;
+      onClose(workspaces, commitClose);
+      return;
     }
-    navigateAfterClose();
+    commitClose();
   }
 
   useEffect(() => {

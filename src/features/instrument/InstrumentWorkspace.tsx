@@ -121,6 +121,10 @@ export default function InstrumentWorkspace() {
   const setAutosamplerProbeDepth = useWorkbenchStore((s) => s.setAutosamplerProbeDepth);
   const setDefaultIpvSetup = useWorkbenchStore((s) => s.setDefaultIpvSetup);
   const performIpv = useWorkbenchStore((s) => s.performIpv);
+  const saveIpvResult = useWorkbenchStore((s) => s.saveIpvResult);
+  const discardPendingIpvResult = useWorkbenchStore((s) => s.discardPendingIpvResult);
+  const pendingIpvResultByInstrument = useWorkbenchStore((s) => s.pendingIpvResultByInstrument);
+  const preAlignWavelengthByInstrument = useWorkbenchStore((s) => s.preAlignWavelengthByInstrument);
   const requestESign = useWorkbenchStore((s) => s.requestESign);
 
   const [rightDockOpen, setRightDockOpen] = useState(true);
@@ -130,7 +134,7 @@ export default function InstrumentWorkspace() {
   const [editingInstrument, setEditingInstrument] = useState<InstrumentRecord | null>(null);
   const [selfCheckOpen, setSelfCheckOpen] = useState(false);
   const [lampTarget, setLampTarget] = useState<InstrumentRecord | null>(null);
-  const [ipvTarget, setIpvTarget] = useState<InstrumentRecord | null>(null);
+  const [ipvTargetId, setIpvTargetId] = useState<string | null>(null);
   const [switchTarget, setSwitchTarget] = useState<InstrumentRecord | null>(null);
   const [disconnectTarget, setDisconnectTarget] = useState<InstrumentRecord | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<InstrumentRecord | null>(null);
@@ -163,6 +167,20 @@ export default function InstrumentWorkspace() {
   const connectedInstrument = useMemo(
     () => instruments.find((i) => i.id === connectedInstrumentId) ?? null,
     [instruments, connectedInstrumentId]
+  );
+  const resolvePendingIpvState = (instrumentId: string | undefined) => {
+    if (!instrumentId) return null;
+    const pending = pendingIpvResultByInstrument[instrumentId];
+    if (!pending) return null;
+    if (pending.saving) return 'saving' as const;
+    if (connectedInstrumentId !== instrumentId || pending.sessionId !== connectionSessionId) {
+      return 'expired' as const;
+    }
+    return 'pending' as const;
+  };
+  const ipvTarget = useMemo(
+    () => (ipvTargetId ? instruments.find((i) => i.id === ipvTargetId) ?? null : null),
+    [instruments, ipvTargetId]
   );
 
   const selectedInstrument = useMemo(
@@ -270,8 +288,9 @@ export default function InstrumentWorkspace() {
     const stepsSnapshot = [...steps];
     requestESign({
       actionLabel: 'Save Cell Changer Calibration',
+      signatureName: 'MulticellCalibrationSave',
       description: `Apply ${stepsSnapshot.length} calibrated cell positions to ${targetName}.`,
-      auditCode: 'CELL_CHANGER_CALIBRATION',
+      auditCode: 'INS_MULTICELL_CAL_SAVE',
       targetId,
       targetName,
       onConfirm: (reason, signer, signedTicket) => {
@@ -667,7 +686,7 @@ export default function InstrumentWorkspace() {
                         size="small"
                         color="inherit"
                         disabled={instrumentBusy || isInterlocked}
-                        onClick={() => void connectInstrument(connectedInstrument.id, { force: true })}
+                        onClick={() => void connectInstrument(connectedInstrument.id)}
                       >
                         Reconnect
                       </Button>
@@ -722,6 +741,7 @@ export default function InstrumentWorkspace() {
                   isConnected={isSelectedConnected}
                   hasOtherConnected={Boolean(connectedInstrument && connectedInstrument.id !== selectedInstrument.id)}
                   isDefault={selectedInstrument.id === defaultInstrumentId}
+                  pendingIpvState={resolvePendingIpvState(selectedInstrument.id)}
                   interlocked={isInterlocked}
                   telemetry={instrumentTelemetry}
                   peltierTelemetry={peltierTelemetry}
@@ -735,7 +755,7 @@ export default function InstrumentWorkspace() {
                     )
                   }
                   onLampAfterSelfCheck={() => setLampTarget(selectedInstrument)}
-                  onConfigureIpv={() => setIpvTarget(selectedInstrument)}
+                  onConfigureIpv={() => setIpvTargetId(selectedInstrument.id)}
                   onOpenSection={setInstrumentSection}
                   onEdit={() => openEditDialog(selectedInstrument)}
                 />
@@ -744,6 +764,7 @@ export default function InstrumentWorkspace() {
                   <ManualControlSection
                     instrument={selectedInstrument}
                     setting={manualControl}
+                    preAlignWavelength={preAlignWavelengthByInstrument[selectedInstrument.id]}
                     interlocked={isControlInterlocked}
                     onApply={applyManualControl}
                     onAutoZero={runAutoZero}
@@ -937,6 +958,7 @@ export default function InstrumentWorkspace() {
                 <InstrumentRightDock
                   instrument={selectedInstrument}
                   isDefault={selectedInstrument?.id === defaultInstrumentId}
+                  pendingIpvState={resolvePendingIpvState(selectedInstrument?.id)}
                 />
               </Panel>
             </>
@@ -1048,26 +1070,52 @@ export default function InstrumentWorkspace() {
         open={ipvTarget !== null}
         instrument={ipvTarget}
         setups={ipvSetups}
+        pendingResult={ipvTarget ? pendingIpvResultByInstrument[ipvTarget.id] ?? null : null}
+        currentSessionId={connectionSessionId}
         canPerform={Boolean(ipvTarget && ipvTarget.id === connectedInstrumentId && !isControlInterlocked)}
-        onClose={() => setIpvTarget(null)}
+        onClose={() => setIpvTargetId(null)}
         onSetDefault={async (setupName) => {
           if (!ipvTarget) return;
           await setDefaultIpvSetup(ipvTarget.id, setupName);
         }}
-        onRequestPerform={(setupName) => {
+        onPerform={async (setupName) => {
+          if (!ipvTarget) return { ok: false, error: 'No instrument selected.' };
+          return performIpv(
+            ipvTarget.id,
+            setupName,
+            undefined,
+            undefined,
+            undefined,
+            connectionSessionId
+          );
+        }}
+        onRequestSaveResult={(performId, setupName, status, runSessionId) => {
           if (!ipvTarget) return;
           const target = ipvTarget;
-          const targetSession = connectionSessionId;
           requestESign({
-            actionLabel: 'Perform Instrument IPV',
-            description: `Execute "${setupName}" on ${target.displayName}.`,
-            auditCode: 'INSTRUMENT_IPV_PERFORM',
-            targetId: target.id,
-            targetName: target.displayName,
+            actionLabel: 'Save IPV Results',
+            signatureName: 'IPVPerformSave',
+            description: `Save IPV "${setupName}" (${status}) result (${performId}) for ${target.displayName}.`,
+            auditCode: 'IPV_RESULTS_SAVE',
+            targetId: performId,
+            targetName: `${target.displayName} · ${setupName}`,
             onConfirm: (reason, signer, signedTicket) => {
-              void performIpv(target.id, setupName, signer, reason, signedTicket, targetSession);
+              void saveIpvResult(
+                target.id,
+                performId,
+                setupName,
+                status,
+                signer,
+                reason,
+                signedTicket,
+                runSessionId
+              );
             },
           });
+        }}
+        onDiscardPending={() => {
+          if (!ipvTarget) return;
+          discardPendingIpvResult(ipvTarget.id);
         }}
       />
 

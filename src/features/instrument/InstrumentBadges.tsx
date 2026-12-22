@@ -8,7 +8,9 @@ import {
   Fan,
   Grid2X2,
   Layers,
+  Loader2,
   Lock,
+  RotateCcw,
   Thermometer,
   WifiOff,
   XCircle,
@@ -129,6 +131,60 @@ const IPV_STATUS_STYLE: Record<
 
 export function InstrumentIpvBadge({ status }: { status: InstrumentIpvStatus }) {
   const cfg = IPV_STATUS_STYLE[status];
+  return (
+    <Box
+      component="span"
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '4px',
+        px: '6px',
+        height: 20,
+        borderRadius: 'var(--wb-radius)',
+        bgcolor: cfg.bg,
+        color: cfg.color,
+        border: '1px solid',
+        borderColor: 'color-mix(in srgb, currentColor 28%, transparent)',
+        fontSize: 12,
+        lineHeight: '16px',
+        fontWeight: 500,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {cfg.icon}
+      <span>{cfg.label}</span>
+    </Box>
+  );
+}
+
+export type PendingIpvBadgeState = 'pending' | 'saving' | 'expired';
+
+const PENDING_IPV_STYLE: Record<
+  PendingIpvBadgeState,
+  { label: string; bg: string; color: string; icon: React.ReactNode }
+> = {
+  pending: {
+    label: 'Pending Signature',
+    bg: 'var(--wb-warning-bg)',
+    color: 'var(--wb-warning)',
+    icon: <Clock size={12} aria-hidden="true" />,
+  },
+  saving: {
+    label: 'Saving',
+    bg: 'var(--wb-info-bg)',
+    color: 'var(--wb-info)',
+    icon: <Loader2 size={12} aria-hidden="true" />,
+  },
+  expired: {
+    label: 'Re-run Required',
+    bg: 'var(--wb-danger-bg)',
+    color: 'var(--wb-danger)',
+    icon: <RotateCcw size={12} aria-hidden="true" />,
+  },
+};
+
+export function PendingIpvBadge({ state }: { state: PendingIpvBadgeState }) {
+  const cfg = PENDING_IPV_STYLE[state];
   return (
     <Box
       component="span"

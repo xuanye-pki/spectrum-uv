@@ -48,17 +48,38 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
   toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
 
   setAlignEnabled: (v) => {
-    set({ alignEnabled: v });
-    const manual = get().manualControl;
-    const connectedId = get().connectedInstrumentId;
-    if (connectedId && manual && manual.alignmentMode !== v) {
-      void get().applyManualControl({ ...manual, alignmentMode: v });
+    const state = get();
+    if (state.selfCheckRunning) {
+      state.notify('Alignment blocked while System Self-Check is running.', 'warning');
       return;
     }
+    if (state.instrumentStateUnknown) {
+      state.notify('Instrument state is unverified. Reconnect before toggling Alignment.', 'warning');
+      return;
+    }
+    if (state.instrumentTelemetry.instrumentStatus === 'Acquiring') {
+      state.notify('Alignment blocked while acquisition is in progress.', 'warning');
+      return;
+    }
+    if (state.instrumentManualDirty) {
+      state.notify('Apply or reset Manual Control changes before toggling Alignment.', 'warning');
+      return;
+    }
+    const manual = state.manualControl;
+    const connectedId = state.connectedInstrumentId;
+    if (connectedId && manual && manual.alignmentMode !== v) {
+      const nextWavelength = v
+        ? 0
+        : (state.preAlignWavelengthByInstrument[connectedId] ??
+            (manual.wavelengthNm >= 190 ? manual.wavelengthNm : 260));
+      void state.applyManualControl({ ...manual, alignmentMode: v, wavelengthNm: nextWavelength });
+      return;
+    }
+    set({ alignEnabled: v });
     void getWorkbenchServices().telemetry.setAlignment(v).then(() => {
       set({ instrumentTelemetry: getWorkbenchServices().telemetry.getLatestRealTime() });
     });
-    get().notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
+    state.notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
   },
 
   setActiveTab: (tab) => {
@@ -90,13 +111,19 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
     get().closeMethodTabs([id]);
   },
 
-  closeMethodTabs: (ids) => {
+  getBlockedMethodTabClose: (ids) => {
     const state = get();
     const blocked = ids.find((id) => {
       const draft = state.formatDrafts[id];
       return draft && JSON.stringify(draft) !== JSON.stringify(state.methods.find((m) => m.id === id)?.tableFormat);
     });
-    if (blocked !== undefined) {
+    return blocked ?? null;
+  },
+
+  closeMethodTabs: (ids) => {
+    const state = get();
+    const blocked = state.getBlockedMethodTabClose(ids);
+    if (blocked !== null) {
       set({ activeTab: blocked });
       state.notify('Apply or cancel table changes before closing', 'warning');
       return false;

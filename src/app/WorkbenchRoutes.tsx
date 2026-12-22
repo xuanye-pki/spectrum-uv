@@ -24,7 +24,7 @@ function Workbench({ current }: { current: MenuItem }) {
   const [opened, setOpened] = useState([current]);
   const [pendingClose, setPendingClose] = useState<{
     items: MenuItem[];
-    onConfirmed?: () => void;
+    onConfirmed: (commitWorkspaces: () => void) => void;
   } | null>(null);
   const instrumentManualDirty = useWorkbenchStore((s) => s.instrumentManualDirty);
   const setInstrumentManualDirty = useWorkbenchStore((s) => s.setInstrumentManualDirty);
@@ -35,13 +35,15 @@ function Workbench({ current }: { current: MenuItem }) {
   }, [current]);
 
   const tabs = opened.filter((item) => item.path !== METHODS_PATH);
-  function close(items: MenuItem[], onConfirmed?: () => void): boolean {
+  function close(items: MenuItem[], onConfirmed: (commitWorkspaces: () => void) => void): void {
+    const commitWorkspaces = () => {
+      setOpened((prev) => prev.filter((entry) => !items.includes(entry)));
+    };
     if (instrumentManualDirty && items.some((entry) => entry.path === '/instrument')) {
       setPendingClose({ items, onConfirmed });
-      return false;
+      return;
     }
-    setOpened((prev) => prev.filter((entry) => !items.includes(entry)));
-    return true;
+    onConfirmed(commitWorkspaces);
   }
 
   return (
@@ -78,9 +80,10 @@ function Workbench({ current }: { current: MenuItem }) {
               const pending = pendingClose;
               setPendingClose(null);
               if (!pending) return;
-              setInstrumentManualDirty(false);
-              setOpened((prev) => prev.filter((entry) => !pending.items.includes(entry)));
-              pending.onConfirmed?.();
+              pending.onConfirmed(() => {
+                setInstrumentManualDirty(false);
+                setOpened((prev) => prev.filter((entry) => !pending.items.includes(entry)));
+              });
             }}
           >
             Discard &amp; Close

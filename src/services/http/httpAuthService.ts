@@ -43,7 +43,7 @@ export class HttpAuthService implements IAuthService {
         {
           UserName: username,
           PinCode: req.password,
-          SignatureName: req.actionLabel,
+          SignatureName: req.signatureName ?? req.actionLabel,
           SignType: req.signType ?? 1,
           Reason: req.reason ?? '',
           Comment: req.reason ?? '',

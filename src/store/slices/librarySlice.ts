@@ -1,3 +1,4 @@
+import { i18n } from '@/i18n';
 import {
   canMoveFolder,
   canMoveMethod,
@@ -51,11 +52,13 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     const state = get();
     const index = state.methods.findIndex((m) => m.id === id);
     if (index === -1) {
-      return { ok: false, error: 'Method not found' };
+      return { ok: false, error: i18n.t('methods:store.library.methodNotFound') };
     }
     const target = state.methods[index];
     if (isMethodReadOnly(target)) {
-      const error = `Cannot delete controlled ${target.status.toLowerCase()} method`;
+      const error = i18n.t('methods:store.library.cannotDeleteControlled', {
+        status: target.status.toLowerCase(),
+      });
       get().notify(error, 'warning');
       return { ok: false, error };
     }
@@ -79,11 +82,11 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     });
 
     get().addAuditLog('DELETE_METHOD', target.name, `Moved draft method (v${target.version}) to Recycle Bin`);
-    get().notify(`Deleted "${target.name}"`, 'info', {
+    get().notify(i18n.t('methods:store.library.deletedMethod', { name: target.name }), 'info', {
       durationMs: 5200,
       actions: [
         {
-          label: 'Undo',
+          label: i18n.t('methods:store.library.undo'),
           onClick: () => {
             const current = get();
             if (current.methods.some((m) => m.id === snapshot.id)) return;
@@ -91,7 +94,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
             restored.splice(Math.min(index, restored.length), 0, snapshot);
             set({ methods: restored, explorerSelectedId: snapshot.id });
             get().addAuditLog('RESTORE_METHOD', snapshot.name, `Restored method (v${snapshot.version})`);
-            get().notify(`Restored "${snapshot.name}"`, 'success');
+            get().notify(i18n.t('methods:store.library.restoredMethod', { name: snapshot.name }), 'success');
           },
         },
       ],
@@ -105,7 +108,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     if (normalizedParentId !== null) {
       const parent = state.folders.find((f) => f.id === normalizedParentId && !f.virtual);
       if (!parent) {
-        return { ok: false, error: 'Selected parent folder no longer exists' };
+        return { ok: false, error: i18n.t('methods:store.library.parentFolderMissing') };
       }
     }
 
@@ -123,11 +126,13 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
 
     const nextFolders = [...state.folders, newFolder];
     const fullPath = getFolderPath(newFolder.id, nextFolders);
-    const parentLabel = normalizedParentId ? getFolderPath(normalizedParentId, state.folders) : 'Library Root';
+    const parentLabel = normalizedParentId
+      ? getFolderPath(normalizedParentId, state.folders)
+      : i18n.t('methods:store.library.libraryRoot');
 
     set({ folders: nextFolders });
     get().addAuditLog('CREATE_FOLDER', fullPath, `Created folder under ${parentLabel}`);
-    get().notify(`Created folder "${trimmed}"`, 'success');
+    get().notify(i18n.t('methods:store.library.createdFolder', { name: trimmed }), 'success');
     return { ok: true, folder: newFolder };
   },
 
@@ -135,7 +140,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     const state = get();
     const target = state.folders.find((f) => f.id === folderId && !f.virtual);
     if (!target) {
-      return { ok: false, error: 'Folder not found' };
+      return { ok: false, error: i18n.t('methods:store.library.folderNotFound') };
     }
 
     const trimmed = name.trim();
@@ -154,7 +159,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
 
     set({ folders: nextFolders });
     get().addAuditLog('RENAME_FOLDER', newPath, `Renamed from "${target.name}" to "${trimmed}"`);
-    get().notify(`Renamed folder to "${trimmed}"`, 'success');
+    get().notify(i18n.t('methods:store.library.renamedFolder', { name: trimmed }), 'success');
     return { ok: true, folder: updatedFolder };
   },
 
@@ -162,7 +167,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     const state = get();
     const target = state.folders.find((f) => f.id === folderId && !f.virtual);
     if (!target) {
-      return { ok: false, error: 'Folder not found' };
+      return { ok: false, error: i18n.t('methods:store.library.folderNotFound') };
     }
 
     const oldPath = getFolderPath(folderId, state.folders);
@@ -204,7 +209,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
 
     const destinationLabel = destinationFolderId
       ? getFolderPath(destinationFolderId, remainingFolders)
-      : 'Unassigned';
+      : i18n.t('methods:store.library.unassigned');
 
     const detailParts: string[] = [];
     if (subfolderCount > 0) {
@@ -223,8 +228,16 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     );
     get().notify(
       affectedCount > 0
-        ? `Deleted "${target.name}" and moved ${affectedCount} ${affectedCount === 1 ? 'method' : 'methods'} to ${destinationLabel}`
-        : `Deleted folder "${target.name}"`,
+        ? i18n.t('methods:store.library.deletedFolderMoved', {
+            name: target.name,
+            count: affectedCount,
+            unit:
+              affectedCount === 1
+                ? i18n.t('methods:store.library.methodSingular')
+                : i18n.t('methods:store.library.methodPlural'),
+            destination: destinationLabel,
+          })
+        : i18n.t('methods:store.library.deletedFolder', { name: target.name }),
       'info'
     );
     return { ok: true };
@@ -242,7 +255,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
 
     const source = state.folders.find((f) => f.id === folderId && !f.virtual);
     if (!source) {
-      return { ok: false, error: 'Folder not found' };
+      return { ok: false, error: i18n.t('methods:store.library.folderNotFound') };
     }
 
     const prevParentId = source.parentId ?? null;
@@ -251,7 +264,9 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     const updatedFolder: MethodFolder = { ...source, parentId: normalizedTarget };
     const nextFolders = state.folders.map((f) => (f.id === folderId ? updatedFolder : f));
     const newPath = getFolderPath(folderId, nextFolders);
-    const destLabel = normalizedTarget ? getFolderPath(normalizedTarget, state.folders) : 'Library Root';
+    const destLabel = normalizedTarget
+      ? getFolderPath(normalizedTarget, state.folders)
+      : i18n.t('methods:store.library.libraryRoot');
     const feedbackId = allocateNoticeId();
 
     set({
@@ -260,7 +275,9 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
         id: feedbackId,
         folderId,
         kind: 'folder',
-        badge: options?.isUndo ? 'Restored' : 'Moved',
+        badge: options?.isUndo
+          ? i18n.t('methods:store.library.badgeRestored')
+          : i18n.t('methods:store.library.badgeMoved'),
       },
     });
     get().addAuditLog('MOVE_FOLDER', newPath, `Moved from "${oldPath}" to "${destLabel}"`);
@@ -268,11 +285,11 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     const actions: ToastAction[] = [];
     if (!options?.isUndo && prevParentId !== normalizedTarget) {
       actions.push({
-        label: 'Undo',
+        label: i18n.t('methods:store.library.undo'),
         onClick: () => {
           const s = get();
           if (prevParentId && !s.folders.some((f) => f.id === prevParentId && !f.virtual)) {
-            s.notify('Previous parent folder no longer exists', 'warning');
+            s.notify(i18n.t('methods:store.library.prevParentMissing'), 'warning');
             return;
           }
           s.moveFolder(folderId, prevParentId, { isUndo: true });
@@ -282,8 +299,8 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
 
     get().notify(
       options?.isUndo
-        ? `Restored folder "${source.name}" to ${destLabel}`
-        : `Moved folder "${source.name}" to ${destLabel}`,
+        ? i18n.t('methods:store.library.restoredFolderTo', { name: source.name, destination: destLabel })
+        : i18n.t('methods:store.library.movedFolderTo', { name: source.name, destination: destLabel }),
       'success',
       { actions, durationMs: actions.length > 0 ? 4800 : 3600 }
     );
@@ -294,7 +311,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     const state = get();
     const method = state.methods.find((m) => m.id === methodId);
     if (!method) {
-      return { ok: false, error: 'Method not found' };
+      return { ok: false, error: i18n.t('methods:store.library.methodNotFound') };
     }
     const check = canMoveMethod(method, targetFolderId, state.folders);
     if (!check.ok) {
@@ -305,7 +322,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     }
     const targetFolder = state.folders.find((f) => f.id === targetFolderId && !f.virtual);
     if (!targetFolder) {
-      return { ok: false, error: 'Destination folder not found' };
+      return { ok: false, error: i18n.t('methods:store.library.destinationFolderMissing') };
     }
 
     const prevFolderId = method.folderId;
@@ -329,7 +346,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
         id: feedbackId,
         folderId: targetFolderId,
         kind: 'method',
-        badge: options?.isUndo ? 'Restored' : `+${nextCount}`,
+        badge: options?.isUndo ? i18n.t('methods:store.library.badgeRestored') : `+${nextCount}`,
         count: nextCount,
         methodId,
       },
@@ -339,7 +356,7 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     const actions: ToastAction[] = [];
     if (state.explorerFolderId !== targetFolderId) {
       actions.push({
-        label: 'Open folder',
+        label: i18n.t('methods:store.library.openFolder'),
         to: METHODS_PATH,
         onClick: () => {
           const s = get();
@@ -352,11 +369,11 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
     }
     if (!options?.isUndo && prevFolderId && prevFolderId !== targetFolderId) {
       actions.push({
-        label: 'Undo',
+        label: i18n.t('methods:store.library.undo'),
         onClick: () => {
           const s = get();
           if (!s.folders.some((f) => f.id === prevFolderId && !f.virtual)) {
-            s.notify('Previous folder no longer exists', 'warning');
+            s.notify(i18n.t('methods:store.library.prevFolderMissing'), 'warning');
             return;
           }
           s.moveMethodToFolder(methodId, prevFolderId, { isUndo: true });
@@ -366,8 +383,8 @@ export const createLibrarySlice: WorkbenchSliceCreator<LibrarySlice> = (set, get
 
     get().notify(
       options?.isUndo
-        ? `Restored "${method.name}" to "${targetFolder.name}"`
-        : `Moved "${method.name}" to "${targetFolder.name}"`,
+        ? i18n.t('methods:store.library.restoredMethodTo', { name: method.name, folder: targetFolder.name })
+        : i18n.t('methods:store.library.movedMethodTo', { name: method.name, folder: targetFolder.name }),
       'success',
       { actions, durationMs: actions.length > 0 ? 5200 : 3600 }
     );

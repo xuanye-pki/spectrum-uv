@@ -33,8 +33,9 @@ Applies to all existing and newly added screens, forms, dialogs, and panels:
 - **`react-resizable-panels` v4**: Exports `Group`, `Panel`, and `Separator` with `orientation="horizontal"`. Numeric sizes are pixels; strings are percentages.
 - **AG Grid v37**: Modules are registered once in `src/main.tsx`. Type `cellStyle` callbacks with explicit `CellStyle | null` return annotations.
 - **Vite 8**: Use `import.meta.dirname` rather than `__dirname` in Vite config.
+- **`i18next` v27**: Use `initAsync: false` (replaces `initImmediate: false`) for synchronous initialization with bundled resources.
 
 ## Verification
 
-- Run `pnpm type-check && pnpm build` before finishing code changes.
+- Run `pnpm type-check && pnpm test && pnpm build` before finishing code changes.
 - Visually verify Light/Dark modes and Standard/Compact densities in the browser (`pnpm dev`) when changing layout, charts, tables, or dialogs.

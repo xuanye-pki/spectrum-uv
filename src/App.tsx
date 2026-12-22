@@ -1,6 +1,8 @@
 import { useEffect, useMemo, type MouseEvent } from 'react';
 import { Box, CssBaseline, GlobalStyles } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
+import { I18nextProvider } from 'react-i18next';
+import { i18n } from '@/i18n';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { colors, radii, spacing, typography } from '@/theme/designTokens';
 import { createWorkbenchTheme } from '@/theme/desktopTheme';
@@ -30,14 +32,19 @@ function handleContextMenu(event: MouseEvent) {
 }
 
 export default function App() {
+  const locale = useWorkbenchStore((s) => s.locale);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const density = useWorkbenchStore((s) => s.density);
 
-  const theme = useMemo(() => createWorkbenchTheme(themeMode, density), [themeMode, density]);
+  const theme = useMemo(() => createWorkbenchTheme(themeMode, density, locale), [themeMode, density, locale]);
   const color = colors[themeMode];
   const sizes = spacing.density[density];
 
-  // Sync root document color-scheme so native scrollbars and form controls follow manual theme selection
+  // Sync root document lang and color-scheme with active workbench preferences
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
   useEffect(() => {
     document.documentElement.style.colorScheme = themeMode;
   }, [themeMode]);
@@ -120,30 +127,32 @@ export default function App() {
   );
 
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline enableColorScheme />
-      <GlobalStyles styles={{ ':root': { ...wbCssVars, colorScheme: themeMode } }} />
-      <Box
-        className="wb-shell"
-        onContextMenu={handleContextMenu}
-        data-density={density}
-        data-theme={themeMode}
-        sx={{ colorScheme: themeMode }}
-      >
-        <TopTelemetryBar />
-        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
-          <SystemSidebar />
-          <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <WorkbenchRoutes />
+    <I18nextProvider i18n={i18n}>
+      <ThemeProvider theme={theme}>
+        <CssBaseline enableColorScheme />
+        <GlobalStyles styles={{ ':root': { ...wbCssVars, colorScheme: themeMode } }} />
+        <Box
+          className="wb-shell"
+          onContextMenu={handleContextMenu}
+          data-density={density}
+          data-theme={themeMode}
+          sx={{ colorScheme: themeMode }}
+        >
+          <TopTelemetryBar />
+          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+            <SystemSidebar />
+            <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+              <WorkbenchRoutes />
+            </Box>
           </Box>
+          <BottomStatusBar />
+
+          <AuditTrailDialog />
+
+          {/* Toast Notification */}
+          <WorkbenchToast />
         </Box>
-        <BottomStatusBar />
-
-        <AuditTrailDialog />
-
-        {/* Toast Notification */}
-        <WorkbenchToast />
-      </Box>
-    </ThemeProvider>
+      </ThemeProvider>
+    </I18nextProvider>
   );
 }

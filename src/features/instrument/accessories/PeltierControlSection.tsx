@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Box,
   Button,
@@ -32,20 +33,7 @@ interface PeltierControlSectionProps {
   onAutoTune: () => Promise<void>;
 }
 
-const MONITOR_OPTIONS: Array<{ value: TemperatureMonitorChannel; label: string }> = [
-  { value: 'Block', label: 'Block' },
-  { value: 'Probe 1', label: 'Probe 1' },
-  { value: 'Probe 2', label: 'Probe 2' },
-];
-
-function validateRange(raw: string, min: number, max: number, unit: string): { value: number | null; error?: string } {
-  const trimmed = raw.trim();
-  if (!trimmed) return { value: null, error: 'Required' };
-  const num = Number(trimmed);
-  if (!Number.isFinite(num)) return { value: null, error: 'Invalid number' };
-  if (num < min || num > max) return { value: null, error: `${min} to ${max} ${unit}` };
-  return { value: num };
-}
+const MONITOR_CHANNELS: TemperatureMonitorChannel[] = ['Block', 'Probe 1', 'Probe 2'];
 
 export function PeltierControlSection({
   setting,
@@ -56,7 +44,22 @@ export function PeltierControlSection({
   onApplyProbeOffset,
   onAutoTune,
 }: PeltierControlSectionProps) {
+  const { t } = useTranslation('instrument');
   const idPrefix = useId();
+
+  const validateRange = (raw: string, min: number, max: number, unit: string): { value: number | null; error?: string } => {
+    const trimmed = raw.trim();
+    if (!trimmed) return { value: null, error: t('common.required') };
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) return { value: null, error: t('common.invalidNumber') };
+    if (num < min || num > max) return { value: null, error: t('common.rangeToUnits', { min, max, unit }) };
+    return { value: num };
+  };
+
+  const monitorOptions = useMemo(
+    () => MONITOR_CHANNELS.map((value) => ({ value, label: t(`peltier.monitorOptions.${value}`) })),
+    [t]
+  );
   const [draft, setDraft] = useState<PeltierControlSetting>(setting);
   const [targetTempText, setTargetTempText] = useState(String(setting.targetTempC));
   const [errorRangeText, setErrorRangeText] = useState(String(setting.errorRangeC));
@@ -109,7 +112,7 @@ export function PeltierControlSection({
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Box component="i" className={`wb-dot ${draft.isPeltierOn ? 'good' : ''}`} />
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {telemetry?.controllerKind ?? 'PTCK'} · {draft.isPeltierOn ? 'Controlling' : 'Standby'}
+            {telemetry?.controllerKind ?? 'PTCK'} · {draft.isPeltierOn ? t('peltier.controlling') : t('peltier.standby')}
           </Typography>
         </Stack>
         <Stack direction="row" spacing={1}>
@@ -120,7 +123,7 @@ export function PeltierControlSection({
             disabled={locked}
             onClick={() => void onAutoTune()}
           >
-            Auto Tune
+            {t('peltier.autoTune')}
           </Button>
           <Button
             size="small"
@@ -130,7 +133,7 @@ export function PeltierControlSection({
             disabled={busy || interlocked || (!draft.isPeltierOn && hasSetpointError)}
             onClick={() => void handleTogglePower()}
           >
-            {draft.isPeltierOn ? 'Peltier Off' : 'Peltier On'}
+            {draft.isPeltierOn ? t('peltier.peltierOff') : t('peltier.peltierOn')}
           </Button>
         </Stack>
       </Stack>
@@ -147,7 +150,7 @@ export function PeltierControlSection({
           }}
         >
           <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'var(--wb-surface)', borderColor: 'var(--wb-rule)' }}>
-            <Typography variant="caption" color="text.secondary">Block Temperature</Typography>
+            <Typography variant="caption" color="text.secondary">{t('peltier.blockTemperature')}</Typography>
             <Typography variant="h2" className="tabular-nums" sx={{ mt: 0.25 }}>
               {draft.isBlockOn && telemetry?.blockTempC !== null && telemetry?.blockTempC !== undefined
                 ? `${telemetry.blockTempC.toFixed(2)} °C`
@@ -155,7 +158,7 @@ export function PeltierControlSection({
             </Typography>
           </Paper>
           <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'var(--wb-surface)', borderColor: 'var(--wb-rule)' }}>
-            <Typography variant="caption" color="text.secondary">Probe 1</Typography>
+            <Typography variant="caption" color="text.secondary">{t('peltier.probe1')}</Typography>
             <Typography variant="h2" className="tabular-nums" sx={{ mt: 0.25 }}>
               {draft.isProbe1On && telemetry?.probe1TempC !== null && telemetry?.probe1TempC !== undefined
                 ? `${telemetry.probe1TempC.toFixed(2)} °C`
@@ -163,7 +166,7 @@ export function PeltierControlSection({
             </Typography>
           </Paper>
           <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'var(--wb-surface)', borderColor: 'var(--wb-rule)' }}>
-            <Typography variant="caption" color="text.secondary">Probe 2</Typography>
+            <Typography variant="caption" color="text.secondary">{t('peltier.probe2')}</Typography>
             <Typography variant="h2" className="tabular-nums" sx={{ mt: 0.25 }}>
               {draft.isProbe2On && telemetry?.probe2TempC !== null && telemetry?.probe2TempC !== undefined
                 ? `${telemetry.probe2TempC.toFixed(2)} °C`
@@ -176,15 +179,15 @@ export function PeltierControlSection({
       <FormCardGrid>
         <FormSectionCard
           step={1}
-          title="Temperature Setpoint"
-          meta={draft.isPeltierOn ? 'Locked while controlling' : undefined}
+          title={t('peltier.temperatureSetpoint')}
+          meta={draft.isPeltierOn ? t('peltier.lockedWhileControlling') : undefined}
         >
           <FormField
-            label="Target Temperature"
+            label={t('peltier.targetTemperature')}
             htmlFor={`${idPrefix}-target-temp`}
             required
             error={targetCheck.error}
-            hint="-5 to 100 °C"
+            hint={t('common.rangeToUnits', { min: -5, max: 100, unit: '°C' })}
           >
             <FormInput
               id={`${idPrefix}-target-temp`}
@@ -201,11 +204,11 @@ export function PeltierControlSection({
           </FormField>
 
           <FormField
-            label="Error Range"
+            label={t('peltier.errorRange')}
             htmlFor={`${idPrefix}-error-range`}
             required
             error={rangeCheck.error}
-            hint="0 to 1 °C"
+            hint={t('common.rangeToUnits', { min: 0, max: 1, unit: '°C' })}
           >
             <FormInput
               id={`${idPrefix}-error-range`}
@@ -221,18 +224,18 @@ export function PeltierControlSection({
             />
           </FormField>
 
-          <FormField label="Monitor Channel" htmlFor={`${idPrefix}-monitor`}>
+          <FormField label={t('peltier.monitorChannel')} htmlFor={`${idPrefix}-monitor`}>
             <FormSelect<TemperatureMonitorChannel>
               id={`${idPrefix}-monitor`}
               value={draft.monitor}
               disabled={locked}
-              options={MONITOR_OPTIONS}
+              options={monitorOptions}
               onChange={(val) => setDraft((prev) => ({ ...prev, monitor: val }))}
             />
           </FormField>
         </FormSectionCard>
 
-        <FormSectionCard step={2} title="Display Channels & Offsets">
+        <FormSectionCard step={2} title={t('peltier.displayChannelsAndOffsets')}>
           <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap' }}>
             <FormControlLabel
               control={
@@ -243,7 +246,7 @@ export function PeltierControlSection({
                   onChange={(e) => void handleProbeToggle('isBlockOn', e.target.checked)}
                 />
               }
-              label="Block"
+              label={t('peltier.block')}
             />
             <FormControlLabel
               control={
@@ -254,7 +257,7 @@ export function PeltierControlSection({
                   onChange={(e) => void handleProbeToggle('isProbe1On', e.target.checked)}
                 />
               }
-              label="Probe 1"
+              label={t('peltier.probe1')}
             />
             <FormControlLabel
               control={
@@ -265,16 +268,16 @@ export function PeltierControlSection({
                   onChange={(e) => void handleProbeToggle('isProbe2On', e.target.checked)}
                 />
               }
-              label="Probe 2"
+              label={t('peltier.probe2')}
             />
           </Stack>
 
           <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'end' }}>
             <FormField
-              label="Probe 1 Offset"
+              label={t('peltier.probe1Offset')}
               htmlFor={`${idPrefix}-probe1`}
               error={probe1Check.error}
-              hint="-5 to 5 °C"
+              hint={t('common.rangeToUnits', { min: -5, max: 5, unit: '°C' })}
             >
               <FormInput
                 id={`${idPrefix}-probe1`}
@@ -295,16 +298,16 @@ export function PeltierControlSection({
               disabled={locked || Boolean(probe1Check.error)}
               onClick={() => probe1Check.value !== null && void onApplyProbeOffset(1, probe1Check.value)}
             >
-              Apply
+              {t('common.apply')}
             </Button>
           </Box>
 
           <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'end' }}>
             <FormField
-              label="Probe 2 Offset"
+              label={t('peltier.probe2Offset')}
               htmlFor={`${idPrefix}-probe2`}
               error={probe2Check.error}
-              hint="-5 to 5 °C"
+              hint={t('common.rangeToUnits', { min: -5, max: 5, unit: '°C' })}
             >
               <FormInput
                 id={`${idPrefix}-probe2`}
@@ -325,7 +328,7 @@ export function PeltierControlSection({
               disabled={locked || Boolean(probe2Check.error)}
               onClick={() => probe2Check.value !== null && void onApplyProbeOffset(2, probe2Check.value)}
             >
-              Apply
+              {t('common.apply')}
             </Button>
           </Box>
         </FormSectionCard>

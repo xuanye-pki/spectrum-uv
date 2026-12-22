@@ -12,6 +12,7 @@ import {
   Typography,
 } from '@mui/material';
 import { FolderInput, FolderPlus, Trash2, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   buildFolderTree,
   canMoveFolder,
@@ -46,6 +47,7 @@ export function CreateFolderDialog({
   onCreate,
   onCreated,
 }: CreateFolderDialogProps) {
+  const { t } = useTranslation(['methods', 'common']);
   const [name, setName] = useState('');
   const [parentValue, setParentValue] = useState<string>(ROOT_PARENT_VALUE);
   const [touched, setTouched] = useState(false);
@@ -54,13 +56,13 @@ export function CreateFolderDialog({
   const parentOptions = useMemo(() => {
     const flattened = flattenFolderTree(buildFolderTree(folders));
     return [
-      { value: ROOT_PARENT_VALUE, label: 'Library Root (Top Level)' },
+      { value: ROOT_PARENT_VALUE, label: t('methods:dialogs.createFolder.libraryRootOption') },
       ...flattened.map((node) => ({
         value: node.folder.id,
         label: node.path,
       })),
     ];
-  }, [folders]);
+  }, [folders, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +89,7 @@ export function CreateFolderDialog({
     setSubmitError(null);
     const result = onCreate({ name, parentId: resolvedParentId });
     if (!result.ok) {
-      setSubmitError(result.error ?? 'Unable to create folder');
+      setSubmitError(result.error ?? t('methods:dialogs.createFolder.errorFallback'));
       return;
     }
     if (result.folder) {
@@ -113,10 +115,10 @@ export function CreateFolderDialog({
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <FolderPlus size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="h6" component="span">
-            New Folder
+            {t('methods:dialogs.createFolder.title')}
           </Typography>
         </Stack>
-        <IconButton onClick={onClose} aria-label="Close">
+        <IconButton onClick={onClose} aria-label={t('common:actions.close')}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -125,10 +127,10 @@ export function CreateFolderDialog({
         <DialogContent sx={{ p: 2.5 }}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
             <FormInput
-              label="Folder Name"
+              label={t('methods:dialogs.createFolder.folderNameLabel')}
               required
               autoFocus
-              placeholder="e.g., Assay Validation"
+              placeholder={t('methods:dialogs.createFolder.folderNamePlaceholder')}
               value={name}
               error={displayedError ?? false}
               maxLength={MAX_FOLDER_NAME_LENGTH}
@@ -138,7 +140,7 @@ export function CreateFolderDialog({
               }}
             />
             <FormSelect
-              label="Parent Location"
+              label={t('methods:dialogs.createFolder.parentLocationLabel')}
               value={parentValue}
               options={parentOptions}
               onChange={(value) => {
@@ -151,10 +153,10 @@ export function CreateFolderDialog({
 
         <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Button type="button" variant="outlined" color="inherit" onClick={onClose}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button type="submit" variant="contained">
-            Create Folder
+            {t('methods:dialogs.createFolder.submit')}
           </Button>
         </DialogActions>
       </Box>
@@ -177,6 +179,7 @@ export function DeleteFolderDialog({
   onClose,
   onDelete,
 }: DeleteFolderDialogProps) {
+  const { t } = useTranslation(['methods', 'common']);
   const [destinationId, setDestinationId] = useState<string>('');
 
   const impact = useMemo(() => {
@@ -234,12 +237,10 @@ export function DeleteFolderDialog({
 
   const summaryBits: string[] = [];
   if (impact.subfolderCount > 0) {
-    summaryBits.push(`${impact.subfolderCount} ${impact.subfolderCount === 1 ? 'subfolder' : 'subfolders'}`);
+    summaryBits.push(t('methods:dialogs.deleteFolder.subfolders', { count: impact.subfolderCount }));
   }
   if (impact.affectedMethodCount > 0) {
-    summaryBits.push(
-      `${impact.affectedMethodCount} ${impact.affectedMethodCount === 1 ? 'method' : 'methods'}`
-    );
+    summaryBits.push(t('methods:dialogs.deleteFolder.methods', { count: impact.affectedMethodCount }));
   }
 
   return (
@@ -259,10 +260,10 @@ export function DeleteFolderDialog({
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Trash2 size={16} style={{ color: 'var(--wb-danger)' }} aria-hidden="true" />
           <Typography variant="h6" component="span">
-            Delete Folder
+            {t('methods:dialogs.deleteFolder.title')}
           </Typography>
         </Stack>
-        <IconButton onClick={onClose} aria-label="Close">
+        <IconButton onClick={onClose} aria-label={t('common:actions.close')}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -272,35 +273,35 @@ export function DeleteFolderDialog({
           <Stack spacing={1.5}>
             <Box>
               <Typography variant="body1" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
-                Delete "{folder?.name}"?
+                {t('methods:dialogs.deleteFolder.confirmPrompt', { name: folder?.name ?? '' })}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25, overflowWrap: 'anywhere' }}>
-                {folder?.parentId ? impact.path : 'Library Root'}
+                {folder?.parentId ? impact.path : t('methods:dialogs.deleteFolder.libraryRoot')}
               </Typography>
             </Box>
 
             {summaryBits.length > 0 ? (
               <Alert severity="warning" sx={{ py: 0.5, fontSize: 12.5 }}>
-                Contains {summaryBits.join(' and ')}.{' '}
-                {impact.subfolderCount > 0 ? 'Nested subfolders will also be removed.' : ''}
+                {t('methods:dialogs.deleteFolder.containsSummary', { summary: summaryBits.join(' and ') })}{' '}
+                {impact.subfolderCount > 0 ? t('methods:dialogs.deleteFolder.nestedSubfoldersNote') : ''}
               </Alert>
             ) : (
               <Typography variant="body2" color="text.secondary">
-                This empty folder will be permanently removed.
+                {t('methods:dialogs.deleteFolder.emptyFolderNotice')}
               </Typography>
             )}
 
             {impact.affectedMethodCount > 0 &&
               (impact.destinationOptions.length > 0 ? (
                 <FormSelect
-                  label="Move Contained Methods To"
+                  label={t('methods:dialogs.deleteFolder.moveMethodsLabel')}
                   value={destinationId}
                   options={impact.destinationOptions}
                   onChange={setDestinationId}
                 />
               ) : (
                 <Typography variant="caption" color="text.secondary">
-                  Contained methods will remain accessible under All Methods (Unassigned).
+                  {t('methods:dialogs.deleteFolder.unassignedNote')}
                 </Typography>
               ))}
           </Stack>
@@ -308,10 +309,10 @@ export function DeleteFolderDialog({
 
         <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Button type="button" variant="outlined" color="inherit" autoFocus onClick={onClose}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button type="submit" variant="contained" color="error">
-            Delete Folder
+            {t('methods:dialogs.deleteFolder.submit')}
           </Button>
         </DialogActions>
       </Box>
@@ -332,6 +333,7 @@ export function MoveFolderDialog({
   onClose,
   onMove,
 }: MoveFolderDialogProps) {
+  const { t } = useTranslation(['methods', 'common']);
   const [targetValue, setTargetValue] = useState<string>('');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -347,20 +349,22 @@ export function MoveFolderDialog({
         value: ROOT_PARENT_VALUE,
         label:
           currentParentValue === ROOT_PARENT_VALUE
-            ? 'Library Root (Top Level) — Current'
-            : 'Library Root (Top Level)',
+            ? t('methods:dialogs.moveFolder.libraryRootCurrent')
+            : t('methods:dialogs.moveFolder.libraryRootOption'),
         disabled: currentParentValue === ROOT_PARENT_VALUE,
       },
       ...flattened.map((node) => {
         const isCurrentParent = node.folder.id === currentParentValue;
         return {
           value: node.folder.id,
-          label: isCurrentParent ? `${node.path} — Current` : node.path,
+          label: isCurrentParent
+            ? t('methods:dialogs.moveFolder.pathCurrent', { path: node.path })
+            : node.path,
           disabled: isCurrentParent,
         };
       }),
     ];
-  }, [folder, folders]);
+  }, [folder, folders, t]);
 
   const hasAvailableDestination = useMemo(
     () => destinationOptions.some((opt) => !opt.disabled),
@@ -393,7 +397,7 @@ export function MoveFolderDialog({
     setSubmitError(null);
     const result = onMove(folder.id, resolvedParentId);
     if (!result.ok) {
-      setSubmitError(result.error ?? 'Unable to move folder');
+      setSubmitError(result.error ?? t('methods:dialogs.moveFolder.errorFallback'));
       return;
     }
     onClose();
@@ -416,10 +420,10 @@ export function MoveFolderDialog({
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <FolderInput size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="h6" component="span">
-            Move Folder
+            {t('methods:dialogs.moveFolder.title')}
           </Typography>
         </Stack>
-        <IconButton onClick={onClose} aria-label="Close">
+        <IconButton onClick={onClose} aria-label={t('common:actions.close')}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -432,13 +436,13 @@ export function MoveFolderDialog({
                 {folder?.name}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25, overflowWrap: 'anywhere' }}>
-                {folder?.parentId ? getFolderPath(folder.id, folders) : 'Library Root'}
+                {folder?.parentId ? getFolderPath(folder.id, folders) : t('methods:dialogs.moveFolder.libraryRoot')}
               </Typography>
             </Box>
 
             {hasAvailableDestination ? (
               <FormSelect
-                label="Destination Location"
+                label={t('methods:dialogs.moveFolder.destinationLabel')}
                 value={targetValue}
                 options={destinationOptions}
                 error={displayedError ?? false}
@@ -449,7 +453,7 @@ export function MoveFolderDialog({
               />
             ) : (
               <Alert severity="info" sx={{ py: 0.5, fontSize: 12.5 }}>
-                No other valid destination locations available.
+                {t('methods:dialogs.moveFolder.noDestination')}
               </Alert>
             )}
           </Stack>
@@ -457,10 +461,10 @@ export function MoveFolderDialog({
 
         <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Button type="button" variant="outlined" color="inherit" onClick={onClose}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button type="submit" variant="contained" disabled={!hasAvailableDestination || !validation.ok}>
-            Move Folder
+            {t('methods:dialogs.moveFolder.submit')}
           </Button>
         </DialogActions>
       </Box>
@@ -481,6 +485,7 @@ export function MoveMethodDialog({
   onClose,
   onMove,
 }: MoveMethodDialogProps) {
+  const { t } = useTranslation(['methods', 'common']);
   const [targetFolderId, setTargetFolderId] = useState<string>('');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -490,11 +495,13 @@ export function MoveMethodDialog({
         const isCurrent = Boolean(method && node.folder.id === method.folderId);
         return {
           value: node.folder.id,
-          label: isCurrent ? `${node.path} — Current` : node.path,
+          label: isCurrent
+            ? t('methods:dialogs.moveMethod.pathCurrent', { path: node.path })
+            : node.path,
           disabled: isCurrent,
         };
       }),
-    [folders, method]
+    [folders, method, t]
   );
 
   const hasAvailableDestination = useMemo(
@@ -522,7 +529,7 @@ export function MoveMethodDialog({
     setSubmitError(null);
     const result = onMove(method.id, targetFolderId);
     if (!result.ok) {
-      setSubmitError(result.error ?? 'Unable to move method');
+      setSubmitError(result.error ?? t('methods:dialogs.moveMethod.errorFallback'));
       return;
     }
     onClose();
@@ -545,10 +552,10 @@ export function MoveMethodDialog({
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <FolderInput size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="h6" component="span">
-            Move Method
+            {t('methods:dialogs.moveMethod.title')}
           </Typography>
         </Stack>
-        <IconButton onClick={onClose} aria-label="Close">
+        <IconButton onClick={onClose} aria-label={t('common:actions.close')}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -567,7 +574,7 @@ export function MoveMethodDialog({
 
             {hasAvailableDestination ? (
               <FormSelect
-                label="Destination Folder"
+                label={t('methods:dialogs.moveMethod.destinationLabel')}
                 value={targetFolderId}
                 options={destinationOptions}
                 error={displayedError ?? false}
@@ -579,8 +586,8 @@ export function MoveMethodDialog({
             ) : (
               <Alert severity="info" sx={{ py: 0.5, fontSize: 12.5 }}>
                 {destinationOptions.length === 0
-                  ? 'Create a folder first before moving this method.'
-                  : 'No other destination folders available.'}
+                  ? t('methods:dialogs.moveMethod.createFolderFirst')
+                  : t('methods:dialogs.moveMethod.noDestination')}
               </Alert>
             )}
           </Stack>
@@ -588,10 +595,10 @@ export function MoveMethodDialog({
 
         <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Button type="button" variant="outlined" color="inherit" onClick={onClose}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button type="submit" variant="contained" disabled={!hasAvailableDestination || !validation.ok}>
-            Move Method
+            {t('methods:dialogs.moveMethod.submit')}
           </Button>
         </DialogActions>
       </Box>

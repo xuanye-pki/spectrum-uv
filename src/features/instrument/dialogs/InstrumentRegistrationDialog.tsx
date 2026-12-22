@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Box,
@@ -110,6 +111,7 @@ export function InstrumentRegistrationDialog({
   instrument,
   onClose,
 }: InstrumentRegistrationDialogProps) {
+  const { t } = useTranslation(['instrument', 'common']);
   const titleId = useId();
   const idPrefix = useId();
   const testInstrumentConnection = useWorkbenchStore((s) => s.testInstrumentConnection);
@@ -235,7 +237,7 @@ export function InstrumentRegistrationDialog({
         configuredAccessories: deviceSource === 'simulator' ? simulatorAccessories : undefined,
       });
       if (!res.ok) {
-        setError(res.error ?? 'Connection test failed.');
+        setError(res.error ?? t('instrument:dialogs.registration.errors.testFailed'));
       } else {
         setVerification(res);
         setParametersChanged(false);
@@ -248,17 +250,17 @@ export function InstrumentRegistrationDialog({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!displayName.trim()) {
-      setError('Instrument name is required.');
+      setError(t('instrument:dialogs.registration.errors.nameRequired'));
       return;
     }
     if (connectionType === 'tcp') {
       const parsedPort = Number(port);
       if (!host.trim() || !Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
-        setError('Enter a valid host address and TCP port (1–65535).');
+        setError(t('instrument:dialogs.registration.errors.invalidTcp'));
         return;
       }
     } else if (!comPort.trim()) {
-      setError('Enter a valid COM port.');
+      setError(t('instrument:dialogs.registration.errors.invalidCom'));
       return;
     }
 
@@ -283,7 +285,7 @@ export function InstrumentRegistrationDialog({
         };
         const res = await updateInstrument(instrument.id, payload);
         if (res.ok) onClose();
-        else setError(res.error ?? 'Failed to save instrument.');
+        else setError(res.error ?? t('instrument:dialogs.registration.errors.saveFailed'));
       } else {
         const payload: RegisterInstrumentInput = {
           displayName: displayName.trim(),
@@ -301,7 +303,7 @@ export function InstrumentRegistrationDialog({
         };
         const res = await registerInstrument(payload);
         if (res.ok) onClose();
-        else setError(res.error ?? 'Failed to add instrument.');
+        else setError(res.error ?? t('instrument:dialogs.registration.errors.addFailed'));
       }
     } finally {
       setSaving(false);
@@ -331,16 +333,16 @@ export function InstrumentRegistrationDialog({
         >
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Cpu size={16} aria-hidden="true" />
-            <span>{isEditing ? 'Edit Instrument' : 'Add Instrument'}</span>
+            <span>{isEditing ? t('instrument:actions.editInstrument') : t('instrument:actions.addInstrument')}</span>
           </Stack>
-          <IconButton size="small" aria-label="Close dialog" disabled={busy} onClick={onClose}>
+          <IconButton size="small" aria-label={t('instrument:dialogs.registration.closeAria')} disabled={busy} onClick={onClose}>
             <X size={16} />
           </IconButton>
         </DialogTitle>
 
         <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5 }}>
-            <FormField label="Instrument Model" htmlFor={`${idPrefix}-model`} required>
+            <FormField label={t('instrument:dialogs.registration.instrumentModel')} htmlFor={`${idPrefix}-model`} required>
               <FormSelect<InstrumentSubType>
                 id={`${idPrefix}-model`}
                 value={subType}
@@ -357,12 +359,12 @@ export function InstrumentRegistrationDialog({
             </FormField>
 
             <FormSegmented<InstrumentDeviceSource>
-              label="Device Source"
+              label={t('instrument:dialogs.registration.deviceSource')}
               value={deviceSource}
               disabled={busy || isCurrentConnected}
               options={[
-                { value: 'physical', label: 'Physical' },
-                { value: 'simulator', label: 'Simulator' },
+                { value: 'physical', label: t('instrument:common.physical') },
+                { value: 'simulator', label: t('instrument:common.simulator') },
               ]}
               onChange={(val) => {
                 setDeviceSource(val);
@@ -371,24 +373,24 @@ export function InstrumentRegistrationDialog({
             />
           </Box>
 
-          <FormField label="Instrument Name" htmlFor={`${idPrefix}-name`} required>
+          <FormField label={t('instrument:dialogs.registration.instrumentName')} htmlFor={`${idPrefix}-name`} required>
             <FormInput
               id={`${idPrefix}-name`}
               value={displayName}
               disabled={busy}
-              placeholder="e.g., Lambda 365+ · Bench B"
+              placeholder={t('instrument:dialogs.registration.namePlaceholder')}
               onChange={(e) => setDisplayName(e.target.value)}
             />
           </FormField>
 
           <Box sx={{ display: 'grid', gridTemplateColumns: '140px minmax(0, 1fr)', gap: 1.5, alignItems: 'end' }}>
             <FormSegmented<InstrumentConnectionType>
-              label="Connection"
+              label={t('instrument:dialogs.registration.connection')}
               value={connectionType}
               disabled={busy || isCurrentConnected}
               options={[
-                { value: 'tcp', label: 'TCP/IP' },
-                { value: 'com', label: 'COM' },
+                { value: 'tcp', label: t('instrument:dialogs.registration.tcp') },
+                { value: 'com', label: t('instrument:dialogs.registration.com') },
               ]}
               onChange={(val) => {
                 setConnectionType(val);
@@ -398,19 +400,19 @@ export function InstrumentRegistrationDialog({
 
             {connectionType === 'tcp' ? (
               <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 96px', gap: 1 }}>
-                <FormField label="Host" htmlFor={`${idPrefix}-host`} required>
+                <FormField label={t('instrument:dialogs.registration.host')} htmlFor={`${idPrefix}-host`} required>
                   <FormInput
                     id={`${idPrefix}-host`}
                     value={host}
                     disabled={busy || isCurrentConnected}
-                    placeholder="e.g., 192.168.10.25"
+                    placeholder={t('instrument:dialogs.registration.hostPlaceholder')}
                     onChange={(e) => {
                       setHost(e.target.value);
                       invalidateVerification();
                     }}
                   />
                 </FormField>
-                <FormField label="Port" htmlFor={`${idPrefix}-port`} required>
+                <FormField label={t('instrument:dialogs.registration.port')} htmlFor={`${idPrefix}-port`} required>
                   <FormInput
                     id={`${idPrefix}-port`}
                     type="number"
@@ -426,12 +428,12 @@ export function InstrumentRegistrationDialog({
                 </FormField>
               </Box>
             ) : (
-              <FormField label="COM Port" htmlFor={`${idPrefix}-com`} required>
+              <FormField label={t('instrument:dialogs.registration.comPort')} htmlFor={`${idPrefix}-com`} required>
                 <FormInput
                   id={`${idPrefix}-com`}
                   value={comPort}
                   disabled={busy || isCurrentConnected}
-                  placeholder="e.g., COM4"
+                  placeholder={t('instrument:dialogs.registration.comPlaceholder')}
                   onChange={(e) => {
                     setComPort(e.target.value);
                     invalidateVerification();
@@ -442,7 +444,7 @@ export function InstrumentRegistrationDialog({
           </Box>
 
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5 }}>
-            <FormField label="Serial Number" htmlFor={`${idPrefix}-serial`}>
+            <FormField label={t('instrument:dialogs.registration.serialNumber')} htmlFor={`${idPrefix}-serial`}>
               <FormInput
                 id={`${idPrefix}-serial`}
                 value={verification?.serialNumber ?? instrument?.serialNumber ?? ''}
@@ -450,18 +452,18 @@ export function InstrumentRegistrationDialog({
                 onChange={() => {}}
               />
             </FormField>
-            <FormField label="Location" htmlFor={`${idPrefix}-location`}>
+            <FormField label={t('instrument:dialogs.registration.location')} htmlFor={`${idPrefix}-location`}>
               <FormInput
                 id={`${idPrefix}-location`}
                 value={location}
                 disabled={busy}
-                placeholder="e.g., Lab 2 · Bay 3"
+                placeholder={t('instrument:dialogs.registration.locationPlaceholder')}
                 onChange={(e) => setLocation(e.target.value)}
               />
             </FormField>
           </Box>
 
-          <FormField label="Notes" htmlFor={`${idPrefix}-notes`}>
+          <FormField label={t('instrument:dialogs.registration.notes')} htmlFor={`${idPrefix}-notes`}>
             <FormInput
               id={`${idPrefix}-notes`}
               value={notes}
@@ -474,7 +476,9 @@ export function InstrumentRegistrationDialog({
 
           <Stack spacing={1}>
             <Typography variant="subtitle2" sx={{ fontSize: 12, fontWeight: 600 }}>
-              {deviceSource === 'simulator' ? 'Simulated Accessories' : 'Detected Accessories'}
+              {deviceSource === 'simulator'
+                ? t('instrument:dialogs.registration.simulatedAccessories')
+                : t('instrument:dialogs.registration.detectedAccessories')}
             </Typography>
 
             {deviceSource === 'simulator' ? (
@@ -489,13 +493,16 @@ export function InstrumentRegistrationDialog({
                         onChange={(e) => setSimPeltier(e.target.checked)}
                       />
                     }
-                    label="Peltier"
+                    label={t('instrument:nav.peltier')}
                   />
                   <FormSelect<TemperatureControllerKind>
-                    ariaLabel="Peltier controller type"
+                    ariaLabel={t('instrument:dialogs.registration.peltierTypeAria')}
                     value={simPeltierKind}
                     disabled={busy || !simPeltier}
-                    options={PELTIER_KINDS}
+                    options={PELTIER_KINDS.map((opt) => ({
+                      value: opt.value,
+                      label: t(`instrument:dialogs.registration.peltierKinds.${opt.value}`),
+                    }))}
                     onChange={setSimPeltierKind}
                   />
                 </Box>
@@ -510,10 +517,10 @@ export function InstrumentRegistrationDialog({
                         onChange={(e) => setSimCellChanger(e.target.checked)}
                       />
                     }
-                    label="Cell Changer"
+                    label={t('instrument:nav.cellChanger')}
                   />
                   <FormSelect<CellChangerModelCode>
-                    ariaLabel="Cell changer type"
+                    ariaLabel={t('instrument:dialogs.registration.cellChangerTypeAria')}
                     value={simCellChangerType}
                     disabled={busy || !simCellChanger}
                     options={CELL_CHANGER_OPTIONS}
@@ -531,10 +538,10 @@ export function InstrumentRegistrationDialog({
                         onChange={(e) => setSimAutoSampler(e.target.checked)}
                       />
                     }
-                    label="Autosampler"
+                    label={t('instrument:nav.autoSampler')}
                   />
                   <FormSelect<AutoSamplerModelId>
-                    ariaLabel="Autosampler model"
+                    ariaLabel={t('instrument:dialogs.registration.autosamplerModelAria')}
                     value={
                       !capabilities.supportsAutoSamplerS10 && simAutoSamplerModel === 'S10'
                         ? 'S25'
@@ -556,7 +563,7 @@ export function InstrumentRegistrationDialog({
                         onChange={(e) => setSimSipper(e.target.checked)}
                       />
                     }
-                    label="Sipper"
+                    label={t('instrument:nav.sipper')}
                   />
                   <FormControlLabel
                     control={
@@ -567,7 +574,7 @@ export function InstrumentRegistrationDialog({
                         onChange={(e) => setSimStirrer(e.target.checked)}
                       />
                     }
-                    label="Stirrer"
+                    label={t('instrument:nav.stirrer')}
                   />
                 </Stack>
               </Stack>
@@ -579,7 +586,7 @@ export function InstrumentRegistrationDialog({
               </Stack>
             ) : (
               <Typography variant="body2" color="text.secondary">
-                Run Test Connection to probe attached accessories.
+                {t('instrument:dialogs.registration.probeHint')}
               </Typography>
             )}
           </Stack>
@@ -596,16 +603,19 @@ export function InstrumentRegistrationDialog({
             }
           >
             {testing
-              ? 'Testing connection…'
+              ? t('instrument:dialogs.registration.testingConnection')
               : error
                 ? error
                 : verification?.ok
-                  ? `Verified · ${verification.serialNumber} · ${detectedAccessories.length} accessory(ies)`
+                  ? t('instrument:dialogs.registration.verifiedStatus', {
+                      serial: verification.serialNumber,
+                      count: detectedAccessories.length,
+                    })
                   : parametersChanged
-                    ? 'Connection parameters changed. Run Test Connection again.'
+                    ? t('instrument:dialogs.registration.paramsChanged')
                     : instrument?.verifiedAt
-                      ? 'Connection verified.'
-                      : 'Unverified. You can still save the instrument record.'}
+                      ? t('instrument:dialogs.registration.connectionVerified')
+                      : t('instrument:dialogs.registration.unverifiedHint')}
           </Alert>
         </DialogContent>
 
@@ -617,14 +627,14 @@ export function InstrumentRegistrationDialog({
             disabled={busy}
             onClick={handleTestConnection}
           >
-            Test Connection
+            {t('instrument:dialogs.registration.testConnection')}
           </Button>
           <Stack direction="row" spacing={1}>
             <Button type="button" variant="outlined" color="inherit" disabled={busy} onClick={onClose}>
-              Cancel
+              {t('common:actions.cancel')}
             </Button>
             <Button type="submit" variant="contained" disabled={busy}>
-              {isEditing ? 'Save Instrument' : 'Add Instrument'}
+              {isEditing ? t('instrument:dialogs.registration.saveInstrument') : t('instrument:actions.addInstrument')}
             </Button>
           </Stack>
         </DialogActions>

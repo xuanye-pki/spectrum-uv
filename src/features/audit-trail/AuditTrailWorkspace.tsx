@@ -1,10 +1,12 @@
 import { Box, Button, Paper, Stack, Typography } from '@mui/material';
 import { FlaskConical, ScrollText } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { METHODS_PATH } from '@/workbench/navigation/systemMenu';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function AuditTrailWorkspace({ title }: { title: string }) {
+  const { t } = useTranslation('audit');
   const auditLogs = useWorkbenchStore((s) => s.auditLogs);
 
   return (
@@ -13,7 +15,7 @@ export function AuditTrailWorkspace({ title }: { title: string }) {
         <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
           <Typography variant="h2">{title}</Typography>
           <Button variant="outlined" startIcon={<FlaskConical size={14} />} component={Link} to={METHODS_PATH}>
-            Back to Methods
+            {t('actions.backToMethods')}
           </Button>
         </Stack>
 

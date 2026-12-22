@@ -1,9 +1,15 @@
 import { buttonClasses } from '@mui/material/Button';
 import { buttonBaseClasses } from '@mui/material/ButtonBase';
 import { inputLabelClasses } from '@mui/material/InputLabel';
+import { enUS, type Localization } from '@mui/material/locale';
 import { outlinedInputClasses } from '@mui/material/OutlinedInput';
 import { createTheme } from '@mui/material/styles';
+import { DEFAULT_LOCALE, type AppLocale } from '@/i18n';
 import { colors, motion, radii, spacing, typography, type DensityMode, type ThemeMode } from './designTokens';
+
+const MUI_LOCALES: Record<AppLocale, Localization> = {
+  'en-US': enUS,
+};
 
 declare module '@mui/material/styles' {
   interface Theme {
@@ -25,12 +31,17 @@ const enabledButton = `&:not(.${buttonClasses.disabled})`;
  * Precision Scientific Workbench theme adapter derived from flow-pilot DESIGN.md.
  * Supports Light (default) & Dark modes and Standard / Compact densities independently.
  */
-export function createWorkbenchTheme(mode: ThemeMode = 'light', density: DensityMode = 'standard') {
+export function createWorkbenchTheme(
+  mode: ThemeMode = 'light',
+  density: DensityMode = 'standard',
+  locale: AppLocale = DEFAULT_LOCALE
+) {
   const color = colors[mode];
   const sizes = spacing.density[density];
   const inputTypography = density === 'compact' ? typography.bodySm : typography.bodyMd;
 
-  return createTheme({
+  return createTheme(
+    {
     formDensity: density,
     palette: {
       mode,
@@ -572,7 +583,9 @@ export function createWorkbenchTheme(mode: ThemeMode = 'light', density: Density
         },
       },
     },
-  });
+  },
+    MUI_LOCALES[locale] ?? enUS
+  );
 }
 
 export const desktopTheme = createWorkbenchTheme('light', 'standard');

@@ -22,6 +22,7 @@ import type {
   SelectionChangedEvent,
 } from 'ag-grid-community';
 import { Upload, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { ReferenceSpectrumRecord } from '@/schemas/processingSchema';
 import {
   formatSpectrumRangeLabel,
@@ -61,6 +62,7 @@ export function ReferenceSpectrumDialog({
   onClose,
   onSelect,
 }: ReferenceSpectrumDialogProps) {
+  const { t } = useTranslation(['methods', 'common']);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const density = useWorkbenchStore((s) => s.density);
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
@@ -167,20 +169,24 @@ export function ReferenceSpectrumDialog({
 
   const colDefs = useMemo<ColDef<ReferenceSpectrumRecord>[]>(
     () => [
-      { field: 'name', headerName: 'Spectrum Name', flex: 1.5, minWidth: 165 },
+      { field: 'name', headerName: t('methods:processing.referenceDialog.columns.spectrumName'), flex: 1.5, minWidth: 165 },
       {
-        headerName: 'Data',
+        headerName: t('methods:processing.referenceDialog.columns.data'),
         width: 118,
         valueGetter: (p) => {
-          const base = p.data?.simulated ? 'Simulated' : 'File';
-          return p.data && boundIdSet.has(p.data.id) ? `${base} · In use` : base;
+          const base = p.data?.simulated
+            ? t('methods:processing.referenceDialog.dataSimulated')
+            : t('methods:processing.referenceDialog.dataFile');
+          return p.data && boundIdSet.has(p.data.id)
+            ? t('methods:processing.referenceDialog.dataInUse', { base })
+            : base;
         },
       },
-      { field: 'rangeLabel', headerName: 'Range', width: 112 },
-      { field: 'ordinate', headerName: 'Unit', width: 62 },
-      { field: 'capturedAt', headerName: 'Timestamp', width: 132 },
+      { field: 'rangeLabel', headerName: t('methods:processing.referenceDialog.columns.range'), width: 112 },
+      { field: 'ordinate', headerName: t('methods:processing.referenceDialog.columns.unit'), width: 62 },
+      { field: 'capturedAt', headerName: t('methods:processing.referenceDialog.columns.timestamp'), width: 132 },
     ],
-    [boundIdSet]
+    [boundIdSet, t]
   );
 
   const handleGridReady = (event: GridReadyEvent<ReferenceSpectrumRecord>) => {
@@ -266,9 +272,9 @@ export function ReferenceSpectrumDialog({
       setSourceTab('ImportedFile');
       setSelectedIdList((prev) => (multiple ? [...prev.filter((x) => x !== id), id] : [id]));
       setPreviewId(id);
-      notify(`Imported ${parsed.length} points as "${uniqueName}"`, 'success');
+      notify(t('methods:processing.referenceDialog.importedToast', { count: parsed.length, name: uniqueName }), 'success');
     } catch {
-      notify(`Failed to read spectrum file "${file.name}"`, 'error');
+      notify(t('methods:processing.referenceDialog.importFailedToast', { name: file.name }), 'error');
     } finally {
       setImporting(false);
     }
@@ -277,11 +283,11 @@ export function ReferenceSpectrumDialog({
   const confirmLabel =
     mode === 'insert'
       ? selectedRecords.length > 1
-        ? `Insert ${selectedRecords.length} Spectra`
-        : 'Insert Spectrum'
+        ? t('methods:processing.referenceDialog.confirmInsertMany', { count: selectedRecords.length })
+        : t('methods:processing.referenceDialog.confirmInsertOne')
       : multiple && selectedRecords.length > 1
-        ? `Use ${selectedRecords.length} Spectra`
-        : 'Use Spectrum';
+        ? t('methods:processing.referenceDialog.confirmUseMany', { count: selectedRecords.length })
+        : t('methods:processing.referenceDialog.confirmUseOne');
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -297,12 +303,12 @@ export function ReferenceSpectrumDialog({
       >
         <Typography variant="h3" component="span">
           {mode === 'insert'
-            ? 'Insert Reference Spectra'
+            ? t('methods:processing.referenceDialog.titleInsert')
             : multiple
-              ? 'Select Reference Spectra'
-              : 'Select Reference Spectrum'}
+              ? t('methods:processing.referenceDialog.titleSelectMultiple')
+              : t('methods:processing.referenceDialog.titleSelectSingle')}
         </Typography>
-        <IconButton size="small" aria-label="Close reference spectrum dialog" onClick={onClose}>
+        <IconButton size="small" aria-label={t('methods:processing.referenceDialog.closeAria')} onClick={onClose}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -330,16 +336,16 @@ export function ReferenceSpectrumDialog({
               },
             }}
           >
-            <Tab value="All" label="All Sources" />
-            <Tab value="CurrentMethod" label="Current Method" />
-            <Tab value="SavedTask" label="Saved Tasks" />
-            <Tab value="ImportedFile" label="Imported" />
+            <Tab value="All" label={t('methods:processing.referenceDialog.tabs.all')} />
+            <Tab value="CurrentMethod" label={t('methods:processing.referenceDialog.tabs.currentMethod')} />
+            <Tab value="SavedTask" label={t('methods:processing.referenceDialog.tabs.savedTasks')} />
+            <Tab value="ImportedFile" label={t('methods:processing.referenceDialog.tabs.imported')} />
           </Tabs>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Box sx={{ width: 185 }}>
               <FormInput
-                ariaLabel="Filter spectra"
-                placeholder="e.g., Blank, Solvent"
+                ariaLabel={t('methods:processing.referenceDialog.filterAria')}
+                placeholder={t('methods:processing.referenceDialog.filterPlaceholder')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -351,7 +357,9 @@ export function ReferenceSpectrumDialog({
               startIcon={<Upload size={14} />}
               onClick={() => fileInputRef.current?.click()}
             >
-              {importing ? 'Importing…' : 'Import file'}
+              {importing
+                ? t('methods:processing.referenceDialog.importing')
+                : t('methods:processing.referenceDialog.importFile')}
             </Button>
           </Stack>
         </Stack>
@@ -409,13 +417,13 @@ export function ReferenceSpectrumDialog({
           >
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                Spectrum Preview
+                {t('methods:processing.referenceDialog.previewHeading')}
               </Typography>
               <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                 {previewRecord && boundIdSet.has(previewRecord.id) && (
-                  <span className="wb-pill">In use</span>
+                  <span className="wb-pill">{t('methods:processing.referenceDialog.pillInUse')}</span>
                 )}
-                {previewRecord?.simulated && <span className="wb-pill">Simulated</span>}
+                {previewRecord?.simulated && <span className="wb-pill">{t('methods:processing.referenceDialog.pillSimulated')}</span>}
               </Stack>
             </Stack>
             {previewRecord ? (
@@ -426,12 +434,12 @@ export function ReferenceSpectrumDialog({
                 <SpectrumChart option={previewOption} height={185} />
                 <Typography variant="caption" color="text.secondary" className="tabular-nums">
                   {previewRecord.rangeLabel} · {previewRecord.ordinate}
-                  {previewRecord.points ? ` · ${previewRecord.points.length} pts` : ''}
+                  {previewRecord.points ? t('methods:processing.referenceDialog.pointsCount', { count: previewRecord.points.length }) : ''}
                 </Typography>
               </>
             ) : (
               <Typography variant="body2" color="text.secondary">
-                No spectrum selected
+                {t('methods:processing.referenceDialog.noSpectrumSelected')}
               </Typography>
             )}
           </Paper>
@@ -441,13 +449,13 @@ export function ReferenceSpectrumDialog({
       <DialogActions sx={{ px: 2, py: 1.25, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
         <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>
           {selectedRecords.length > 0
-            ? `${selectedRecords.length} selected`
+            ? t('methods:processing.referenceDialog.selectedCount', { count: selectedRecords.length })
             : mode === 'insert' && boundIdSet.size > 0
-              ? `${boundIdSet.size} already bound · Check spectra to insert at cursor`
-              : 'Two-column nm, Absorbance (.csv / .tsv / .txt)'}
+              ? t('methods:processing.referenceDialog.boundHint', { count: boundIdSet.size })
+              : t('methods:processing.referenceDialog.formatHint')}
         </Typography>
         <Button variant="outlined" color="inherit" onClick={onClose}>
-          Cancel
+          {t('common:actions.cancel')}
         </Button>
         <Button
           variant="contained"

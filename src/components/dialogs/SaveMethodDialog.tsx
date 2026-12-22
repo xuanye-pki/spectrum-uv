@@ -14,6 +14,7 @@ import {
   Typography,
 } from '@mui/material';
 import { FolderPlus, Save, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   buildFolderTree,
   getExpandableFolderIds,
@@ -28,6 +29,7 @@ import { CreateFolderDialog, DeleteFolderDialog, MoveFolderDialog } from '@/comp
 import { FolderTree } from '@/components/explorer/FolderTree';
 
 export function SaveMethodDialog() {
+  const { t } = useTranslation(['methods', 'common']);
   const open = useWorkbenchStore((s) => s.saveDialogOpen);
   const isSaveAs = useWorkbenchStore((s) => s.saveDialogIsSaveAs);
   const activeTab = useWorkbenchStore((s) => s.activeTab);
@@ -129,7 +131,7 @@ export function SaveMethodDialog() {
     e.preventDefault();
     setNameTouched(true);
     if (!name.trim()) {
-      notify('Method name is required', 'error');
+      notify(t('methods:dialogs.saveMethod.nameRequired'), 'error');
       return;
     }
     confirmSaveDialog({ name, description, folderId, isSaveAs, saveCorrection, saveCalibration });
@@ -152,10 +154,10 @@ export function SaveMethodDialog() {
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Save size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="h6" component="span">
-            {isSaveAs ? 'Save Method As' : 'Save Method'}
+            {isSaveAs ? t('methods:dialogs.saveMethod.titleSaveAs') : t('methods:dialogs.saveMethod.titleSave')}
           </Typography>
         </Stack>
-        <IconButton onClick={closeSaveDialog} aria-label="Close">
+        <IconButton onClick={closeSaveDialog} aria-label={t('common:actions.close')}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -164,13 +166,13 @@ export function SaveMethodDialog() {
         <DialogContent sx={{ p: 2.5 }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '250px 1fr' }, gap: 2 }}>
             <FormField
-              label="Save In"
+              label={t('methods:dialogs.saveMethod.saveInLabel')}
               meta={
-                <Tooltip title="New folder">
+                <Tooltip title={t('methods:dialogs.saveMethod.newFolderTooltip')}>
                   <IconButton
                     size="small"
                     type="button"
-                    aria-label="New folder"
+                    aria-label={t('methods:dialogs.saveMethod.newFolderTooltip')}
                     onClick={() =>
                       setCreateDialogState({
                         open: true,
@@ -219,15 +221,15 @@ export function SaveMethodDialog() {
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
               <FormInput
-                label="Method Name"
+                label={t('methods:dialogs.saveMethod.methodNameLabel')}
                 required
                 autoFocus
                 value={name}
-                error={nameTouched && !name.trim() ? 'Method name is required' : false}
+                error={nameTouched && !name.trim() ? t('methods:dialogs.saveMethod.nameRequired') : false}
                 onChange={(e) => setName(e.target.value)}
               />
               <FormInput
-                label="Description"
+                label={t('methods:dialogs.saveMethod.descriptionLabel')}
                 multiline
                 rows={3}
                 value={description}
@@ -236,11 +238,11 @@ export function SaveMethodDialog() {
               <Stack direction="row" spacing={2}>
                 <FormControlLabel
                   control={<Checkbox checked={saveCorrection} onChange={(e) => setSaveCorrection(e.target.checked)} />}
-                  label="Save Correction"
+                  label={t('methods:dialogs.saveMethod.saveCorrection')}
                 />
                 {activeMethod?.methodType.includes('Quant') && <FormControlLabel
                   control={<Checkbox checked={saveCalibration} onChange={(e) => setSaveCalibration(e.target.checked)} />}
-                  label="Save Calibration"
+                  label={t('methods:dialogs.saveMethod.saveCalibration')}
                 />}
               </Stack>
             </Box>
@@ -249,10 +251,10 @@ export function SaveMethodDialog() {
 
         <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Button type="button" variant="outlined" color="inherit" onClick={closeSaveDialog}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button type="submit" variant="contained">
-            Save
+            {t('methods:dialogs.saveMethod.submit')}
           </Button>
         </DialogActions>
       </Box>

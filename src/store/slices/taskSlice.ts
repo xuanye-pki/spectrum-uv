@@ -1,4 +1,5 @@
 import { EnumMethodType, EnumTaskStatus, type PbDtoTask } from '@/contracts';
+import { i18n } from '@/i18n';
 import type { InstrumentSubType, MethodRecord, MethodType } from '@/schemas/methodSchema';
 import type { ProcessStep } from '@/schemas/processingSchema';
 import { getWorkbenchServices, LocalInstrumentTelemetryService } from '@/services';
@@ -317,19 +318,19 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
   runMethodAsTask: async (methodId, options = {}) => {
     const state = get();
     if (state.selfCheckRunning) {
-      return { ok: false, error: 'Cannot start acquisition while System Self-Check is running.' };
+      return { ok: false, error: i18n.t('tasks:store.errors.selfCheckRunning') };
     }
     if (state.instrumentStateUnknown) {
       return {
         ok: false,
-        error: 'Instrument state is unverified. Reconnect the instrument before starting acquisition.',
+        error: i18n.t('tasks:store.errors.instrumentUnverified'),
       };
     }
     const initialConnectedId = state.connectedInstrumentId;
     const initialSessionId = state.connectionSessionId;
     const sourceMethod = state.methods.find((m) => m.id === methodId);
     if (!sourceMethod) {
-      return { ok: false, error: 'Selected method was not found' };
+      return { ok: false, error: i18n.t('tasks:store.errors.methodNotFound') };
     }
 
     const pendingIssues = getValidationIssuesWithPendingDraft(
@@ -344,29 +345,29 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
     if (!serviceValidation.valid || pendingIssues.length > 0) {
       return {
         ok: false,
-        error: `Cannot start task: ${totalIssues} validation error(s) found`,
+        error: i18n.t('tasks:store.errors.validationFailed', { count: totalIssues }),
       };
     }
 
     const checkInterlock = (stage: string): string | null => {
       const latest = get();
       if (latest.selfCheckRunning) {
-        return 'Cannot start acquisition while System Self-Check is running.';
+        return i18n.t('tasks:store.errors.selfCheckRunning');
       }
       if (latest.instrumentStateUnknown) {
-        return 'Instrument state is unverified. Reconnect the instrument before starting acquisition.';
+        return i18n.t('tasks:store.errors.instrumentUnverified');
       }
       if (
         initialConnectedId &&
         (latest.connectedInstrumentId !== initialConnectedId ||
           latest.connectionSessionId !== initialSessionId)
       ) {
-        return `Instrument connection changed during ${stage}. Retry starting acquisition.`;
+        return i18n.t('tasks:store.errors.connectionChanged', { stage });
       }
       return null;
     };
 
-    const postValidationError = checkInterlock('method validation');
+    const postValidationError = checkInterlock(i18n.t('tasks:store.stages.methodValidation'));
     if (postValidationError) {
       return { ok: false, error: postValidationError };
     }
@@ -381,11 +382,11 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
       method: snapshot,
     });
     if (!saved.ok || !saved.data) {
-      return { ok: false, error: saved.error ?? 'Failed to create task' };
+      return { ok: false, error: saved.error ?? i18n.t('tasks:store.errors.createFailed') };
     }
 
     // Re-verify interlocks after async saveTask() before transitioning from Pending -> InProgress/Complete.
-    const postSaveError = checkInterlock('task creation');
+    const postSaveError = checkInterlock(i18n.t('tasks:store.stages.taskCreation'));
     if (postSaveError) {
       try {
         await taskService.updateTaskStatus(saved.data.id, EnumTaskStatus.Aborted);
@@ -407,15 +408,15 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
         id: `log_${dto.id}_1`,
         time: nowTimeStr(),
         level: 'info',
-        stage: 'Validation',
-        message: `Validated ${snapshot.name} v${snapshot.version} (0 issues).`,
+        stage: i18n.t('tasks:store.stages.validation'),
+        message: i18n.t('tasks:store.logs.validated', { name: snapshot.name, version: snapshot.version }),
       },
       {
         id: `log_${dto.id}_2`,
         time: nowTimeStr(),
         level: 'info',
-        stage: 'AutoZero',
-        message: `Instrument ${snapshot.instrumentSubType} initialized baseline.`,
+        stage: i18n.t('tasks:store.stages.autoZero'),
+        message: i18n.t('tasks:store.logs.baselineInitialized', { instrument: snapshot.instrumentSubType }),
       },
     ];
     if (resultBundle.temperatureContext.enabled) {
@@ -423,8 +424,12 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
         id: `log_${dto.id}_temp`,
         time: nowTimeStr(),
         level: 'info',
-        stage: 'Temperature',
-        message: `${resultBundle.temperatureContext.controllerKind} Peltier targeting ${resultBundle.temperatureContext.targetTempC ?? 25} °C (Monitor: ${resultBundle.temperatureContext.monitor}).`,
+        stage: i18n.t('tasks:store.stages.temperature'),
+        message: i18n.t('tasks:store.logs.peltierTargeting', {
+          kind: resultBundle.temperatureContext.controllerKind,
+          temp: resultBundle.temperatureContext.targetTempC ?? 25,
+          monitor: resultBundle.temperatureContext.monitor,
+        }),
       });
     }
 
@@ -441,7 +446,7 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
       }
       return {
         ok: false,
-        error: err instanceof Error ? err.message : 'Failed to start acquisition.',
+        error: err instanceof Error ? err.message : i18n.t('tasks:store.errors.startFailed'),
       };
     }
 
@@ -458,11 +463,11 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
       }
       return {
         ok: false,
-        error: transitioned.error ?? 'Task start was rejected by the instrument service.',
+        error: transitioned.error ?? i18n.t('tasks:store.errors.startRejected'),
       };
     }
 
-    const postStartError = checkInterlock('task startup');
+    const postStartError = checkInterlock(i18n.t('tasks:store.stages.taskStartup'));
     if (postStartError) {
       try {
         await taskService.updateTaskStatus(dto.id, EnumTaskStatus.Aborted);
@@ -478,8 +483,11 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
         id: `log_${dto.id}_done`,
         time: nowTimeStr(),
         level: 'positive',
-        stage: 'Complete',
-        message: `Acquired ${snapshot.samples.length} sample(s); routed ${resultBundle.routedEquations.all.length} equation(s) to result tables.`,
+        stage: i18n.t('tasks:store.stages.complete'),
+        message: i18n.t('tasks:store.logs.acquiredImmediate', {
+          samples: snapshot.samples.length,
+          equations: resultBundle.routedEquations.all.length,
+        }),
       });
     }
 
@@ -545,8 +553,11 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
                       id: `log_${record.id}_mid`,
                       time: nowTimeStr(),
                       level: 'info',
-                      stage: 'Acquisition',
-                      message: `Acquiring sample spectra (${midSamples}/${snapshot.samples.length}) and running Pre/Post processing.`,
+                      stage: i18n.t('tasks:store.stages.acquisition'),
+                      message: i18n.t('tasks:store.logs.acquiringProgress', {
+                        completed: midSamples,
+                        total: snapshot.samples.length,
+                      }),
                     },
                   ],
                 }
@@ -575,7 +586,7 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
           } catch (err) {
             updated = {
               ok: false,
-              error: err instanceof Error ? err.message : 'Failed to finalize task completion.',
+              error: err instanceof Error ? err.message : i18n.t('tasks:store.errors.finalizeFailed'),
             };
           }
           // Re-verify epoch and current status after async Complete returns so an aborted
@@ -595,7 +606,7 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
             updated.data.id !== record.id ||
             updated.data.status !== EnumTaskStatus.Complete
           ) {
-            const errMsg = updated.error ?? 'Failed to finalize task completion.';
+            const errMsg = updated.error ?? i18n.t('tasks:store.errors.finalizeFailed');
             set((prev) => ({
               tasks: prev.tasks.map((task) =>
                 task.id === record.id
@@ -607,7 +618,7 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
                           id: `log_${record.id}_err`,
                           time: nowTimeStr(),
                           level: 'negative',
-                          stage: 'Completion Error',
+                          stage: i18n.t('tasks:store.stages.completionError'),
                           message: errMsg,
                         },
                       ],
@@ -634,8 +645,12 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
                         id: `log_${record.id}_done`,
                         time: nowTimeStr(),
                         level: 'positive',
-                        stage: 'Complete',
-                        message: `Acquisition complete (${task.totalSamples}/${task.totalSamples}); ${task.resultBundle.routedEquations.all.length} equation column(s) mapped.`,
+                        stage: i18n.t('tasks:store.stages.complete'),
+                        message: i18n.t('tasks:store.logs.acquisitionComplete', {
+                          completed: task.totalSamples,
+                          total: task.totalSamples,
+                          equations: task.resultBundle.routedEquations.all.length,
+                        }),
                       },
                     ],
                   }
@@ -665,12 +680,12 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
     try {
       res = await getWorkbenchServices().tasks.updateTaskStatus(taskId, EnumTaskStatus.Aborted);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to abort acquisition task.';
+      const msg = err instanceof Error ? err.message : i18n.t('tasks:store.errors.abortFailed');
       get().notify(msg, 'error');
       return false;
     }
     if (!res.ok || !res.data || res.data.id !== taskId || res.data.status !== EnumTaskStatus.Aborted) {
-      get().notify(res.error ?? 'Task abort was rejected by the service.', 'error');
+      get().notify(res.error ?? i18n.t('tasks:store.errors.abortRejected'), 'error');
       return false;
     }
     clearTaskTimers(taskId);
@@ -688,8 +703,8 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
                   id: `log_${taskId}_abort`,
                   time: nowTimeStr(),
                   level: 'negative',
-                  stage: 'Aborted',
-                  message: 'Acquisition aborted by operator.',
+                  stage: i18n.t('tasks:store.stages.aborted'),
+                  message: i18n.t('tasks:store.logs.abortedByOperator'),
                 },
               ],
             }
@@ -717,16 +732,19 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
     try {
       res = await getWorkbenchServices().tasks.updateTaskStatus(taskId, status);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to update task status.';
+      const msg = err instanceof Error ? err.message : i18n.t('tasks:store.errors.statusUpdateFailed');
       get().notify(msg, 'error');
       return false;
     }
     if (!res.ok || !res.data || res.data.id !== taskId || res.data.status !== status) {
-      get().notify(res.error ?? 'Task status update was rejected by the service.', 'error');
+      get().notify(res.error ?? i18n.t('tasks:store.errors.statusUpdateRejected'), 'error');
       return false;
     }
     const nextDto = res.data;
-    const statusLabel = status === EnumTaskStatus.Approved ? 'Approved' : 'Reviewed';
+    const statusLabel =
+      status === EnumTaskStatus.Approved
+        ? i18n.t('tasks:store.stages.approved')
+        : i18n.t('tasks:store.stages.reviewed');
     set((prev) => ({
       tasks: prev.tasks.map((task) =>
         task.id === taskId
@@ -740,7 +758,7 @@ export const createTaskSlice: WorkbenchSliceCreator<TaskSlice> = (set, get) => (
                   time: nowTimeStr(),
                   level: 'positive',
                   stage: statusLabel,
-                  message: `Task marked as ${statusLabel}.`,
+                  message: i18n.t('tasks:store.logs.markedAsStatus', { status: statusLabel }),
                 },
               ],
             }

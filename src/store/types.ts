@@ -37,6 +37,7 @@ import type {
   ReferenceSpectrumRecord,
 } from '@/schemas/processingSchema';
 import type { DensityMode, ThemeMode } from '@/theme/designTokens';
+import type { AppLocale } from '@/i18n';
 import type { ModulePath } from '@/workbench/navigation/systemMenu';
 import type { SignedTicket } from '@/services/contracts';
 import type { StateCreator } from 'zustand';
@@ -106,6 +107,7 @@ export interface PendingEquationVarDraft {
 }
 
 export interface UiSlice {
+  locale: AppLocale;
   themeMode: ThemeMode;
   density: Extract<DensityMode, 'standard' | 'compact'>;
   sidebarCollapsed: boolean;
@@ -123,6 +125,7 @@ export interface UiSlice {
   toast: ToastNotice | null;
   lastMoveFeedback: FolderDropFeedback | null;
 
+  setLocale: (locale: AppLocale) => void;
   setThemeMode: (mode: ThemeMode) => void;
   toggleThemeMode: () => void;
   setDensity: (density: Extract<DensityMode, 'standard' | 'compact'>) => void;

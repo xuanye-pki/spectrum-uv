@@ -24,6 +24,7 @@ import {
   type RowDragEndEvent,
 } from 'ag-grid-community';
 import { TriangleAlert, ArrowDown, ArrowUp, ClipboardPaste, Copy, PanelRight, Plus, Settings2, Trash2, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   activeColumns,
   arrange,
@@ -54,6 +55,7 @@ interface SampleTableSectionProps {
 }
 
 export function SampleTableSection({ method, readOnly, preview }: SampleTableSectionProps) {
+  const { t } = useTranslation(['methods', 'common']);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const sampleGridTheme = useWorkbenchGridTheme({ wrapperBorder: false });
   const palette = colors[themeMode];
@@ -87,15 +89,14 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
       row.setSelected(true, true);
       grid.setFocusedCell(row.rowIndex, key);
       if (!visible) {
-        const name = f.columns.find(column => column.key === focus.column)?.name;
-        useWorkbenchStore.getState().notify('Show ' + name + ' in Format Table to edit this value.', 'warning');
+        const name = f.columns.find(column => column.key === focus.column)?.name ?? '';
+        useWorkbenchStore.getState().notify(t('methods:sampleTable.hiddenColumnNotice', { name }), 'warning');
       }
     }
     useWorkbenchStore.setState({ sampleFocus: undefined });
-  }, [grid, focus, method.id, f, preview]);
+  }, [grid, focus, method.id, f, preview, t]);
   const sampleOnlyCount = blocks.filter(([r]) => r.type === 'Sample').length;
   const controls = method.samples.filter(row => row.type === 'Control').length;
-  const count = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
   const selected = blocks.findIndex(block => block.some(r => r.id === selectedSampleId));
   const measured = method.samples.some(finished);
   const locked = readOnly || measured;
@@ -110,8 +111,12 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
       const choices = sampleChoices(c, method.accessories.cellCount);
       const isProtected = isColumnProtected(c);
       const tooltipParts: string[] = [];
-      if (c.override) tooltipParts.push('Default = ' + c.override.value + ' ' + c.unit);
-      if (isProtected) tooltipParts.push('ES Data Protection: electronic signature required');
+      if (c.override) {
+        tooltipParts.push(
+          t('methods:sampleTable.defaultValue', { value: c.override.value, unit: c.unit ?? '' }).trim()
+        );
+      }
+      if (isProtected) tooltipParts.push(t('methods:sampleTable.esDataProtection'));
       const headerClass = [
         preview?.selected === c.key ? 'wb-selected-column' : '',
         isProtected ? 'wb-protected-column' : '',
@@ -137,7 +142,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
           if (r && c.key === 'type' && repeatable(r) && f.replicates > 1) {
             return (r.type === 'Standard' ? 'Std ' : '') + f.mode.slice(0, -1) + ' ' + r.repeat;
           }
-          return formatValue(c, p.value ?? '') || (requiredCell(c, r) ? 'Required' : '—');
+          return formatValue(c, p.value ?? '') || (requiredCell(c, r) ? t('methods:sampleTable.required') : '—');
         },
         cellStyle: (p): CellStyle | null => ({
           textAlign: c.numeric ? 'right' : 'left',
@@ -147,7 +152,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
       });
     }
     return columns;
-  }, [f, locked, readOnly, measured, method.accessories, palette, preview?.selected]);
+  }, [f, locked, readOnly, measured, method.accessories, palette, preview?.selected, t]);
 
   const edit = (e: CellEditRequestEvent<SampleRow>) => {
     const key = e.colDef.colId;
@@ -235,7 +240,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
       try {
         const text = await navigator.clipboard.readText();
         if (!text.trim()) {
-          useWorkbenchStore.getState().notify('Clipboard is empty.', 'info');
+          useWorkbenchStore.getState().notify(t('methods:sampleTable.clipboardEmpty'), 'info');
           return;
         }
         executeClipboardText(text);
@@ -284,17 +289,17 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
           minHeight: spacing.shell.muiTabMin + spacing.border, flexShrink: 0, px: 'var(--wb-inset)',
           bgcolor: 'var(--wb-surface)', borderBottom: '1px solid var(--wb-rule-header)',
         }}>
-          <Typography variant="h3">Table preview</Typography>
+          <Typography variant="h3">{t('methods:sampleTable.tablePreview')}</Typography>
           <Typography color="text.secondary" className="tabular-nums" aria-live="polite">
-            {count(sampleOnlyCount, 'sample')} · {count(method.samples.filter(repeatable).length, 'measurement')} · {count(controls, 'control')} · {count(method.samples.length, 'row')}
+            {t('methods:sampleTable.samplesCount', { count: sampleOnlyCount })} · {t('methods:sampleTable.measurementsCount', { count: method.samples.filter(repeatable).length })} · {t('methods:sampleTable.controlsCount', { count: controls })} · {t('methods:sampleTable.rowsCount', { count: method.samples.length })}
           </Typography>
         </Stack>
       ) : <>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
           <Stack direction="row" sx={{ alignItems: 'baseline', gap: 1 }}>
-            <Typography variant="h2">Sample Info</Typography>
+            <Typography variant="h2">{t('methods:sampleTable.title')}</Typography>
             <Typography variant="caption" color="text.secondary" className="tabular-nums">
-              {count(method.samples.length, 'row')}
+              {t('methods:sampleTable.rowsCount', { count: method.samples.length })}
             </Typography>
           </Stack>
           <Stack direction="row" spacing={1}>
@@ -307,10 +312,10 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
                 setRightDockTab('inspector');
               }}
             >
-              Inspector
+              {t('methods:sampleTable.inspector')}
             </Button>
             <Button variant="outlined" color="inherit" startIcon={<Settings2 size={14} />} onClick={() => setFormatDraft(method.id, f)}>
-              Format Table
+              {t('methods:sampleTable.formatTable')}
             </Button>
           </Stack>
         </Stack>
@@ -329,7 +334,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
               <Box component="label" htmlFor="sample-count-input" className="wb-field-label">
-                Samples
+                {t('methods:sampleTable.samplesLabel')}
               </Box>
               <FormInput
                 id="sample-count-input"
@@ -352,30 +357,30 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
             </Stack>
             <Divider orientation="vertical" flexItem />
             <Button variant="contained" startIcon={<Plus size={14} />} disabled={locked} onClick={handleAddSample}>
-              Add Row
+              {t('methods:sampleTable.addRow')}
             </Button>
           </Stack>
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Button variant="outlined" color="inherit" startIcon={<Copy size={13} />} disabled={locked || selected < 0} onClick={handleDuplicate}>
-              Duplicate
+              {t('methods:sampleTable.duplicate')}
             </Button>
-            <Tooltip title="Paste TSV/CSV from clipboard (Ctrl+V)">
+            <Tooltip title={t('methods:sampleTable.pasteTooltip')}>
               <span>
                 <Button variant="outlined" color="inherit" startIcon={<ClipboardPaste size={13} />} disabled={readOnly} onClick={() => { void handlePasteClipboard(); }}>
-                  Paste Excel
+                  {t('methods:sampleTable.pasteExcel')}
                 </Button>
               </span>
             </Tooltip>
           </Stack>
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            <Button variant="outlined" color="inherit" disabled={locked || selected <= 0} aria-label="Move row up" onClick={() => move(selected, selected - 1)} sx={{ minWidth: 32, px: 0.75 }}>
+            <Button variant="outlined" color="inherit" disabled={locked || selected <= 0} aria-label={t('methods:sampleTable.moveRowUpAria')} onClick={() => move(selected, selected - 1)} sx={{ minWidth: 32, px: 0.75 }}>
               <ArrowUp size={14} />
             </Button>
-            <Button variant="outlined" color="inherit" disabled={locked || selected < 0 || selected === blocks.length - 1} aria-label="Move row down" onClick={() => move(selected, selected + 1)} sx={{ minWidth: 32, px: 0.75 }}>
+            <Button variant="outlined" color="inherit" disabled={locked || selected < 0 || selected === blocks.length - 1} aria-label={t('methods:sampleTable.moveRowDownAria')} onClick={() => move(selected, selected + 1)} sx={{ minWidth: 32, px: 0.75 }}>
               <ArrowDown size={14} />
             </Button>
             <Button variant="outlined" color="error" startIcon={<Trash2 size={13} />} disabled={locked || selected < 0} onClick={handleDelete}>
-              Remove
+              {t('methods:sampleTable.remove')}
             </Button>
           </Stack>
         </Paper>
@@ -388,7 +393,7 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
         }}>
           <TriangleAlert size={16} aria-hidden="true" />
           <Typography variant="body2">
-            {method.samples.length.toLocaleString('en-US')} rows. Tables over 2,000 rows may respond slowly.
+            {t('methods:sampleTable.performanceWarning', { count: method.samples.length.toLocaleString('en-US') })}
           </Typography>
         </Stack>
       )}
@@ -444,30 +449,30 @@ export function SampleTableSection({ method, readOnly, preview }: SampleTableSec
         <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <ClipboardPaste size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
-            <Typography variant="h6" component="span">Paste from Excel / CSV</Typography>
+            <Typography variant="h6" component="span">{t('methods:sampleTable.pasteDialog.title')}</Typography>
           </Stack>
-          <IconButton onClick={() => setPasteDialogOpen(false)} aria-label="Close">
+          <IconButton onClick={() => setPasteDialogOpen(false)} aria-label={t('common:actions.close')}>
             <X size={16} />
           </IconButton>
         </DialogTitle>
         <Box component="form" onSubmit={handlePasteDialogSubmit}>
           <DialogContent sx={{ p: 2.5 }}>
             <FormInput
-              label="Tabular Data (TSV or CSV)"
+              label={t('methods:sampleTable.pasteDialog.label')}
               multiline
               rows={6}
               autoFocus
-              placeholder={'e.g., Sample_1\tSample\tBuffer\t10.0\t2.0'}
+              placeholder={t('methods:sampleTable.pasteDialog.placeholder')}
               value={pasteDraft}
               onChange={(event) => setPasteDraft(event.target.value)}
             />
           </DialogContent>
           <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
             <Button type="button" variant="outlined" color="inherit" onClick={() => setPasteDialogOpen(false)}>
-              Cancel
+              {t('common:actions.cancel')}
             </Button>
             <Button type="submit" variant="contained" disabled={!pasteDraft.trim()}>
-              Paste
+              {t('methods:sampleTable.pasteDialog.submit')}
             </Button>
           </DialogActions>
         </Box>

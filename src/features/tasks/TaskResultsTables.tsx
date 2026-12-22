@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Box,
   FormControlLabel,
@@ -112,6 +113,7 @@ export function TaskResultsTables({
   onTableChange,
   onSelectRowKey,
 }: TaskResultsTablesProps) {
+  const { t } = useTranslation('tasks');
   const gridTheme = useWorkbenchGridTheme({ wrapperBorder: false });
   const gridApiRef = useRef<GridApi | null>(null);
   const [showTempCols, setShowTempCols] = useState(true);
@@ -158,7 +160,7 @@ export function TaskResultsTables({
     const cols: ColDef<TaskResultRow>[] = [
       {
         field: 'sampleId',
-        headerName: 'Sample ID',
+        headerName: t('resultsTables.columns.sampleId'),
         pinned: 'left',
         minWidth: 108,
         width: 118,
@@ -166,7 +168,7 @@ export function TaskResultsTables({
       },
       {
         field: 'sampleType',
-        headerName: 'Type',
+        headerName: t('resultsTables.columns.type'),
         width: 80,
       },
     ];
@@ -174,7 +176,9 @@ export function TaskResultsTables({
     if (isReplicateTable) {
       cols.push({
         field: 'replicateIndex',
-        headerName: task.methodSnapshot.tableFormat.mode === 'Replicates' ? 'Rep #' : 'Meas #',
+        headerName: task.methodSnapshot.tableFormat.mode === 'Replicates'
+          ? t('resultsTables.columns.repIndex')
+          : t('resultsTables.columns.measIndex'),
         width: 78,
         valueFormatter: (p) => (p.value != null ? `#${p.value}` : '—'),
         cellStyle: (): CellStyle | null => ({ textAlign: 'right' }),
@@ -184,13 +188,13 @@ export function TaskResultsTables({
     cols.push(
       {
         field: 'cell',
-        headerName: 'Cell',
+        headerName: t('resultsTables.columns.cell'),
         width: 58,
         cellStyle: (): CellStyle | null => ({ textAlign: 'right' }),
       },
       {
         field: 'status',
-        headerName: 'Status',
+        headerName: t('resultsTables.columns.status'),
         width: 88,
         cellRenderer: SampleStatusCell,
       }
@@ -208,7 +212,7 @@ export function TaskResultsTables({
         },
         {
           field: 'quantOrdinate',
-          headerName: `Ordinate (${bundle.yUnit})`,
+          headerName: t('resultsTables.columns.ordinate', { unit: bundle.yUnit }),
           width: 104,
           valueFormatter: (p) => (typeof p.value === 'number' ? p.value.toFixed(4) : '—'),
           cellStyle: (): CellStyle | null => ({ textAlign: 'right' }),
@@ -220,14 +224,14 @@ export function TaskResultsTables({
       cols.push(
         {
           field: 'rateSlope',
-          headerName: 'Slope (A/s)',
+          headerName: t('resultsTables.columns.slope'),
           width: 108,
           valueFormatter: (p) => (typeof p.value === 'number' ? p.value.toFixed(5) : '—'),
           cellStyle: (): CellStyle | null => ({ textAlign: 'right' }),
         },
         {
           field: 'rateActivity',
-          headerName: `Activity (${task.methodSnapshot.timeDrive.enzymeUnit})`,
+          headerName: t('resultsTables.columns.activity', { unit: task.methodSnapshot.timeDrive.enzymeUnit }),
           width: 124,
           valueFormatter: (p) => (typeof p.value === 'number' ? p.value.toFixed(2) : '—'),
           cellStyle: (): CellStyle | null => ({ textAlign: 'right' }),
@@ -239,7 +243,7 @@ export function TaskResultsTables({
       for (const wl of bundle.wavelengths) {
         cols.push({
           colId: `wl_${wl}`,
-          headerName: `${wl} nm (${bundle.yUnit})`,
+          headerName: t('resultsTables.columns.wavelength', { wl, unit: bundle.yUnit }),
           width: 110,
           valueGetter: (p) => p.data?.wavelengthValues[wl],
           valueFormatter: (p) => (typeof p.value === 'number' ? p.value.toFixed(4) : '—'),
@@ -279,7 +283,7 @@ export function TaskResultsTables({
       cols.push(
         {
           colId: 'temp_actual',
-          headerName: 'ActualTemp (°C)',
+          headerName: t('resultsTables.columns.actualTemp'),
           width: 124,
           valueGetter: (p) => p.data?.temperature?.actualTempC ?? null,
           valueFormatter: (p) => formatTempValue(p.value as number | null),
@@ -287,7 +291,7 @@ export function TaskResultsTables({
         },
         {
           colId: 'temp_calc',
-          headerName: 'CalcTemp (°C)',
+          headerName: t('resultsTables.columns.calcTemp'),
           width: 116,
           valueGetter: (p) => p.data?.temperature?.calcTempC ?? null,
           valueFormatter: (p) => formatTempValue(p.value as number | null),
@@ -295,13 +299,13 @@ export function TaskResultsTables({
         },
         {
           colId: 'temp_monitor',
-          headerName: 'Monitor',
+          headerName: t('resultsTables.columns.monitor'),
           width: 94,
           valueGetter: (p) => p.data?.temperature?.monitor ?? '—',
         },
         {
           colId: 'temp_probe',
-          headerName: 'Peltier Probe (°C)',
+          headerName: t('resultsTables.columns.peltierProbe'),
           width: 132,
           valueGetter: (p) => p.data?.temperature?.externalProbeTempC ?? p.data?.temperature?.blockTempC ?? null,
           valueFormatter: (p) => formatTempValue(p.value as number | null),
@@ -313,7 +317,7 @@ export function TaskResultsTables({
     if (bundle.peakParams) {
       cols.push({
         field: 'peakCount',
-        headerName: 'Peaks',
+        headerName: t('resultsTables.columns.peaks'),
         width: 72,
         cellStyle: (): CellStyle | null => ({ textAlign: 'right' }),
       });
@@ -332,33 +336,34 @@ export function TaskResultsTables({
     showTempCols,
     task.methodSnapshot,
     themeMode,
+    t,
   ]);
 
   const customColDefs = useMemo<ColDef<TaskCustomSummaryRow>[]>(
     () => [
       {
         field: 'metricName',
-        headerName: 'Metric',
+        headerName: t('resultsTables.columns.metric'),
         minWidth: 160,
         flex: 1,
         cellStyle: (): CellStyle | null => ({ fontWeight: 600 }),
       },
       {
         field: 'variableName',
-        headerName: 'Variable',
+        headerName: t('resultsTables.columns.variable'),
         minWidth: 130,
         cellClass: 'wb-mono',
       },
       {
         field: 'formula',
-        headerName: 'Formula',
+        headerName: t('resultsTables.columns.formula'),
         minWidth: 210,
         flex: 1.4,
         cellClass: 'wb-mono',
       },
       {
         field: 'displayText',
-        headerName: 'Value',
+        headerName: t('resultsTables.columns.value'),
         width: 120,
         cellStyle: (params): CellStyle | null => {
           const row = params.data;
@@ -377,18 +382,18 @@ export function TaskResultsTables({
       },
       {
         field: 'unit',
-        headerName: 'Unit',
+        headerName: t('resultsTables.columns.unit'),
         width: 84,
         valueFormatter: (p) => (p.value ? String(p.value) : '—'),
       },
       {
         field: 'targetTable',
-        headerName: 'Target Table',
+        headerName: t('resultsTables.columns.targetTable'),
         width: 138,
         cellRenderer: CustomTargetBadgeCell,
       },
     ],
-    [themeMode]
+    [themeMode, t]
   );
 
   const handleSampleRowClick = (event: RowClickedEvent<TaskResultRow>) => {
@@ -428,7 +433,7 @@ export function TaskResultsTables({
           onChange={(_, val: ResultTableKey) => onTableChange(val)}
           variant="scrollable"
           scrollButtons="auto"
-          aria-label="Result tables"
+          aria-label={t('resultsTables.tabsAriaLabel')}
           sx={{
             minHeight: 34,
             '& .MuiTab-root': {
@@ -450,7 +455,7 @@ export function TaskResultsTables({
                 data-result-table={spec.key}
                 label={
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                    <span>{spec.label}</span>
+                    <span>{t(`resultsTables.tableLabels.${spec.key}`)}</span>
                     <Box
                       component="span"
                       className="tabular-nums"
@@ -467,7 +472,7 @@ export function TaskResultsTables({
                       {count}
                     </Box>
                     {eqCount > 0 && (
-                      <Tooltip title={`${eqCount} routed equation(s)`}>
+                      <Tooltip title={t('resultsTables.routedEquationsTooltip', { count: eqCount })}>
                         <Box
                           component="span"
                           className="tabular-nums"
@@ -520,7 +525,7 @@ export function TaskResultsTables({
             ))
           ) : (
             <Typography variant="caption" color="text.secondary">
-              No equations routed to this table
+              {t('resultsTables.noEquationsRouted')}
             </Typography>
           )}
         </Stack>
@@ -531,7 +536,7 @@ export function TaskResultsTables({
               exclusive
               size="small"
               value={sampleTypeFilter}
-              aria-label="Filter sample types"
+              aria-label={t('resultsTables.filterSampleTypesAriaLabel')}
               onChange={(_, val: 'ALL' | 'Sample' | 'Control' | 'Blank' | null) => {
                 if (val) setSampleTypeFilter(val);
               }}
@@ -545,10 +550,10 @@ export function TaskResultsTables({
                 },
               }}
             >
-              <ToggleButton value="ALL">All</ToggleButton>
-              <ToggleButton value="Sample">Sample</ToggleButton>
-              <ToggleButton value="Control">Control</ToggleButton>
-              <ToggleButton value="Blank">Blank</ToggleButton>
+              <ToggleButton value="ALL">{t('resultsTables.filters.all')}</ToggleButton>
+              <ToggleButton value="Sample">{t('resultsTables.filters.sample')}</ToggleButton>
+              <ToggleButton value="Control">{t('resultsTables.filters.control')}</ToggleButton>
+              <ToggleButton value="Blank">{t('resultsTables.filters.blank')}</ToggleButton>
             </ToggleButtonGroup>
           )}
           {!isCustomTable && (
@@ -556,8 +561,12 @@ export function TaskResultsTables({
               <span className="wb-pill tabular-nums">
                 <Thermometer size={12} aria-hidden="true" />
                 {tempCtx.enabled
-                  ? `${tempCtx.controllerKind} · Target ${tempCtx.targetTempC ?? '—'} °C · Monitor: ${tempCtx.monitor}`
-                  : 'Temp reserved'}
+                  ? t('resultsTables.tempBanner', {
+                      kind: tempCtx.controllerKind,
+                      target: tempCtx.targetTempC ?? '—',
+                      monitor: tempCtx.monitor,
+                    })
+                  : t('resultsTables.tempReserved')}
               </span>
               <FormControlLabel
                 sx={{ m: 0 }}
@@ -568,7 +577,7 @@ export function TaskResultsTables({
                     onChange={(e) => setShowTempCols(e.target.checked)}
                   />
                 }
-                label={<Typography variant="caption">Temp</Typography>}
+                label={<Typography variant="caption">{t('resultsTables.tempSwitch')}</Typography>}
               />
             </>
           )}
@@ -586,7 +595,7 @@ export function TaskResultsTables({
             getRowId={(p) => p.data.rowKey}
             rowSelection={{ mode: 'singleRow', checkboxes: false, enableClickSelection: true }}
             onRowClicked={handleCustomRowClick}
-            overlayNoRowsTemplate="<span>No custom equations routed to this table</span>"
+            overlayNoRowsTemplate={`<span>${t('resultsTables.noCustomEquations')}</span>`}
             defaultColDef={{ resizable: true, sortable: true }}
             animateRows={false}
           />
@@ -610,7 +619,7 @@ export function TaskResultsTables({
               }
             }}
             onRowClicked={handleSampleRowClick}
-            overlayNoRowsTemplate="<span>No rows available for this result table</span>"
+            overlayNoRowsTemplate={`<span>${t('resultsTables.noRows')}</span>`}
             defaultColDef={{ resizable: true, sortable: true }}
             animateRows={false}
           />

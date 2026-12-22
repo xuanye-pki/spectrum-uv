@@ -1,11 +1,13 @@
 import { Box, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link, matchPath, useLocation } from 'react-router';
 import { MENU_GROUPS } from '@/workbench/navigation/systemMenu';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { motion, spacing } from '@/theme/designTokens';
 
 export function SystemSidebar() {
+  const { t } = useTranslation('shell');
   const { pathname } = useLocation();
   const collapsed = useWorkbenchStore((s) => s.sidebarCollapsed);
   const density = useWorkbenchStore((s) => s.density);
@@ -17,7 +19,7 @@ export function SystemSidebar() {
   return (
     <Box
       component="nav"
-      aria-label="System Navigation"
+      aria-label={t('nav.ariaLabel')}
       sx={{
         width: collapsed ? spacing.shell.activityBar : spacing.shell.sidebarExpanded,
         flexShrink: 0,
@@ -34,7 +36,7 @@ export function SystemSidebar() {
     >
       <Box sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 1, px: collapsed ? 0.75 : 1 }}>
         {MENU_GROUPS.map((group, gIdx) => (
-          <Box key={group.title} sx={{ mb: collapsed ? 0.75 : 1.25 }}>
+          <Box key={group.id} sx={{ mb: collapsed ? 0.75 : 1.25 }}>
             {!collapsed ? (
               <Typography
                 variant="caption"
@@ -47,7 +49,7 @@ export function SystemSidebar() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                {group.title}
+                {t(group.titleKey)}
               </Typography>
             ) : gIdx > 0 ? (
               <Divider sx={{ borderColor: 'var(--wb-rule)', my: 0.75, mx: 0.5 }} />
@@ -56,6 +58,7 @@ export function SystemSidebar() {
             <List component="div" dense disablePadding>
               {group.items.map((item) => {
                 const selected = Boolean(matchPath(item.path, pathname));
+                const label = t(item.labelKey);
                 const button = (
                   <ListItemButton
                     key={item.path}
@@ -94,7 +97,7 @@ export function SystemSidebar() {
                     </ListItemIcon>
                     {!collapsed && (
                       <ListItemText
-                        primary={item.label}
+                        primary={label}
                         slotProps={{
                           primary: {
                             noWrap: true,
@@ -112,7 +115,7 @@ export function SystemSidebar() {
                 );
 
                 return collapsed ? (
-                  <Tooltip key={item.path} title={item.label} placement="right" disableInteractive>
+                  <Tooltip key={item.path} title={label} placement="right" disableInteractive>
                     {button}
                   </Tooltip>
                 ) : (
@@ -136,14 +139,18 @@ export function SystemSidebar() {
       >
         {!collapsed && (
           <Typography variant="caption" noWrap sx={{ pl: 1, color: 'var(--wb-muted)' }}>
-            Collapse (Ctrl+B)
+            {t('nav.collapseHint')}
           </Typography>
         )}
-        <Tooltip title={collapsed ? 'Expand menu (Ctrl+B)' : 'Collapse menu (Ctrl+B)'} placement="right" disableInteractive>
+        <Tooltip
+          title={collapsed ? t('nav.expandMenuTooltip') : t('nav.collapseMenuTooltip')}
+          placement="right"
+          disableInteractive
+        >
           <IconButton
             size="small"
             onClick={toggleSidebarCollapsed}
-            aria-label={collapsed ? 'Expand system navigation' : 'Collapse system navigation'}
+            aria-label={collapsed ? t('nav.expandAriaLabel') : t('nav.collapseAriaLabel')}
             sx={{ color: 'var(--wb-muted)', '&:hover': { color: 'var(--wb-text)' } }}
           >
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}

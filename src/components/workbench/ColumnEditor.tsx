@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { ArrowDown, ArrowUp, GripVertical, Lock, Plus, Star, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { ColumnSchema, type SampleColumn, type TableFormat } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { activeColumns, columnsError, formatValue, isColumnProtected } from '@/utils/sampleTable';
@@ -25,6 +26,7 @@ interface Props {
 }
 
 export function ColumnEditor({ selected, select, format, changer, readOnly, onChange }: Props) {
+  const { t } = useTranslation('methods');
   const selectedRow = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<string | null>(null);
   useEffect(() => {
@@ -63,13 +65,13 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
       localStorage.setItem(storageKey, JSON.stringify(next));
       setSaved(next);
     } catch {
-      useWorkbenchStore.getState().notify('Could not save favorite columns.', 'error');
+      useWorkbenchStore.getState().notify(t('columnEditor.saveFavoriteError'), 'error');
     }
   };
   return <>
     <Stack sx={{ minWidth: 0 }}>
       <Stack direction="row" sx={{ mb: 1 }}>
-        <Button disabled={readOnly} startIcon={<Plus size={16} />} onClick={e => setAnchor(e.currentTarget)}>Add column</Button>
+        <Button disabled={readOnly} startIcon={<Plus size={16} />} onClick={e => setAnchor(e.currentTarget)}>{t('columnEditor.addColumn')}</Button>
         <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
           {(['Data Entry', 'Text Selection', 'Sample Tag'] as const).map(kind =>
             <MenuItem key={kind} disabled={kind === 'Sample Tag' && hasTag} onClick={() => add({
@@ -78,9 +80,9 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
           {saved.map(item => <MenuItem key={item.name} disabled={format.columns.some(col => normalized(col.name) === normalized(item.name))}
             onClick={() => add(item)}><Star size={14} /> {item.name}</MenuItem>)}
         </Menu>
-        <IconButton aria-label="Move column up" disabled={readOnly || index <= 2} onClick={() => move(index, index - 1)}><ArrowUp size={16} /></IconButton>
-        <IconButton aria-label="Move column down" disabled={readOnly || index < 2 || index === list.length - 1} onClick={() => move(index, index + 1)}><ArrowDown size={16} /></IconButton>
-        <IconButton aria-label="Delete column" disabled={readOnly || !custom} onClick={() => {
+        <IconButton aria-label={t('columnEditor.moveUpAria')} disabled={readOnly || index <= 2} onClick={() => move(index, index - 1)}><ArrowUp size={16} /></IconButton>
+        <IconButton aria-label={t('columnEditor.moveDownAria')} disabled={readOnly || index < 2 || index === list.length - 1} onClick={() => move(index, index + 1)}><ArrowDown size={16} /></IconButton>
+        <IconButton aria-label={t('columnEditor.deleteAria')} disabled={readOnly || !custom} onClick={() => {
           onChange(format.columns.filter(item => item !== c));
           select(list[index - 1].key);
         }}><Trash2 size={16} /></IconButton>
@@ -109,7 +111,7 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
           {position < 2 || readOnly ? <Lock size={13} color="var(--wb-muted)" /> :
             <GripVertical size={14} color="var(--wb-muted)" style={{ cursor: 'grab' }} />}
           <Checkbox size="small" checked={!item.hidden} disabled={readOnly || item.required || item.key === 'concentration'}
-            slotProps={{ input: { 'aria-label': 'Show ' + item.name } }}
+            slotProps={{ input: { 'aria-label': t('columnEditor.showColumnAria', { name: item.name }) } }}
             onChange={(_, visible) => onChange(format.columns.map(col => col === item ? { ...item, hidden: !visible } : col))} />
           <Button color={c === item ? 'primary' : 'inherit'} sx={{ flex: 1, justifyContent: 'start', overflowWrap: 'anywhere' }}
             onClick={() => select(item.key)}>{item.name || item.kind}</Button>
@@ -118,33 +120,33 @@ export function ColumnEditor({ selected, select, format, changer, readOnly, onCh
     </Stack>
     <Stack sx={{ gap: 'var(--wb-form-gap)', minWidth: 0 }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="h3">Column properties</Typography>
+        <Typography variant="h3">{t('columnEditor.propertiesHeading')}</Typography>
         <Typography color="text.secondary" variant="body2">{c.kind}</Typography>
       </Stack>
-      <FormInput label="Name" disabled={readOnly || !custom || tag} value={c.name} onChange={e => update({ name: e.target.value })} />
-      {custom && !tag && <FormControlLabel label="Mandatory" control={<Checkbox checked={!!c.required} disabled={readOnly}
+      <FormInput label={t('columnEditor.name')} disabled={readOnly || !custom || tag} value={c.name} onChange={e => update({ name: e.target.value })} />
+      {custom && !tag && <FormControlLabel label={t('columnEditor.mandatory')} control={<Checkbox checked={!!c.required} disabled={readOnly}
         onChange={(_, required) => update({ required, hidden: required ? false : c.hidden })} />} />}
       {c.kind === 'Data Entry' && <>
-        <FormInput label="Units" disabled={readOnly} value={c.unit ?? ''} onChange={e => update({ unit: e.target.value })} />
+        <FormInput label={t('columnEditor.units')} disabled={readOnly} value={c.unit ?? ''} onChange={e => update({ unit: e.target.value })} />
         <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap' }}>
-          <FormControlLabel label="Numbers only" control={<Checkbox disabled={readOnly} checked={!!c.numeric}
+          <FormControlLabel label={t('columnEditor.numbersOnly')} control={<Checkbox disabled={readOnly} checked={!!c.numeric}
             onChange={(_, numeric) => update({ numeric, precision: undefined, digits: undefined })} />} />
-          <FormControlLabel label="Data protection" control={<Checkbox disabled={readOnly} checked={isColumnProtected(c)}
+          <FormControlLabel label={t('columnEditor.dataProtection')} control={<Checkbox disabled={readOnly} checked={isColumnProtected(c)}
             onChange={(_, value) => update({ protected: value, isDataProtection: value })} />} />
         </Stack>
       </>}
-      {custom && c.choices && <FormInput label="Choices (one per line)" multiline rows={4} disabled={readOnly}
+      {custom && c.choices && <FormInput label={t('columnEditor.choicesLabel')} multiline rows={4} disabled={readOnly}
         value={c.choices.join('\n')} onChange={e => update({ choices: e.target.value.split('\n') })} />}
       {c.numeric && <>
-        <FormSelect label="Number format" value={c.precision ?? 'Automatic'} disabled={readOnly}
+        <FormSelect label={t('columnEditor.numberFormat')} value={c.precision ?? 'Automatic'} disabled={readOnly}
           options={(['Automatic', 'Decimal places', 'Significant figures'] as const).map(value => ({ value, label: value }))}
           onChange={value => update({ precision: value === 'Automatic' ? undefined : value, digits: 3 })} />
         {c.precision && <FormInput label={c.precision} type="number" min={c.precision === 'Significant figures' ? 1 : 0} max={9}
           disabled={readOnly} value={c.digits ?? ''} onChange={e => update({ digits: e.target.value === '' ? undefined : Number(e.target.value) })} />}
-        <FormInput label="Example" readOnly value={formatValue(c, '123.45678')} onChange={() => {}} />
+        <FormInput label={t('columnEditor.example')} readOnly value={formatValue(c, '123.45678')} onChange={() => {}} />
       </>}
       {custom && !tag && <Button disabled={readOnly || (!favorite && !!columnsError([c]))} startIcon={<Star size={14} />} onClick={toggleFavorite}>
-        {favorite ? 'Remove from favorites' : 'Add to favorites'}
+        {favorite ? t('columnEditor.removeFavorite') : t('columnEditor.addFavorite')}
       </Button>}
     </Stack>
   </>;

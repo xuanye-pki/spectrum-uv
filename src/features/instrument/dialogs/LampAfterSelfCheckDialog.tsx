@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Button,
   Dialog,
@@ -24,6 +25,7 @@ export function LampAfterSelfCheckDialog({
   onClose,
   onSave,
 }: LampAfterSelfCheckDialogProps) {
+  const { t } = useTranslation(['instrument', 'common']);
   const titleId = useId();
   const [uvLamp, setUvLamp] = useState(true);
   const [visLamp, setVisLamp] = useState(true);
@@ -52,18 +54,18 @@ export function LampAfterSelfCheckDialog({
     <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="xs" aria-labelledby={titleId}>
       <DialogTitle id={titleId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1.5 }}>
         <Lightbulb size={16} aria-hidden="true" />
-        <span>Lamp After Self-Check</span>
+        <span>{t('instrument:dialogs.lampAfterSelfCheck.title')}</span>
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={1.25}>
           <FormSwitchRow
-            label="Deuterium Lamp (UV)"
+            label={t('instrument:dialogs.lampAfterSelfCheck.uvLamp')}
             checked={uvLamp}
             disabled={saving}
             onChange={setUvLamp}
           />
           <FormSwitchRow
-            label="Tungsten Lamp (Vis)"
+            label={t('instrument:dialogs.lampAfterSelfCheck.visLamp')}
             checked={visLamp}
             disabled={saving}
             onChange={setVisLamp}
@@ -72,10 +74,10 @@ export function LampAfterSelfCheckDialog({
       </DialogContent>
       <DialogActions sx={{ px: 2, py: 1.25 }}>
         <Button variant="outlined" color="inherit" disabled={saving} onClick={onClose}>
-          Cancel
+          {t('common:actions.cancel')}
         </Button>
         <Button variant="contained" disabled={saving} onClick={handleSave}>
-          Save
+          {t('instrument:common.save')}
         </Button>
       </DialogActions>
     </Dialog>

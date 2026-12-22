@@ -1,4 +1,5 @@
 import { Box, Button, Paper, Stack, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
   ArrowLeftRight,
@@ -86,28 +87,33 @@ export function InstrumentOverviewSection({
   onOpenSection,
   onEdit,
 }: InstrumentOverviewSectionProps) {
+  const { t } = useTranslation('instrument');
   const caps = getInstrumentCapabilities(instrument.subType);
   const disabledActions = busy || interlocked;
 
   const getAccessoryLiveSummary = (acc: InstrumentAccessoryDescriptor): string => {
     if (!isConnected) {
-      return acc.connected ? 'Configured · Connect instrument to control' : 'Not detected';
+      return acc.connected ? t('overview.accConfiguredDisconnected') : t('overview.accNotDetected');
     }
     switch (acc.type) {
       case 'Peltier': {
-        if (!peltierTelemetry) return 'Standby';
+        if (!peltierTelemetry) return t('overview.accStandby');
         const block =
           peltierTelemetry.blockTempC !== null ? `${peltierTelemetry.blockTempC.toFixed(1)} °C` : '—';
-        return `${peltierTelemetry.statusDesc} · Block ${block}`;
+        return t('overview.accPeltierSummary', { status: peltierTelemetry.statusDesc, block });
       }
       case 'CellChanger':
-        return `Position: Cell ${accessoryTelemetry.cellChanger?.position ?? 1}`;
+        return t('overview.accCellChangerSummary', { position: accessoryTelemetry.cellChanger?.position ?? 1 });
       case 'AutoSampler':
-        return `${accessoryTelemetry.autoSampler?.state ?? 'Ready'} · Pos ${accessoryTelemetry.autoSampler?.position ?? 1} · Depth ${accessoryTelemetry.autoSampler?.probeDepthMm ?? 45} mm`;
+        return t('overview.accAutosamplerSummary', {
+          state: accessoryTelemetry.autoSampler?.state ?? 'Ready',
+          position: accessoryTelemetry.autoSampler?.position ?? 1,
+          depth: accessoryTelemetry.autoSampler?.probeDepthMm ?? 45,
+        });
       case 'Sipper':
-        return `State: ${accessoryTelemetry.sipper?.state ?? 'Ready'}`;
+        return t('overview.accSipperSummary', { state: accessoryTelemetry.sipper?.state ?? 'Ready' });
       case 'Stirrer':
-        return `Speed: ${accessoryTelemetry.stirrer?.state ?? 'Stopped'}`;
+        return t('overview.accStirrerSummary', { state: accessoryTelemetry.stirrer?.state ?? 'Stopped' });
     }
   };
 
@@ -115,7 +121,7 @@ export function InstrumentOverviewSection({
     <Stack spacing={2}>
       <FormSectionCard
         title={instrument.displayName}
-        meta={`${instrument.subType} · ${instrument.serialNumber || 'Unverified'}`}
+        meta={`${instrument.subType} · ${instrument.serialNumber || t('common.unverified')}`}
       >
         <Stack
           direction="row"
@@ -126,8 +132,8 @@ export function InstrumentOverviewSection({
             <InstrumentStatusBadge status={instrument.status} verified={Boolean(instrument.verifiedAt)} />
             <InstrumentIpvBadge status={instrument.ipvStatus} />
             {pendingIpvState && <PendingIpvBadge state={pendingIpvState} />}
-            {isDefault && <span className="wb-pill">Default</span>}
-            {instrument.deviceSource === 'simulator' && <span className="wb-pill">Simulator</span>}
+            {isDefault && <span className="wb-pill">{t('common.default')}</span>}
+            {instrument.deviceSource === 'simulator' && <span className="wb-pill">{t('common.simulator')}</span>}
           </Stack>
 
           <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
@@ -140,7 +146,7 @@ export function InstrumentOverviewSection({
                   disabled={interlocked}
                   onClick={() => onOpenSection('manual')}
                 >
-                  Manual Control
+                  {t('actions.manualControl')}
                 </Button>
                 <Button
                   size="small"
@@ -150,7 +156,7 @@ export function InstrumentOverviewSection({
                   disabled={disabledActions}
                   onClick={onConfigureIpv}
                 >
-                  IPV Settings
+                  {t('actions.ipvSettings')}
                 </Button>
                 {caps.supportsLampAfterSelfCheck && (
                   <Button
@@ -161,7 +167,7 @@ export function InstrumentOverviewSection({
                     disabled={disabledActions}
                     onClick={onLampAfterSelfCheck}
                   >
-                    Lamp After Self-Check
+                    {t('actions.lampAfterSelfCheck')}
                   </Button>
                 )}
                 <Button
@@ -172,7 +178,7 @@ export function InstrumentOverviewSection({
                   disabled={busy}
                   onClick={onEdit}
                 >
-                  Edit Configuration
+                  {t('actions.editConfiguration')}
                 </Button>
                 <Button
                   size="small"
@@ -182,7 +188,7 @@ export function InstrumentOverviewSection({
                   disabled={disabledActions}
                   onClick={onDisconnect}
                 >
-                  Disconnect
+                  {t('actions.disconnect')}
                 </Button>
               </>
             ) : (
@@ -194,7 +200,7 @@ export function InstrumentOverviewSection({
                   disabled={disabledActions || instrument.status === 'offline' || instrument.status === 'lost'}
                   onClick={onConnect}
                 >
-                  {hasOtherConnected ? 'Switch Instrument' : 'Connect'}
+                  {hasOtherConnected ? t('actions.switchInstrument') : t('actions.connect')}
                 </Button>
                 <Button
                   size="small"
@@ -204,7 +210,7 @@ export function InstrumentOverviewSection({
                   disabled={busy}
                   onClick={onSetDefault}
                 >
-                  {isDefault ? 'Clear Default' : 'Set as Default'}
+                  {isDefault ? t('actions.clearDefault') : t('actions.setAsDefault')}
                 </Button>
                 <Button
                   size="small"
@@ -214,7 +220,7 @@ export function InstrumentOverviewSection({
                   disabled={disabledActions}
                   onClick={onConfigureIpv}
                 >
-                  IPV Settings
+                  {t('actions.ipvSettings')}
                 </Button>
                 {caps.supportsLampAfterSelfCheck && (
                   <Button
@@ -224,7 +230,7 @@ export function InstrumentOverviewSection({
                     startIcon={<Lightbulb size={14} />}
                     onClick={onLampAfterSelfCheck}
                   >
-                    Lamp After Self-Check
+                    {t('actions.lampAfterSelfCheck')}
                   </Button>
                 )}
                 <Button
@@ -235,7 +241,7 @@ export function InstrumentOverviewSection({
                   disabled={busy}
                   onClick={onEdit}
                 >
-                  Edit Configuration
+                  {t('actions.editConfiguration')}
                 </Button>
               </>
             )}
@@ -255,27 +261,27 @@ export function InstrumentOverviewSection({
               }}
             >
               <Paper variant="outlined" sx={{ p: 1.25, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
-                <Typography variant="caption" color="text.secondary">Wavelength</Typography>
+                <Typography variant="caption" color="text.secondary">{t('overview.wavelength')}</Typography>
                 <Typography variant="h3" className="tabular-nums" sx={{ mt: 0.25 }}>
                   {telemetry.wavelengthNm.toFixed(1)} nm
                 </Typography>
               </Paper>
               <Paper variant="outlined" sx={{ p: 1.25, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
-                <Typography variant="caption" color="text.secondary">Signal</Typography>
+                <Typography variant="caption" color="text.secondary">{t('overview.signal')}</Typography>
                 <Typography variant="h3" className="tabular-nums" sx={{ mt: 0.25 }}>
                   {telemetry.measurementValue !== null ? telemetry.measurementValue.toFixed(4) : '—'} {telemetry.ordinateUnit}
                 </Typography>
               </Paper>
               <Paper variant="outlined" sx={{ p: 1.25, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
-                <Typography variant="caption" color="text.secondary">Lamps</Typography>
+                <Typography variant="caption" color="text.secondary">{t('overview.lamps')}</Typography>
                 <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', mt: 0.5 }}>
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                     <Box component="i" className={`wb-dot ${telemetry.uvLampOn ? 'good' : ''}`} />
-                    <Typography variant="body2">UV</Typography>
+                    <Typography variant="body2">{t('overview.lampUV')}</Typography>
                   </Stack>
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                     <Box component="i" className={`wb-dot ${telemetry.visibleLampOn ? 'good' : ''}`} />
-                    <Typography variant="body2">Vis</Typography>
+                    <Typography variant="body2">{t('overview.lampVis')}</Typography>
                   </Stack>
                 </Stack>
               </Paper>
@@ -284,21 +290,19 @@ export function InstrumentOverviewSection({
         ) : (
           <Paper variant="outlined" sx={{ p: 1.25, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
             <Typography variant="body2" color="text.secondary">
-              {hasOtherConnected
-                ? 'Switch to this instrument to unlock Manual Control, Self-Check, and live accessory controls.'
-                : 'Connect this instrument to unlock Manual Control, Self-Check, and live accessory controls.'}
+              {hasOtherConnected ? t('overview.switchHint') : t('overview.connectHint')}
             </Typography>
           </Paper>
         )}
       </FormSectionCard>
 
       <FormSectionCard
-        title="Attached Accessories"
-        meta={`${instrument.accessories.length} configured`}
+        title={t('overview.attachedAccessories')}
+        meta={t('overview.configuredCount', { count: instrument.accessories.length })}
       >
         {instrument.accessories.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
-            No accessories attached to this instrument.
+            {t('overview.noAccessories')}
           </Typography>
         ) : (
           <Box sx={{ containerType: 'inline-size', width: '100%' }}>
@@ -351,11 +355,11 @@ export function InstrumentOverviewSection({
                           endIcon={<ArrowRight size={13} />}
                           onClick={() => onOpenSection(targetSection)}
                         >
-                          Control
+                          {t('actions.control')}
                         </Button>
                       ) : (
                         <Typography variant="caption" color="text.secondary">
-                          Configured in Method Accessories
+                          {t('overview.configuredInMethod')}
                         </Typography>
                       )}
                     </Box>

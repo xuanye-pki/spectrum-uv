@@ -1,0 +1,170 @@
+{
+  "brand": {
+    "shortMark": "UV",
+    "name": "Spectrum UV",
+    "complianceBadge": "Supervisor · 21 CFR Part 11"
+  },
+  "nav": {
+    "ariaLabel": "System Navigation",
+    "collapseHint": "Collapse (Ctrl+B)",
+    "expandMenuTooltip": "Expand menu (Ctrl+B)",
+    "collapseMenuTooltip": "Collapse menu (Ctrl+B)",
+    "expandAriaLabel": "Expand system navigation",
+    "collapseAriaLabel": "Collapse system navigation",
+    "groups": {
+      "laboratory": "Laboratory",
+      "analysisAndReports": "Analysis & Reports",
+      "complianceAndSystem": "Compliance & System"
+    },
+    "items": {
+      "instrument": {
+        "label": "Instrument",
+        "title": "Instrument Control"
+      },
+      "methods": {
+        "label": "Methods",
+        "title": "Methods"
+      },
+      "tasks": {
+        "label": "Tasks",
+        "title": "Tasks & Results"
+      },
+      "ipv": {
+        "label": "IPV",
+        "title": "Instrument Performance Verification (IPV)"
+      },
+      "reports": {
+        "label": "Reports",
+        "title": "Reports"
+      },
+      "reportTemplates": {
+        "label": "Report Templates",
+        "title": "Report Templates"
+      },
+      "query": {
+        "label": "Query",
+        "title": "Query Management"
+      },
+      "auditTrail": {
+        "label": "Audit Trail",
+        "title": "Audit Trail (21 CFR Part 11)"
+      },
+      "recycleBin": {
+        "label": "Recycle Bin",
+        "title": "Recycle Bin"
+      },
+      "administration": {
+        "label": "Administration",
+        "title": "Administration"
+      },
+      "profile": {
+        "label": "My Profile",
+        "title": "My Profile"
+      }
+    }
+  },
+  "topBar": {
+    "align": {
+      "label": "Align",
+      "blockedSelfCheck": "Blocked while System Self-Check is running",
+      "blockedStateUnknown": "Instrument state is unverified. Reconnect first.",
+      "blockedAcquiring": "Blocked while acquisition is in progress",
+      "blockedManualDirty": "Apply or reset Manual Control changes before toggling Alignment"
+    },
+    "density": {
+      "compact": "Compact",
+      "standard": "Standard",
+      "switchToStandard": "Switch to standard density",
+      "switchToCompact": "Switch to compact density"
+    },
+    "theme": {
+      "switchToLight": "Switch to light theme",
+      "switchToDark": "Switch to dark theme"
+    }
+  },
+  "telemetry": {
+    "unavailable": "Instrument telemetry unavailable",
+    "warningAriaLabel": "Warning",
+    "accessoryDetailsAriaLabel": "Accessory details",
+    "wavelengthLabel": "λ",
+    "signalLabel": "Signal",
+    "slitLabel": "Slit",
+    "tempLabel": "Temp",
+    "vialLabel": "Vial",
+    "cellLabel": "Cell",
+    "stirrerLabel": "Stirrer",
+    "sipperLabel": "Sipper",
+    "details": {
+      "controller": "Controller",
+      "monitor": "Monitor",
+      "target": "Target",
+      "block": "Block",
+      "probe1": "Probe 1",
+      "probe2": "Probe 2",
+      "status": "Status",
+      "autoSampler": "AutoSampler",
+      "vial": "Vial",
+      "probeDepth": "Probe depth",
+      "cellPosition": "Cell position"
+    },
+    "lamps": {
+      "uvShort": "UV",
+      "uvName": "UV lamp (Deuterium)",
+      "visShort": "Vis",
+      "visName": "Visible lamp (Tungsten)",
+      "on": "On",
+      "off": "Off",
+      "statusTitle": "{{name}}: {{state}}"
+    }
+  },
+  "tabs": {
+    "ariaLabel": "Open workspaces",
+    "methodsFallback": "Methods",
+    "close": "Close",
+    "closeOthers": "Close Others",
+    "closeToRight": "Close to the Right",
+    "closeAll": "Close All",
+    "closeTabTooltip": "Close tab",
+    "closeNamedAriaLabel": "Close {{title}}",
+    "unsavedChanges": "Unsaved changes",
+    "readOnlyTitle": "{{title}} (Read-only)",
+    "unsavedTitle": "{{title}} (Unsaved changes)"
+  },
+  "statusBar": {
+    "ariaLabel": "Workbench Status",
+    "instrumentStatusAriaLabel": "Instrument status",
+    "stateUnverified": "State Unverified",
+    "selfCheck": "Self-Check",
+    "methodVersion": "{{name}} (v{{version}})",
+    "readOnlyControlled": "Read-only controlled",
+    "editing": "Editing",
+    "methodsLibraryCount": "Methods library · {{count}} methods",
+    "shortcutsEditor": "Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start",
+    "shortcutsEditorNoStart": "Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar",
+    "shortcutsSidebarOnly": "Ctrl+B Sidebar",
+    "tablePreviewMode": "Table preview mode",
+    "unsavedDraft": "Unsaved draft",
+    "saved": "Saved",
+    "validationIssues": "Validation issues: <count>{{count}}</count>",
+    "auditTrailCount": "Audit trail ({{count}})"
+  },
+  "placeholder": {
+    "openMethods": "Open Methods",
+    "viewAuditTrail": "View Audit Trail"
+  },
+  "dialogs": {
+    "unsavedManualChanges": {
+      "title": "Unsaved Manual Changes",
+      "message": "Discard unapplied Instrument Manual Control changes and close this tab?"
+    }
+  },
+  "toasts": {
+    "alignBlockedSelfCheck": "Alignment blocked while System Self-Check is running.",
+    "alignBlockedStateUnknown": "Instrument state is unverified. Reconnect before toggling Alignment.",
+    "alignBlockedAcquiring": "Alignment blocked while acquisition is in progress.",
+    "alignBlockedManualDirty": "Apply or reset Manual Control changes before toggling Alignment.",
+    "alignEnabled": "Optical Alignment enabled (0 nm)",
+    "alignDisabled": "Optical Alignment disabled",
+    "tableChangesBeforeClose": "Apply or cancel table changes before closing"
+  }
+}

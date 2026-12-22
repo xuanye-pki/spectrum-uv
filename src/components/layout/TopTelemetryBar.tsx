@@ -1,10 +1,12 @@
 import { Box, Button, FormControlLabel, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
 import { Moon, ShieldCheck, Sun } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { motion, spacing } from '@/theme/designTokens';
 import { TelemetryReadings } from './TelemetryReadings';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function TopTelemetryBar() {
+  const { t } = useTranslation('shell');
   const collapsed = useWorkbenchStore((s) => s.sidebarCollapsed);
   const alignEnabled = useWorkbenchStore((s) => s.alignEnabled);
   const setAlignEnabled = useWorkbenchStore((s) => s.setAlignEnabled);
@@ -13,13 +15,13 @@ export function TopTelemetryBar() {
   const instrumentManualDirty = useWorkbenchStore((s) => s.instrumentManualDirty);
   const instrumentStatus = useWorkbenchStore((s) => s.instrumentTelemetry.instrumentStatus);
   const alignBlockReason = selfCheckRunning
-    ? 'Blocked while System Self-Check is running'
+    ? t('topBar.align.blockedSelfCheck')
     : instrumentStateUnknown
-      ? 'Instrument state is unverified. Reconnect first.'
+      ? t('topBar.align.blockedStateUnknown')
       : instrumentStatus === 'Acquiring'
-        ? 'Blocked while acquisition is in progress'
+        ? t('topBar.align.blockedAcquiring')
         : instrumentManualDirty
-          ? 'Apply or reset Manual Control changes before toggling Alignment'
+          ? t('topBar.align.blockedManualDirty')
           : null;
   const alignDisabled = Boolean(alignBlockReason);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
@@ -76,7 +78,7 @@ export function TopTelemetryBar() {
               flexShrink: 0,
             }}
           >
-            UV
+            {t('brand.shortMark')}
           </Box>
           {!collapsed && (
             <Typography
@@ -84,7 +86,7 @@ export function TopTelemetryBar() {
               noWrap
               sx={{ fontSize: 14, fontWeight: 600, '@media (max-width: 679px)': { display: 'none' } }}
             >
-              Spectrum UV
+              {t('brand.name')}
             </Typography>
           )}
         </Stack>
@@ -105,14 +107,14 @@ export function TopTelemetryBar() {
                   onChange={(e) => setAlignEnabled(e.target.checked)}
                 />
               }
-              label={<Typography variant="body2">Align</Typography>}
+              label={<Typography variant="body2">{t('topBar.align.label')}</Typography>}
             />
           </span>
         </Tooltip>
 
         <Box sx={{ width: '1px', height: 14, bgcolor: 'var(--wb-rule-strong)', opacity: 0.55, display: { xs: 'none', md: 'block' } }} />
 
-        <Tooltip title={isCompact ? 'Switch to standard density' : 'Switch to compact density'}>
+        <Tooltip title={isCompact ? t('topBar.density.switchToStandard') : t('topBar.density.switchToCompact')}>
           <Button
             color="inherit"
             onClick={toggleDensity}
@@ -126,25 +128,25 @@ export function TopTelemetryBar() {
               bgcolor: isCompact ? 'var(--wb-selection)' : 'transparent',
             }}
           >
-            {isCompact ? 'Compact' : 'Standard'}
+            {isCompact ? t('topBar.density.compact') : t('topBar.density.standard')}
           </Button>
         </Tooltip>
 
-        <Tooltip title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}>
+        <Tooltip title={isDark ? t('topBar.theme.switchToLight') : t('topBar.theme.switchToDark')}>
           <IconButton
             color="inherit"
             onClick={toggleThemeMode}
-            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label={isDark ? t('topBar.theme.switchToLight') : t('topBar.theme.switchToDark')}
             sx={{ color: 'var(--wb-text)' }}
           >
             {isDark ? <Sun size={16} /> : <Moon size={16} />}
           </IconButton>
         </Tooltip>
 
-        <Tooltip title="Supervisor · 21 CFR Part 11">
+        <Tooltip title={t('brand.complianceBadge')}>
           <Box sx={{ alignItems: 'center', gap: 0.75, fontSize: 12, color: 'text.secondary', display: { xs: 'none', md: 'inline-flex' } }}>
             <ShieldCheck size={13} aria-hidden="true" />
-            <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>Supervisor · 21 CFR Part 11</Box>
+            <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>{t('brand.complianceBadge')}</Box>
           </Box>
         </Tooltip>
       </Stack>

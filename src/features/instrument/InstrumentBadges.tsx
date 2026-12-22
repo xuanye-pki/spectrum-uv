@@ -1,4 +1,5 @@
 import { Box } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -70,6 +71,7 @@ export function InstrumentStatusBadge({
   status: InstrumentConnectionStatus;
   verified?: boolean;
 }) {
+  const { t } = useTranslation('instrument');
   const key = status === 'idle' && !verified ? 'unverified' : status;
   const cfg = INSTRUMENT_STATUS_STYLE[key];
   return (
@@ -94,7 +96,7 @@ export function InstrumentStatusBadge({
       }}
     >
       {cfg.icon}
-      <span>{cfg.label}</span>
+      <span>{t(`badges.status.${key}`)}</span>
     </Box>
   );
 }
@@ -130,6 +132,7 @@ const IPV_STATUS_STYLE: Record<
 };
 
 export function InstrumentIpvBadge({ status }: { status: InstrumentIpvStatus }) {
+  const { t } = useTranslation('instrument');
   const cfg = IPV_STATUS_STYLE[status];
   return (
     <Box
@@ -152,7 +155,7 @@ export function InstrumentIpvBadge({ status }: { status: InstrumentIpvStatus }) 
       }}
     >
       {cfg.icon}
-      <span>{cfg.label}</span>
+      <span>{t(`badges.ipv.${status}`)}</span>
     </Box>
   );
 }
@@ -184,6 +187,7 @@ const PENDING_IPV_STYLE: Record<
 };
 
 export function PendingIpvBadge({ state }: { state: PendingIpvBadgeState }) {
+  const { t } = useTranslation('instrument');
   const cfg = PENDING_IPV_STYLE[state];
   return (
     <Box
@@ -206,7 +210,7 @@ export function PendingIpvBadge({ state }: { state: PendingIpvBadgeState }) {
       }}
     >
       {cfg.icon}
-      <span>{cfg.label}</span>
+      <span>{t(`badges.pendingIpv.${state}`)}</span>
     </Box>
   );
 }

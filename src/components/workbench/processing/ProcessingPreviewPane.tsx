@@ -17,6 +17,8 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import type { MethodRecord } from '@/schemas/methodSchema';
 import type { ConditionFillTone, ProcessChainKey } from '@/schemas/processingSchema';
 import { colors, typography, type ThemeMode } from '@/theme/designTokens';
@@ -64,13 +66,13 @@ function ToneIcon({ tone, mode }: { tone: ConditionFillTone; mode: ThemeMode }) 
   return <Info size={12} style={style} aria-hidden="true" />;
 }
 
-function classifyCellErrorStatus(errorReason?: string): string {
-  if (!errorReason) return 'Unavailable';
+function classifyCellErrorStatus(t: TFunction<'methods'>, errorReason?: string): string {
+  if (!errorReason) return t('processing.preview.errorStatus.unavailable');
   const lower = errorReason.toLowerCase();
-  if (lower.includes('reference') || lower.includes('spectrum')) return 'Missing ref';
-  if (lower.includes('replicate') || lower.includes('preview')) return 'Preview N/A';
-  if (lower.includes('empty')) return 'Empty formula';
-  return 'Invalid';
+  if (lower.includes('reference') || lower.includes('spectrum')) return t('processing.preview.errorStatus.missingRef');
+  if (lower.includes('replicate') || lower.includes('preview')) return t('processing.preview.errorStatus.previewNa');
+  if (lower.includes('empty')) return t('processing.preview.errorStatus.emptyFormula');
+  return t('processing.preview.errorStatus.invalid');
 }
 
 export function ProcessingPreviewPane({
@@ -79,6 +81,7 @@ export function ProcessingPreviewPane({
   selectedStepId,
   docked = false,
 }: ProcessingPreviewPaneProps) {
+  const { t } = useTranslation('methods');
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
   const [scope, setScope] = useState<'final' | 'selected'>('final');
@@ -160,7 +163,7 @@ export function ProcessingPreviewPane({
       : eq.format.active && toneAccent
         ? toneAccent
         : resolveUserTextColor(eq.textColor, themeMode);
-    const shownText = hasError ? classifyCellErrorStatus(eq.errorReason) : eq.displayText;
+    const shownText = hasError ? classifyCellErrorStatus(t, eq.errorReason) : eq.displayText;
 
     const valueContent = (
       <Stack
@@ -208,7 +211,7 @@ export function ProcessingPreviewPane({
       (activeStep.params.equationResult.columnName.trim() ||
         activeStep.params.name.trim() ||
         activeStep.params.variableName.trim() ||
-        'Equation');
+        t('processing.preview.equationFallback'));
     const unitText = activeEquationMeta?.unit ?? activeStep.params.equationResult.unit.trim();
     const headerLabel = unitText ? `${colTitle} (${unitText})` : colTitle;
 
@@ -216,7 +219,12 @@ export function ProcessingPreviewPane({
       return (
         <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Typography variant="body2" color="text.secondary">
-            Step <strong>{activeStep.name}</strong> is disabled. Enable it in Pipeline to preview results.
+            <Trans
+              ns="methods"
+              i18nKey="processing.preview.stepDisabledNotice"
+              values={{ name: activeStep.name }}
+              components={{ name: <strong /> }}
+            />
           </Typography>
         </Paper>
       );
@@ -225,7 +233,7 @@ export function ProcessingPreviewPane({
     if (equationRows.length === 0) {
       return (
         <Typography variant="body2" color="text.secondary">
-          No sample rows configured.
+          {t('processing.preview.noSampleRows')}
         </Typography>
       );
     }
@@ -234,7 +242,12 @@ export function ProcessingPreviewPane({
       return (
         <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Typography variant="body2" color="text.secondary">
-            Enter a formula expression to calculate <strong>{colTitle}</strong>.
+            <Trans
+              ns="methods"
+              i18nKey="processing.preview.enterFormulaPrompt"
+              values={{ name: colTitle }}
+              components={{ name: <strong /> }}
+            />
           </Typography>
         </Paper>
       );
@@ -246,7 +259,7 @@ export function ProcessingPreviewPane({
           <Typography variant="body2" color="text.secondary">
             {activeStepError
               ? activeStepError.message
-              : 'Preview unavailable for this equation in the current scope.'}
+              : t('processing.preview.previewUnavailable')}
           </Typography>
         </Paper>
       );
@@ -257,7 +270,7 @@ export function ProcessingPreviewPane({
         <Table size="small" className="tabular-nums">
           <TableHead>
             <TableRow>
-              <TableCell sx={{ py: 0.5, whiteSpace: 'nowrap' }}>Sample ID</TableCell>
+              <TableCell sx={{ py: 0.5, whiteSpace: 'nowrap' }}>{t('processing.preview.sampleIdCol')}</TableCell>
               <TableCell align="right" sx={{ py: 0.5, maxWidth: 180 }}>
                 <Tooltip title={headerLabel} enterDelay={350}>
                   <Typography variant="caption" component="span" noWrap sx={{ fontWeight: 600, display: 'block' }}>
@@ -278,7 +291,7 @@ export function ProcessingPreviewPane({
                     renderEquationValueCell(eqCell, rowBg, false)
                   ) : (
                     <TableCell align="right" sx={{ py: 0.5, color: 'var(--wb-muted)' }}>
-                      Preview N/A
+                      {t('processing.preview.errorStatus.previewNa')}
                     </TableCell>
                   )}
                 </TableRow>
@@ -288,7 +301,7 @@ export function ProcessingPreviewPane({
         </Table>
         {equationRows.length > 8 && (
           <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ display: 'block', mt: 0.5 }}>
-            Showing 8 of {equationRows.length} samples (all {equationRows.length} included in calculations)
+            {t('processing.preview.showingSubset', { total: equationRows.length })}
           </Typography>
         )}
       </Box>
@@ -301,12 +314,12 @@ export function ProcessingPreviewPane({
       <Box sx={{ overflowX: 'auto' }}>
         {showSubHeading && (
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-            {isDiscrete ? 'Sample Data & Equation Results' : 'Equation Results'}
+            {isDiscrete ? t('processing.preview.sampleDataAndEquations') : t('processing.preview.equationResults')}
           </Typography>
         )}
         {equationRows.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
-            No sample rows configured.
+            {t('processing.preview.noSampleRows')}
           </Typography>
         ) : (
           <Table size="small" className="tabular-nums">
@@ -323,7 +336,7 @@ export function ProcessingPreviewPane({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  Sample ID
+                  {t('processing.preview.sampleIdCol')}
                 </TableCell>
                 {isDiscrete &&
                   method.dataCollection.wavelengths.map((wl) => (
@@ -401,19 +414,19 @@ export function ProcessingPreviewPane({
         )}
         {equationRows.length > 8 && (
           <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ display: 'block', mt: 0.5 }}>
-            Showing 8 of {equationRows.length} samples (all {equationRows.length} included in calculations)
+            {t('processing.preview.showingSubset', { total: equationRows.length })}
           </Typography>
         )}
       </Box>
     );
 
   const headerTitle = isEquationSelected
-    ? 'Equation Results'
+    ? t('processing.preview.equationResults')
     : isDiscrete
-      ? 'Wavelength & Equation Preview'
+      ? t('processing.preview.wavelengthAndEquationPreview')
       : isPostOnly
-        ? 'Equation Results'
-        : 'Live Spectrum Preview';
+        ? t('processing.preview.equationResults')
+        : t('processing.preview.liveSpectrumPreview');
 
   const headerContent = (
     <Box
@@ -438,7 +451,7 @@ export function ProcessingPreviewPane({
             exclusive
             size="small"
             value={scope}
-            aria-label="Preview pipeline scope"
+            aria-label={t('processing.preview.scopeAria')}
             onChange={(_, val: 'final' | 'selected' | null) => {
               if (val) setScope(val);
             }}
@@ -454,17 +467,17 @@ export function ProcessingPreviewPane({
               },
             }}
           >
-            <ToggleButton value="selected">Up to Step</ToggleButton>
-            <ToggleButton value="final">Final</ToggleButton>
+            <ToggleButton value="selected">{t('processing.preview.scopeSelected')}</ToggleButton>
+            <ToggleButton value="final">{t('processing.preview.scopeFinal')}</ToggleButton>
           </ToggleButtonGroup>
         )}
         {pipeline.hasImportedReference ? (
           <>
-            <span className="wb-pill">Synthetic sample</span>
-            <span className="wb-pill">Imported ref</span>
+            <span className="wb-pill">{t('processing.preview.pillSyntheticSample')}</span>
+            <span className="wb-pill">{t('processing.preview.pillImportedRef')}</span>
           </>
         ) : (
-          <span className="wb-pill">Synthetic preview</span>
+          <span className="wb-pill">{t('processing.preview.pillSyntheticPreview')}</span>
         )}
       </Stack>
     </Box>
@@ -517,7 +530,7 @@ export function ProcessingPreviewPane({
           >
             <Tabs
               value={effectiveEqView}
-              aria-label="Equation preview mode"
+              aria-label={t('processing.preview.eqModeAria')}
               variant="scrollable"
               scrollButtons={false}
               onChange={(_, v: 'current' | 'all' | 'spectrum') => setEqView(v)}
@@ -533,13 +546,13 @@ export function ProcessingPreviewPane({
                 },
               }}
             >
-              <Tab value="current" label="Current" />
-              <Tab value="all" label={`All results (${allEquationCols.length})`} />
-              {!isDiscrete && <Tab value="spectrum" label="Spectrum" />}
+              <Tab value="current" label={t('processing.preview.tabCurrent')} />
+              <Tab value="all" label={t('processing.preview.tabAllResults', { count: allEquationCols.length })} />
+              {!isDiscrete && <Tab value="spectrum" label={t('processing.preview.tabSpectrum')} />}
             </Tabs>
             {scope === 'selected' && activeStep && (
               <Typography variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 0 }}>
-                Through {activeStep.name}
+                {t('processing.preview.throughStep', { name: activeStep.name })}
               </Typography>
             )}
           </Stack>
@@ -556,7 +569,12 @@ export function ProcessingPreviewPane({
           {!isDiscrete && activeStep && !activeStep.enabled && (
             <Paper variant="outlined" sx={{ px: 1, py: 0.65, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
               <Typography variant="caption" color="text.secondary">
-                Step <strong>{activeStep.name}</strong> is disabled and excluded from this preview.
+                <Trans
+                  ns="methods"
+                  i18nKey="processing.preview.stepDisabledExcluded"
+                  values={{ name: activeStep.name }}
+                  components={{ name: <strong /> }}
+                />
               </Typography>
             </Paper>
           )}
@@ -585,7 +603,12 @@ export function ProcessingPreviewPane({
           )}
           {!isDiscrete && !pipeline.rawCompatible && (!activeStepMeta?.detail?.includes('hidden')) && (
             <Typography variant="caption" color="text.secondary" className="tabular-nums">
-              Original: {pipeline.rawStart.toFixed(1)}–{pipeline.rawEnd.toFixed(1)} {rawXShort}, {pipeline.rawYUnit} (raw overlay hidden due to unit/scale change)
+              {t('processing.preview.originalRangeHidden', {
+                start: pipeline.rawStart.toFixed(1),
+                end: pipeline.rawEnd.toFixed(1),
+                xUnit: rawXShort,
+                yUnit: pipeline.rawYUnit,
+              })}
             </Typography>
           )}
           {!isDiscrete && <SpectrumChart option={chartOption} height={docked ? 200 : isPostOnly ? 190 : 225} />}
@@ -594,7 +617,7 @@ export function ProcessingPreviewPane({
             <Box>
               <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
                 <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                  Detected Features ({pipeline.peaks.length})
+                  {t('processing.preview.detectedFeatures', { count: pipeline.peaks.length })}
                 </Typography>
                 {highlightedPeak && (
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
@@ -607,26 +630,26 @@ export function ProcessingPreviewPane({
                       onClick={() => setSelectedPeakIndex(null)}
                       sx={{ minHeight: 18, minWidth: 0, py: 0, px: 0.5, fontSize: typography.labelSm.fontSize }}
                     >
-                      Clear
+                      {t('processing.preview.clear')}
                     </Button>
                   </Stack>
                 )}
               </Stack>
               {pipeline.peaks.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
-                  No peaks or bases matched current threshold
+                  {t('processing.preview.noPeaksMatched')}
                 </Typography>
               ) : (
-                <Table size="small" className="tabular-nums" aria-label="Detected peak features">
+                <Table size="small" className="tabular-nums" aria-label={t('processing.preview.peaksTableAria')}>
                   <TableHead>
                     <TableRow>
                       <TableCell sx={{ py: 0.5 }}>#</TableCell>
-                      <TableCell sx={{ py: 0.5 }}>Type</TableCell>
+                      <TableCell sx={{ py: 0.5 }}>{t('processing.preview.typeCol')}</TableCell>
                       <TableCell align="right" sx={{ py: 0.5 }}>
-                        Abscissa ({xShort})
+                        {t('processing.preview.abscissaCol', { unit: xShort })}
                       </TableCell>
                       <TableCell align="right" sx={{ py: 0.5 }}>
-                        Ordinate ({pipeline.yUnit})
+                        {t('processing.preview.ordinateCol', { unit: pipeline.yUnit })}
                       </TableCell>
                     </TableRow>
                   </TableHead>

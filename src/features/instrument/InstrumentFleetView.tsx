@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Box,
   Button,
@@ -56,6 +57,7 @@ export function InstrumentFleetView({
   onRemove,
   onLampAfterSelfCheck,
 }: InstrumentFleetViewProps) {
+  const { t } = useTranslation('instrument');
   const [menuState, setMenuState] = useState<{
     anchor: HTMLElement;
     instrument: InstrumentRecord;
@@ -75,9 +77,9 @@ export function InstrumentFleetView({
           color: 'var(--wb-muted)',
         }}
       >
-        <Typography variant="body1">No registered instruments.</Typography>
+        <Typography variant="body1">{t('fleet.empty')}</Typography>
         <Button variant="contained" startIcon={<Plus size={14} />} onClick={onAdd}>
-          Add Instrument
+          {t('actions.addInstrument')}
         </Button>
       </Box>
     );
@@ -105,10 +107,10 @@ export function InstrumentFleetView({
           const address =
             inst.connectionType === 'tcp'
               ? inst.host && inst.port
-                ? `TCP/IP · ${inst.host}:${inst.port}`
+                ? t('fleet.tcpAddress', { host: inst.host, port: inst.port })
                 : '—'
               : inst.comPort
-                ? `COM · ${inst.comPort}`
+                ? t('fleet.comAddress', { port: inst.comPort })
                 : '—';
 
           return (
@@ -174,7 +176,7 @@ export function InstrumentFleetView({
 
                 <IconButton
                   size="small"
-                  aria-label={`More actions for ${inst.displayName}`}
+                  aria-label={t('fleet.moreActionsAria', { name: inst.displayName })}
                   disabled={busy}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -206,11 +208,11 @@ export function InstrumentFleetView({
                     }}
                   >
                     <Star size={11} aria-hidden="true" />
-                    Default
+                    {t('common.default')}
                   </Box>
                 )}
                 {inst.deviceSource === 'simulator' && (
-                  <span className="wb-pill">Simulator</span>
+                  <span className="wb-pill">{t('common.simulator')}</span>
                 )}
               </Stack>
 
@@ -225,15 +227,15 @@ export function InstrumentFleetView({
                   fontSize: 12,
                 }}
               >
-                <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Connection</Box>
+                <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('fleet.connectionLabel')}</Box>
                 <Box component="dd" className="tabular-nums" sx={{ m: 0, color: 'var(--wb-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {address}
                 </Box>
-                <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Serial No.</Box>
+                <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('fleet.serialLabel')}</Box>
                 <Box component="dd" className="tabular-nums" sx={{ m: 0, color: 'var(--wb-text)' }}>
                   {inst.serialNumber || '—'}
                 </Box>
-                <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Accessories</Box>
+                <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('fleet.accessoriesLabel')}</Box>
                 <Box component="dd" sx={{ m: 0 }}>
                   {inst.accessories.length > 0 ? (
                     <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
@@ -242,7 +244,7 @@ export function InstrumentFleetView({
                       ))}
                     </Stack>
                   ) : (
-                    <Typography variant="caption" color="text.secondary">None</Typography>
+                    <Typography variant="caption" color="text.secondary">{t('common.none')}</Typography>
                   )}
                 </Box>
               </Box>
@@ -267,7 +269,7 @@ export function InstrumentFleetView({
                     onEdit(inst);
                   }}
                 >
-                  Edit
+                  {t('actions.edit')}
                 </Button>
                 {isConnected ? (
                   <Button
@@ -281,7 +283,7 @@ export function InstrumentFleetView({
                       onDisconnect(inst);
                     }}
                   >
-                    Disconnect
+                    {t('actions.disconnect')}
                   </Button>
                 ) : (
                   <Button
@@ -294,7 +296,7 @@ export function InstrumentFleetView({
                       onConnect(inst);
                     }}
                   >
-                    {connectedId ? 'Switch Instrument' : 'Connect'}
+                    {connectedId ? t('actions.switchInstrument') : t('actions.connect')}
                   </Button>
                 )}
               </Stack>
@@ -316,7 +318,7 @@ export function InstrumentFleetView({
               onSetDefault(target.id === defaultId ? null : target.id);
             }}
           >
-            {menuState.instrument.id === defaultId ? 'Clear Default' : 'Set as Default'}
+            {menuState.instrument.id === defaultId ? t('actions.clearDefault') : t('actions.setAsDefault')}
           </MenuItem>
         )}
         {menuState && getInstrumentCapabilities(menuState.instrument.subType).supportsLampAfterSelfCheck && (
@@ -327,7 +329,7 @@ export function InstrumentFleetView({
               onLampAfterSelfCheck(target);
             }}
           >
-            Lamp After Self-Check
+            {t('actions.lampAfterSelfCheck')}
           </MenuItem>
         )}
         {menuState && (
@@ -338,7 +340,7 @@ export function InstrumentFleetView({
               onEdit(target);
             }}
           >
-            Edit Instrument
+            {t('actions.editInstrument')}
           </MenuItem>
         )}
         {menuState && (
@@ -351,7 +353,7 @@ export function InstrumentFleetView({
               onRemove(target);
             }}
           >
-            Remove Instrument
+            {t('actions.removeInstrument')}
           </MenuItem>
         )}
       </Menu>

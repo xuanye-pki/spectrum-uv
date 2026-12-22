@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Button,
@@ -52,6 +53,7 @@ export function InstrumentIpvDialog({
   onRequestSaveResult,
   onDiscardPending,
 }: InstrumentIpvDialogProps) {
+  const { t } = useTranslation(['instrument', 'common']);
   const titleId = useId();
   const [selectedName, setSelectedName] = useState<string>('');
   const [saving, setSaving] = useState(false);
@@ -87,7 +89,7 @@ export function InstrumentIpvDialog({
     >
       <DialogTitle id={titleId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1.5 }}>
         <ClipboardCheck size={16} aria-hidden="true" />
-        <span>Instrument Performance Verification (IPV)</span>
+        <span>{t('instrument:dialogs.ipv.title')}</span>
       </DialogTitle>
 
       <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -97,15 +99,15 @@ export function InstrumentIpvDialog({
           </Typography>
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Typography variant="caption" color="text.secondary">
-              Last Saved
+              {t('instrument:dialogs.ipv.lastSaved')}
             </Typography>
             <InstrumentIpvBadge status={instrument.ipvStatus} />
           </Stack>
         </Stack>
 
         <FormField
-          label="IPV Setup"
-          meta={isSelectedDefault ? 'Default' : undefined}
+          label={t('instrument:dialogs.ipv.setupLabel')}
+          meta={isSelectedDefault ? t('instrument:common.default') : undefined}
         >
           <FormSelect<string>
             value={selectedName}
@@ -120,7 +122,7 @@ export function InstrumentIpvDialog({
 
         {selectedSetup && (
           <Typography variant="caption" color="text.secondary">
-            Standard: {selectedSetup.standard} · Re-qualification interval: {selectedSetup.intervalDays} days
+            {t('instrument:dialogs.ipv.setupMeta', { standard: selectedSetup.standard, days: selectedSetup.intervalDays })}
           </Typography>
         )}
 
@@ -140,16 +142,21 @@ export function InstrumentIpvDialog({
           >
             {isSavingPending ? (
               <>
-                Saving verified result: <strong>{pendingResult.status}</strong> ({pendingResult.performId})…
+                {t('instrument:dialogs.ipv.savingPrefix')}
+                <strong>{pendingResult.status}</strong>
+                {t('instrument:dialogs.ipv.savingSuffix', { performId: pendingResult.performId })}
               </>
             ) : sessionExpired ? (
               <>
-                Latest Run: <strong>{pendingResult.status}</strong> ({pendingResult.performId}) — connection session
-                changed. Discard and re-run IPV before signing.
+                {t('instrument:dialogs.ipv.expiredPrefix')}
+                <strong>{pendingResult.status}</strong>
+                {t('instrument:dialogs.ipv.expiredSuffix', { performId: pendingResult.performId })}
               </>
             ) : (
               <>
-                Latest Run: <strong>{pendingResult.status}</strong> ({pendingResult.performId}) · Pending Signature.
+                {t('instrument:dialogs.ipv.pendingPrefix')}
+                <strong>{pendingResult.status}</strong>
+                {t('instrument:dialogs.ipv.pendingSuffix', { performId: pendingResult.performId })}
               </>
             )}
           </Alert>
@@ -161,7 +168,7 @@ export function InstrumentIpvDialog({
             action={
               <Stack direction="row" spacing={0.5}>
                 <Button size="small" color="inherit" onClick={() => setConfirmDiscard(false)}>
-                  Keep
+                  {t('instrument:dialogs.ipv.keep')}
                 </Button>
                 <Button
                   size="small"
@@ -172,12 +179,12 @@ export function InstrumentIpvDialog({
                     onDiscardPending();
                   }}
                 >
-                  Confirm Discard
+                  {t('instrument:dialogs.ipv.confirmDiscard')}
                 </Button>
               </Stack>
             }
           >
-            Discard unsigned result ({pendingResult.performId})? This will be logged in Audit Trail.
+            {t('instrument:dialogs.ipv.discardPrompt', { performId: pendingResult.performId })}
           </Alert>
         )}
       </DialogContent>
@@ -191,7 +198,7 @@ export function InstrumentIpvDialog({
             disabled={busy || confirmDiscard}
             onClick={() => setConfirmDiscard(true)}
           >
-            Discard Result
+            {t('instrument:dialogs.ipv.discardResult')}
           </Button>
         ) : (
           <Button
@@ -208,13 +215,13 @@ export function InstrumentIpvDialog({
               }
             }}
           >
-            {isSelectedDefault ? 'Clear Default' : 'Set Default'}
+            {isSelectedDefault ? t('instrument:actions.clearDefault') : t('instrument:actions.setDefault')}
           </Button>
         )}
 
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" color="inherit" disabled={saving || performing} onClick={onClose}>
-            {pendingResult ? 'Close' : 'Cancel'}
+            {pendingResult ? t('common:actions.close') : t('common:actions.cancel')}
           </Button>
           {pendingResult ? (
             <Button
@@ -227,7 +234,7 @@ export function InstrumentIpvDialog({
                 onRequestSaveResult(res.performId, res.setupName, res.status, res.sessionId);
               }}
             >
-              {isSavingPending ? 'Saving…' : 'Save Results (ES)'}
+              {isSavingPending ? t('instrument:dialogs.ipv.savingButton') : t('instrument:dialogs.ipv.saveResultsEs')}
             </Button>
           ) : (
             <Button
@@ -243,7 +250,7 @@ export function InstrumentIpvDialog({
                 }
               }}
             >
-              {performing ? 'Running…' : 'Perform'}
+              {performing ? t('instrument:dialogs.ipv.runningButton') : t('instrument:dialogs.ipv.perform')}
             </Button>
           )}
         </Stack>

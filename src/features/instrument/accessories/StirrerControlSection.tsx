@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button, Stack } from '@mui/material';
 import { Check } from 'lucide-react';
 import type { StirrerSpeed } from '@/contracts';
@@ -10,18 +11,12 @@ interface StirrerControlSectionProps {
   onApply: (speed: StirrerSpeed) => Promise<void>;
 }
 
-const SPEED_LABELS: Record<StirrerSpeed, string> = {
-  stop: 'Stopped',
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-};
-
 export function StirrerControlSection({
   speed,
   interlocked = false,
   onApply,
 }: StirrerControlSectionProps) {
+  const { t } = useTranslation('instrument');
   const [draft, setDraft] = useState<StirrerSpeed>(speed);
   const [busy, setBusy] = useState(false);
   const disabledAll = busy || interlocked;
@@ -47,25 +42,25 @@ export function StirrerControlSection({
             }
           }}
         >
-          Apply
+          {t('common.apply')}
         </Button>
       </Stack>
 
       <FormCardGrid>
         <FormSectionCard
           step={1}
-          title="Stirrer Speed"
-          meta={`Active: ${SPEED_LABELS[speed]}`}
+          title={t('stirrer.title')}
+          meta={t('stirrer.activeMeta', { label: t(`stirrer.status.${speed}`) })}
         >
           <FormSegmented<StirrerSpeed>
-            label="Speed Level"
+            label={t('stirrer.speedLevel')}
             value={draft}
             disabled={disabledAll}
             options={[
-              { value: 'stop', label: 'Stop' },
-              { value: 'low', label: 'Low' },
-              { value: 'medium', label: 'Medium' },
-              { value: 'high', label: 'High' },
+              { value: 'stop', label: t('stirrer.options.stop') },
+              { value: 'low', label: t('stirrer.options.low') },
+              { value: 'medium', label: t('stirrer.options.medium') },
+              { value: 'high', label: t('stirrer.options.high') },
             ]}
             onChange={setDraft}
           />

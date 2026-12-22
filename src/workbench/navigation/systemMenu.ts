@@ -16,29 +16,32 @@ export const METHODS_PATH = '/methods';
 
 export const MENU_GROUPS = [
   {
-    title: 'Laboratory',
+    id: 'laboratory',
+    titleKey: 'nav.groups.laboratory',
     items: [
-      { path: '/instrument', label: 'Instrument', title: 'Instrument Control', Icon: Cpu },
-      { path: METHODS_PATH, label: 'Methods', title: 'Methods', Icon: FlaskConical },
-      { path: '/tasks', label: 'Tasks', title: 'Tasks & Results', Icon: ListChecks },
-      { path: '/ipv', label: 'IPV', title: 'Instrument Performance Verification (IPV)', Icon: ClipboardCheck },
+      { path: '/instrument', labelKey: 'nav.items.instrument.label', titleKey: 'nav.items.instrument.title', Icon: Cpu },
+      { path: METHODS_PATH, labelKey: 'nav.items.methods.label', titleKey: 'nav.items.methods.title', Icon: FlaskConical },
+      { path: '/tasks', labelKey: 'nav.items.tasks.label', titleKey: 'nav.items.tasks.title', Icon: ListChecks },
+      { path: '/ipv', labelKey: 'nav.items.ipv.label', titleKey: 'nav.items.ipv.title', Icon: ClipboardCheck },
     ],
   },
   {
-    title: 'Analysis & Reports',
+    id: 'analysisAndReports',
+    titleKey: 'nav.groups.analysisAndReports',
     items: [
-      { path: '/reports', label: 'Reports', title: 'Reports', Icon: FileBarChart2 },
-      { path: '/report-templates', label: 'Report Templates', title: 'Report Templates', Icon: FileSpreadsheet },
-      { path: '/query', label: 'Query', title: 'Query Management', Icon: Search },
+      { path: '/reports', labelKey: 'nav.items.reports.label', titleKey: 'nav.items.reports.title', Icon: FileBarChart2 },
+      { path: '/report-templates', labelKey: 'nav.items.reportTemplates.label', titleKey: 'nav.items.reportTemplates.title', Icon: FileSpreadsheet },
+      { path: '/query', labelKey: 'nav.items.query.label', titleKey: 'nav.items.query.title', Icon: Search },
     ],
   },
   {
-    title: 'Compliance & System',
+    id: 'complianceAndSystem',
+    titleKey: 'nav.groups.complianceAndSystem',
     items: [
-      { path: '/audit-trail', label: 'Audit Trail', title: 'Audit Trail (21 CFR Part 11)', Icon: ScrollText },
-      { path: '/recycle-bin', label: 'Recycle Bin', title: 'Recycle Bin', Icon: Trash2 },
-      { path: '/administration', label: 'Administration', title: 'Administration', Icon: Settings },
-      { path: '/profile', label: 'My Profile', title: 'My Profile', Icon: UserCircle },
+      { path: '/audit-trail', labelKey: 'nav.items.auditTrail.label', titleKey: 'nav.items.auditTrail.title', Icon: ScrollText },
+      { path: '/recycle-bin', labelKey: 'nav.items.recycleBin.label', titleKey: 'nav.items.recycleBin.title', Icon: Trash2 },
+      { path: '/administration', labelKey: 'nav.items.administration.label', titleKey: 'nav.items.administration.title', Icon: Settings },
+      { path: '/profile', labelKey: 'nav.items.profile.label', titleKey: 'nav.items.profile.title', Icon: UserCircle },
     ],
   },
 ] as const;

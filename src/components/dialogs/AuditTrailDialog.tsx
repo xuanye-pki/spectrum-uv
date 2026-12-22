@@ -10,9 +10,11 @@ import {
   Typography,
 } from '@mui/material';
 import { ScrollText, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function AuditTrailDialog() {
+  const { t } = useTranslation('common');
   const open = useWorkbenchStore((s) => s.auditDialogOpen);
   const auditLogs = useWorkbenchStore((s) => s.auditLogs);
   const setAuditDialogOpen = useWorkbenchStore((s) => s.setAuditDialogOpen);
@@ -22,9 +24,9 @@ export function AuditTrailDialog() {
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <ScrollText size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
-          <Typography variant="h6" component="span">Method Audit Trail (ES)</Typography>
+          <Typography variant="h6" component="span">{t('auditTrailDialog.title')}</Typography>
         </Stack>
-        <IconButton onClick={() => setAuditDialogOpen(false)} aria-label="Close">
+        <IconButton onClick={() => setAuditDialogOpen(false)} aria-label={t('actions.close')}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -67,7 +69,7 @@ export function AuditTrailDialog() {
 
       <DialogActions sx={{ px: 2.5, py: 1.25, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
         <Button variant="outlined" color="inherit" onClick={() => setAuditDialogOpen(false)}>
-          Close
+          {t('actions.close')}
         </Button>
       </DialogActions>
     </Dialog>

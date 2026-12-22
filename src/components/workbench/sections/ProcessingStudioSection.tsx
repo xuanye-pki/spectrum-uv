@@ -30,6 +30,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { MethodRecord, ValidationIssue } from '@/schemas/methodSchema';
 import type { ProcessChainKey, ProcessStep, ProcessStepType } from '@/schemas/processingSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -67,6 +68,7 @@ export function ProcessingStudioSection({
   issues,
   readOnly,
 }: ProcessingStudioSectionProps) {
+  const { t } = useTranslation(['methods', 'common']);
   const selectedProcessId = useWorkbenchStore((s) => s.selectedProcessId);
   const rightDockOpen = useWorkbenchStore((s) => s.rightDockOpen);
   const setSelectedProcessId = useWorkbenchStore((s) => s.setSelectedProcessId);
@@ -175,7 +177,7 @@ export function ProcessingStudioSection({
     setAddAnchor(null);
     setAddInsertIndex(null);
     if (type === 'PeakTable' && hasPeakTable) {
-      notify('Only one Peak Table step is allowed per processing chain', 'warning');
+      notify(t('methods:processing.studio.onlyOnePeakTable'), 'warning');
       return;
     }
     const insertAt =
@@ -199,7 +201,7 @@ export function ProcessingStudioSection({
   const handleDuplicateStep = (step: ProcessStep, idx: number) => {
     if (readOnly) return;
     if (step.type === 'PeakTable') {
-      notify('Only one Peak Table step is allowed per processing chain', 'warning');
+      notify(t('methods:processing.studio.onlyOnePeakTable'), 'warning');
       return;
     }
     const cloned = duplicateProcessStep(step, method);
@@ -227,7 +229,10 @@ export function ProcessingStudioSection({
       const deps = findDownstreamEquationDependents(method, chain, step.id);
       if (deps.length > 0) {
         notify(
-          `Disabled "${step.name}" — downstream equation(s) need updating: ${deps.map((d) => d.name).join(', ')}`,
+          t('methods:processing.studio.disabledDependents', {
+            name: step.name,
+            dependents: deps.map((d) => d.name).join(', '),
+          }),
           'warning'
         );
       }
@@ -334,7 +339,10 @@ export function ProcessingStudioSection({
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
         <Typography variant="h2">{title}</Typography>
         <Typography variant="caption" color="text.secondary" className="tabular-nums">
-          {steps.filter((s) => s.enabled).length} / {steps.length} active
+          {t('methods:processing.studio.activeCount', {
+            active: steps.filter((s) => s.enabled).length,
+            total: steps.length,
+          })}
         </Typography>
       </Stack>
 
@@ -392,7 +400,7 @@ export function ProcessingStudioSection({
                 gap: 0.75,
               }}
             >
-              <Typography variant="h3">Pipeline</Typography>
+              <Typography variant="h3">{t('methods:processing.studio.pipelineHeading')}</Typography>
               {singleAddType ? (
                 <Button
                   ref={addButtonRef}
@@ -402,7 +410,7 @@ export function ProcessingStudioSection({
                   startIcon={<Plus size={14} />}
                   onClick={() => handleAddStep(singleAddType)}
                 >
-                  Add {PROCESS_STEP_META[singleAddType].label}
+                  {t('methods:processing.studio.addTyped', { label: PROCESS_STEP_META[singleAddType].label })}
                 </Button>
               ) : (
                 <>
@@ -418,7 +426,7 @@ export function ProcessingStudioSection({
                       setAddAnchor(e.currentTarget);
                     }}
                   >
-                    Add Step
+                    {t('methods:processing.studio.addStep')}
                   </Button>
                   <Menu
                     anchorEl={addAnchor}
@@ -431,12 +439,12 @@ export function ProcessingStudioSection({
                   >
                     {addInsertIndex !== null && (
                       <ListSubheader sx={{ lineHeight: '24px', fontSize: 11, color: 'var(--wb-accent)', bgcolor: 'var(--wb-subtle)' }}>
-                        Insert before step {addInsertIndex + 1}
+                        {t('methods:processing.studio.insertBeforeHeader', { index: addInsertIndex + 1 })}
                       </ListSubheader>
                     )}
                     {spectralTypes.length > 0 && [
                       <ListSubheader key="hdr-spec" sx={{ lineHeight: '26px', fontSize: 11, bgcolor: 'var(--wb-subtle)' }}>
-                        Spectral Transforms
+                        {t('methods:processing.studio.groupSpectral')}
                       </ListSubheader>,
                       ...spectralTypes.map((type) => (
                         <MenuItem key={type} onClick={() => handleAddStep(type, addInsertIndex ?? undefined)}>
@@ -447,7 +455,7 @@ export function ProcessingStudioSection({
                     {spectralTypes.length > 0 && calcTypes.length > 0 && <Divider sx={{ my: 0.5 }} />}
                     {calcTypes.length > 0 && [
                       <ListSubheader key="hdr-calc" sx={{ lineHeight: '26px', fontSize: 11, bgcolor: 'var(--wb-subtle)' }}>
-                        Extraction &amp; Calculation
+                        {t('methods:processing.studio.groupExtraction')}
                       </ListSubheader>,
                       ...calcTypes.map((type) => {
                         const disabled = type === 'PeakTable' && hasPeakTable;
@@ -461,7 +469,7 @@ export function ProcessingStudioSection({
                               <span>{PROCESS_STEP_META[type].label}</span>
                               {disabled && (
                                 <Typography variant="caption" color="text.secondary">
-                                  Max 1
+                                  {t('methods:processing.studio.maxOne')}
                                 </Typography>
                               )}
                             </Stack>
@@ -476,7 +484,7 @@ export function ProcessingStudioSection({
 
             <Stack
               role="listbox"
-              aria-label={`${title} pipeline steps`}
+              aria-label={t('methods:processing.studio.pipelineAria', { title })}
               tabIndex={steps.length === 0 ? 0 : -1}
               onKeyDown={handlePipelineKeyDown}
               spacing={0.75}
@@ -490,7 +498,7 @@ export function ProcessingStudioSection({
               {steps.length === 0 ? (
                 <Stack spacing={1} sx={{ p: 1, alignItems: 'flex-start' }}>
                   <Typography variant="body2" color="text.secondary">
-                    No processing steps configured.
+                    {t('methods:processing.studio.emptySteps')}
                   </Typography>
                   {!readOnly && (
                     <Button
@@ -507,7 +515,9 @@ export function ProcessingStudioSection({
                         }
                       }}
                     >
-                      {singleAddType ? `Add ${PROCESS_STEP_META[singleAddType].label}` : 'Add first step'}
+                      {singleAddType
+                        ? t('methods:processing.studio.addTyped', { label: PROCESS_STEP_META[singleAddType].label })
+                        : t('methods:processing.studio.addFirstStep')}
                     </Button>
                   )}
                 </Stack>
@@ -604,7 +614,7 @@ export function ProcessingStudioSection({
                             size="small"
                             disabled={readOnly}
                             checked={step.enabled}
-                            slotProps={{ input: { 'aria-label': `Enable ${step.name}` } }}
+                            slotProps={{ input: { 'aria-label': t('methods:processing.studio.enableStepAria', { name: step.name }) } }}
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => {
                               if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
@@ -628,7 +638,7 @@ export function ProcessingStudioSection({
                             </Typography>
                           </Tooltip>
                           {stepIssueCount > 0 && (
-                            <Tooltip title={`${stepIssueCount} validation issue(s)`}>
+                            <Tooltip title={t('methods:processing.studio.stepIssuesTooltip', { count: stepIssueCount })}>
                               <Box
                                 sx={{
                                   width: 7,
@@ -644,7 +654,7 @@ export function ProcessingStudioSection({
 
                         <IconButton
                           size="small"
-                          aria-label={`More actions for ${step.name}`}
+                          aria-label={t('methods:processing.studio.moreActionsAria', { name: step.name })}
                           disabled={readOnly}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -720,7 +730,7 @@ export function ProcessingStudioSection({
                       <Copy size={13} />
                     </ListItemIcon>
                     <ListItemText
-                      primary="Duplicate"
+                      primary={t('methods:processing.studio.menu.duplicate')}
                       slotProps={{ primary: { sx: { fontSize: 12 } } }}
                     />
                   </MenuItem>
@@ -742,7 +752,11 @@ export function ProcessingStudioSection({
                       <CornerUpLeft size={13} />
                     </ListItemIcon>
                     <ListItemText
-                      primary={singleAddType ? `Insert ${PROCESS_STEP_META[singleAddType].label} before` : 'Insert step before…'}
+                      primary={
+                        singleAddType
+                          ? t('methods:processing.studio.menu.insertTypedBefore', { label: PROCESS_STEP_META[singleAddType].label })
+                          : t('methods:processing.studio.menu.insertStepBefore')
+                      }
                       slotProps={{ primary: { sx: { fontSize: 12 } } }}
                     />
                   </MenuItem>
@@ -759,7 +773,7 @@ export function ProcessingStudioSection({
                       <ArrowUp size={13} />
                     </ListItemIcon>
                     <ListItemText
-                      primary="Move up"
+                      primary={t('methods:processing.studio.menu.moveUp')}
                       slotProps={{ primary: { sx: { fontSize: 12 } } }}
                     />
                   </MenuItem>
@@ -775,7 +789,7 @@ export function ProcessingStudioSection({
                       <ArrowDown size={13} />
                     </ListItemIcon>
                     <ListItemText
-                      primary="Move down"
+                      primary={t('methods:processing.studio.menu.moveDown')}
                       slotProps={{ primary: { sx: { fontSize: 12 } } }}
                     />
                   </MenuItem>
@@ -793,7 +807,7 @@ export function ProcessingStudioSection({
                       <Trash2 size={13} />
                     </ListItemIcon>
                     <ListItemText
-                      primary="Delete"
+                      primary={t('methods:processing.studio.menu.delete')}
                       slotProps={{ primary: { sx: { fontSize: 12, color: 'var(--wb-danger)' } } }}
                     />
                   </MenuItem>
@@ -827,7 +841,7 @@ export function ProcessingStudioSection({
               }}
             >
               <Typography variant="h3" noWrap>
-                Step Parameters {activeStep ? `· ${PROCESS_STEP_META[activeStep.type].label}` : ''}
+                {t('methods:processing.studio.stepParametersHeading')} {activeStep ? `· ${PROCESS_STEP_META[activeStep.type].label}` : ''}
               </Typography>
               {activeStep && (
                 <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ flexShrink: 0 }}>
@@ -839,7 +853,7 @@ export function ProcessingStudioSection({
             <Box ref={paramsBodyRef} sx={{ p: 'var(--wb-card-pad)', flex: 1, overflowY: 'auto' }}>
               {!activeStep ? (
                 <Typography variant="body2" color="text.secondary">
-                  Select or add a processing step.
+                  {t('methods:processing.studio.selectOrAddPrompt')}
                 </Typography>
               ) : activeStep.type === 'Equation' ? (
                 <EquationEditor
@@ -888,14 +902,19 @@ export function ProcessingStudioSection({
       >
         <DialogTitle sx={{ py: 1.25, px: 2, borderBottom: '1px solid var(--wb-rule)' }}>
           <Typography variant="h3" component="span">
-            Delete Referenced Equation
+            {t('methods:processing.studio.deleteDialog.title')}
           </Typography>
         </DialogTitle>
         <DialogContent sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {pendingDelete && (
             <>
               <Typography variant="body2">
-                Removing <strong>{pendingDelete.step.name}</strong> will invalidate downstream equation(s) referencing it:
+                <Trans
+                  ns="methods"
+                  i18nKey="processing.studio.deleteDialog.body"
+                  values={{ name: pendingDelete.step.name }}
+                  components={{ name: <strong /> }}
+                />
               </Typography>
               <Paper variant="outlined" sx={{ p: 1, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
                 <Stack spacing={0.35}>
@@ -911,7 +930,7 @@ export function ProcessingStudioSection({
         </DialogContent>
         <DialogActions sx={{ px: 2, py: 1.25, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Button variant="outlined" color="inherit" onClick={() => setPendingDelete(null)}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button
             variant="contained"
@@ -923,7 +942,7 @@ export function ProcessingStudioSection({
               executeDeleteStep(target);
             }}
           >
-            Delete Equation
+            {t('methods:processing.studio.deleteDialog.confirm')}
           </Button>
         </DialogActions>
       </Dialog>

@@ -2,6 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Box, IconButton, MenuItem as MenuCommand } from '@mui/material';
 import { WorkbenchContextMenu, type ContextMenuAnchor } from '@/components/common/WorkbenchContextMenu';
 import { FlaskConical, FolderKanban, Lock, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { isMethodReadOnly } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { spacing } from '@/theme/designTokens';
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function DocumentTabBar({ current, tabs, onClose }: Props) {
+  const { t } = useTranslation('shell');
   const navigate = useNavigate();
   const openTabs = useWorkbenchStore((s) => s.openTabs);
   const activeTab = useWorkbenchStore((s) => s.activeTab);
@@ -34,10 +36,10 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
   const closable = visibleTabs.filter((key) => key !== 'explorer');
   const targetIndex = menu ? visibleTabs.indexOf(menu.key) : -1;
   const commands = [
-    { label: 'Close', keys: closable.filter((key) => key === menu?.key) },
-    { label: 'Close Others', keys: closable.filter((key) => key !== menu?.key) },
-    { label: 'Close to the Right', keys: visibleTabs.slice(targetIndex + 1) },
-    { label: 'Close All', keys: closable },
+    { id: 'close', label: t('tabs.close'), keys: closable.filter((key) => key === menu?.key) },
+    { id: 'closeOthers', label: t('tabs.closeOthers'), keys: closable.filter((key) => key !== menu?.key) },
+    { id: 'closeToRight', label: t('tabs.closeToRight'), keys: visibleTabs.slice(targetIndex + 1) },
+    { id: 'closeAll', label: t('tabs.closeAll'), keys: closable },
   ];
 
   function closeTabs(keys: TabKey[]) {
@@ -51,7 +53,7 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
       const blockedId = getBlockedMethodTabClose(ids);
       if (blockedId !== null) {
         setActiveTab(blockedId);
-        notify('Apply or cancel table changes before closing', 'warning');
+        notify(t('toasts.tableChangesBeforeClose'), 'warning');
         if (current.path !== METHODS_PATH) navigate(METHODS_PATH);
         return;
       }
@@ -119,7 +121,7 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
   return (
     <Box
       component="nav"
-      aria-label="Open workspaces"
+      aria-label={t('tabs.ariaLabel')}
       sx={{
         height: 'var(--wb-tabs)',
         flexShrink: 0,
@@ -147,7 +149,7 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
           const item = tabs.find((entry) => entry.path === tabKey);
           const method = methods.find((entry) => entry.id === tabKey);
           const locked = method && isMethodReadOnly(method);
-          const title = method?.name ?? item?.label ?? 'Methods';
+          const title = method?.name ?? (item ? t(item.labelKey) : t('tabs.methodsFallback'));
           const Icon = locked ? Lock : method ? FlaskConical : item?.Icon ?? FolderKanban;
 
           return (
@@ -185,7 +187,13 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
                 id={`doc-tab-${tabKey}`}
                 aria-current={isSelected ? 'page' : undefined}
                 tabIndex={isSelected ? 0 : -1}
-                title={locked ? `${title} (Read-only)` : method?.dirty ? `${title} (Unsaved changes)` : title}
+                title={
+                  locked
+                    ? t('tabs.readOnlyTitle', { title })
+                    : method?.dirty
+                      ? t('tabs.unsavedTitle', { title })
+                      : title
+                }
                 onClick={() => activate(tabKey)}
                 onKeyDown={(e) => handleTabKeys(e, index)}
                 sx={{
@@ -223,8 +231,8 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
                   <Box
                     component="span"
                     role="img"
-                    aria-label="Unsaved changes"
-                    title="Unsaved changes"
+                    aria-label={t('tabs.unsavedChanges')}
+                    title={t('tabs.unsavedChanges')}
                     sx={{
                       width: 6,
                       height: 6,
@@ -239,8 +247,8 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
               {(item || method) && (
                 <IconButton
                   size="small"
-                  aria-label={`Close ${title}`}
-                  title="Close tab"
+                  aria-label={t('tabs.closeNamedAriaLabel', { title })}
+                  title={t('tabs.closeTabTooltip')}
                   onClick={() => closeTabs([tabKey])}
                   sx={{
                     width: spacing.documentTab.iconButtonSize,
@@ -257,8 +265,8 @@ export function DocumentTabBar({ current, tabs, onClose }: Props) {
         })}
       </Box>
       <WorkbenchContextMenu anchor={targetIndex >= 0 ? menu : null} onClose={() => setMenu(null)}>
-        {commands.map(({ label, keys }) => (
-          <MenuCommand key={label} disabled={!keys.length} onClick={() => closeTabs(keys)}>
+        {commands.map(({ id, label, keys }) => (
+          <MenuCommand key={id} disabled={!keys.length} onClick={() => closeTabs(keys)}>
             {label}
           </MenuCommand>
         ))}

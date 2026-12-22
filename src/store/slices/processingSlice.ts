@@ -1,3 +1,4 @@
+import { i18n } from '@/i18n';
 import {
   isMethodReadOnly,
   validateMethodRecord,
@@ -123,13 +124,16 @@ export function getValidationIssuesWithPendingDraft(
     const cleanLower = pendingDraft.draft.trim().toLowerCase();
     let err = validateEquationVariableName(method, pendingDraft.stepId, pendingDraft.draft);
     if (!err && cleanLower && (draftNameCounts.get(cleanLower) ?? 0) > 1) {
-      err = `Variable name "${pendingDraft.draft.trim()}" duplicates another pending equation`;
+      err = i18n.t('methods:store.processing.duplicatePendingVar', { name: pendingDraft.draft.trim() });
     }
     if (!err) continue;
 
     const section: WorkbenchSection =
       pendingDraft.chain === 'postProcessChain' ? 'postProcessing' : 'processing';
-    const label = pendingDraft.chain === 'postProcessChain' ? 'Post-Processing' : 'Pre-Processing';
+    const label =
+      pendingDraft.chain === 'postProcessChain'
+        ? i18n.t('methods:store.processing.postProcessingLabel')
+        : i18n.t('methods:store.processing.preProcessingLabel');
     const fieldId = `proc-${step.id}-variableName`;
     const message = `${label} #${stepIdx + 1} (${step.name}): ${err}`;
     const existingIdx = merged.findIndex((i) => i.fieldId === fieldId);
@@ -296,7 +300,7 @@ export const createProcessingSlice: WorkbenchSliceCreator<ProcessingSlice> = (se
         (item) => item.name.trim().toLowerCase() === trimmed.toLowerCase()
       )
     ) {
-      state.notify(`Favorite equation "${trimmed}" already exists`, 'warning');
+      state.notify(i18n.t('methods:store.processing.favoriteExists', { name: trimmed }), 'warning');
       return null;
     }
     const created: FavoriteEquation = {
@@ -305,7 +309,7 @@ export const createProcessingSlice: WorkbenchSliceCreator<ProcessingSlice> = (se
       name: trimmed,
     };
     set({ favoriteEquations: [...state.favoriteEquations, created] });
-    state.notify(`Saved "${trimmed}" to favorite equations`, 'success');
+    state.notify(i18n.t('methods:store.processing.favoriteSaved', { name: trimmed }), 'success');
     return created;
   },
 });

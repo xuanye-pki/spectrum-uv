@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button, Stack } from '@mui/material';
 import { ArrowDownToLine, RefreshCw } from 'lucide-react';
 import type { SipperControlSetting, SipperFlushMode } from '@/contracts';
@@ -17,22 +18,23 @@ interface SipperControlSectionProps {
   onFlush: (setting: SipperControlSetting) => Promise<void>;
 }
 
-function validateNumber(raw: string, min: number, max: number, unit: string): { value: number | null; error?: string } {
-  const trimmed = raw.trim();
-  if (!trimmed) return { value: null, error: 'Required' };
-  const num = Number(trimmed);
-  if (!Number.isFinite(num)) return { value: null, error: 'Invalid number' };
-  if (num < min || num > max) return { value: null, error: `${min}–${max} ${unit}` };
-  return { value: num };
-}
-
 export function SipperControlSection({
   setting,
   interlocked = false,
   onFill,
   onFlush,
 }: SipperControlSectionProps) {
+  const { t } = useTranslation('instrument');
   const idPrefix = useId();
+
+  const validateNumber = (raw: string, min: number, max: number, unit: string): { value: number | null; error?: string } => {
+    const trimmed = raw.trim();
+    if (!trimmed) return { value: null, error: t('common.required') };
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) return { value: null, error: t('common.invalidNumber') };
+    if (num < min || num > max) return { value: null, error: t('common.rangeUnits', { min, max, unit }) };
+    return { value: num };
+  };
   const [flushMode, setFlushMode] = useState<SipperFlushMode>(setting.flushMode);
   const [sampleTimeText, setSampleTimeText] = useState(String(setting.sampleTimeSec));
   const [delayTimeText, setDelayTimeText] = useState(String(setting.delayTimeSec));
@@ -85,7 +87,7 @@ export function SipperControlSection({
           disabled={!canFill}
           onClick={() => void handleAction('fill')}
         >
-          Fill
+          {t('sipper.fill')}
         </Button>
         <Button
           size="small"
@@ -94,18 +96,18 @@ export function SipperControlSection({
           disabled={!canFlush}
           onClick={() => void handleAction('flush')}
         >
-          {flushMode === 'flush' ? 'Flush' : 'Sample Return'}
+          {flushMode === 'flush' ? t('sipper.flush') : t('sipper.sampleReturn')}
         </Button>
       </Stack>
 
       <FormCardGrid>
-        <FormSectionCard step={1} title="General Settings">
+        <FormSectionCard step={1} title={t('sipper.generalSettings')}>
           <FormField
-            label="Sample Time"
+            label={t('sipper.sampleTime')}
             htmlFor={`${idPrefix}-sample-time`}
             required
             error={sampleCheck.error}
-            hint="0–9999 s"
+            hint={t('common.rangeUnits', { min: 0, max: 9999, unit: 's' })}
           >
             <FormInput
               id={`${idPrefix}-sample-time`}
@@ -122,11 +124,11 @@ export function SipperControlSection({
           </FormField>
 
           <FormField
-            label="Delay Time"
+            label={t('sipper.delayTime')}
             htmlFor={`${idPrefix}-delay-time`}
             required
             error={delayCheck.error}
-            hint="0–9999 s"
+            hint={t('common.rangeUnits', { min: 0, max: 9999, unit: 's' })}
           >
             <FormInput
               id={`${idPrefix}-delay-time`}
@@ -143,24 +145,24 @@ export function SipperControlSection({
           </FormField>
         </FormSectionCard>
 
-        <FormSectionCard step={2} title="Flush / Return">
+        <FormSectionCard step={2} title={t('sipper.flushReturn')}>
           <FormRadioGroup<SipperFlushMode>
-            label="Mode"
+            label={t('sipper.mode')}
             value={flushMode}
             disabled={disabledAll}
             options={[
-              { value: 'flush', label: 'Flush' },
-              { value: 'sampleReturn', label: 'Sample Return' },
+              { value: 'flush', label: t('sipper.flush') },
+              { value: 'sampleReturn', label: t('sipper.sampleReturn') },
             ]}
             onChange={setFlushMode}
           />
 
           <FormField
-            label="Time"
+            label={t('sipper.time')}
             htmlFor={`${idPrefix}-flush-time`}
             required
             error={flushCheck.error}
-            hint="0–9999 s"
+            hint={t('common.rangeUnits', { min: 0, max: 9999, unit: 's' })}
           >
             <FormInput
               id={`${idPrefix}-flush-time`}
@@ -177,12 +179,12 @@ export function SipperControlSection({
           </FormField>
         </FormSectionCard>
 
-        <FormSectionCard step={3} title="Peristaltic Pump">
+        <FormSectionCard step={3} title={t('sipper.peristalticPump')}>
           <FormField
-            label="Pump Speed"
+            label={t('sipper.pumpSpeed')}
             htmlFor={`${idPrefix}-pump-speed`}
             required
-            hint={`0.01–${setting.maxPumpSpeedRpm} rpm`}
+            hint={t('common.rangeUnits', { min: 0.01, max: setting.maxPumpSpeedRpm, unit: 'rpm' })}
             error={speedCheck.error}
           >
             <FormInput

@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router';
 import { useEffect, useState } from 'react';
 import { Alert, Button, IconButton, Snackbar, Stack } from '@mui/material';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useWorkbenchStore, type ToastNotice } from '@/store/useWorkbenchStore';
 
 const TOAST_TONES: Record<ToastNotice['severity'], { fg: string; bg: string }> = {
@@ -23,6 +24,7 @@ type DocumentWithAriaNotify = Document & {
 };
 
 export function WorkbenchToast() {
+  const { t } = useTranslation('common');
   const navigate = useNavigate();
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const toast = useWorkbenchStore((s) => s.toast);
@@ -36,9 +38,9 @@ export function WorkbenchToast() {
   useEffect(() => {
     setPaused(false);
     if (!toast || !supportsAriaNotify) return;
-    const suffix = toast.actions && toast.actions.length > 0 ? '. Actions available.' : '';
+    const suffix = toast.actions && toast.actions.length > 0 ? t('notifications.actionsAvailableSuffix') : '';
     (document as DocumentWithAriaNotify).ariaNotify?.(`${toast.message}${suffix}`);
-  }, [toast, supportsAriaNotify]);
+  }, [toast, supportsAriaNotify, t]);
 
   const tone = toast ? TOAST_TONES[toast.severity] : null;
 
@@ -46,7 +48,7 @@ export function WorkbenchToast() {
     <Snackbar
       key={toast?.id}
       role="region"
-      aria-label="Notifications"
+      aria-label={t('notifications.regionLabel')}
       open={Boolean(toast)}
       autoHideDuration={paused ? null : (toast?.durationMs ?? 3600)}
       onClose={(_, reason) => {
@@ -103,7 +105,7 @@ export function WorkbenchToast() {
               ))}
               <IconButton
                 size="small"
-                aria-label="Close notification"
+                aria-label={t('notifications.closeLabel')}
                 onClick={clearToast}
                 sx={{
                   width: 24,

@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { formatWavelengths, hasInvalidAcquisitionRange, hasInvalidQuantWavelength } from '@/schemas/methodSchema';
 import type { MethodRecord, SampleColumn, SampleRow, ValidationIssue, WorkbenchSection } from '@/schemas/methodSchema';
 import { useWorkbenchStore, type RightDockTab } from '@/store/useWorkbenchStore';
@@ -28,6 +29,7 @@ interface RightContextDockProps {
 }
 
 export function RightContextDock({ method, activeSection, issues, readOnly }: RightContextDockProps) {
+  const { t } = useTranslation('methods');
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const rightDockTab = useWorkbenchStore((s) => s.rightDockTab);
   const setRightDockTab = useWorkbenchStore((s) => s.setRightDockTab);
@@ -106,10 +108,10 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
           variant="fullWidth"
           sx={{ '& .MuiTab-root': { minWidth: 0, px: 0.75, py: 0.5, fontSize: 12 } }}
         >
-          <Tab value="visual" label="Preview" />
-          <Tab value="inspector" label="Inspector" />
-          <Tab value="sop" label="SOP" />
-          <Tab value="validation" label={`Issues (${issues.length})`} />
+          <Tab value="visual" label={t('rightDock.tabs.preview')} />
+          <Tab value="inspector" label={t('rightDock.tabs.inspector')} />
+          <Tab value="sop" label={t('rightDock.tabs.sop')} />
+          <Tab value="validation" label={t('rightDock.tabs.issues', { count: issues.length })} />
         </Tabs>
       </Box>
 
@@ -132,37 +134,59 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
             {!timed && !thermal && (chartOption ? <>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
               <Typography variant="h3" sx={{ textWrap: 'balance' }}>
-                {discrete && chartMode === 'acquisition' ? 'Selected Wavelengths' : chartMode === 'quant' ? 'Quant Signal & Baseline' : 'Scan Range & Lamp Switch'}
+                {discrete && chartMode === 'acquisition'
+                  ? t('rightDock.spectrum.selectedWavelengths')
+                  : chartMode === 'quant'
+                    ? t('rightDock.spectrum.quantSignalBaseline')
+                    : t('rightDock.spectrum.scanRangeLampSwitch')}
               </Typography>
-              {(!discrete || chartMode === 'quant') && <Box component="span" className="wb-pill" sx={{ borderColor: 'transparent' }}>Synthetic preview</Box>}
+              {(!discrete || chartMode === 'quant') && (
+                <Box component="span" className="wb-pill" sx={{ borderColor: 'transparent' }}>
+                  {t('rightDock.spectrum.syntheticPreview')}
+                </Box>
+              )}
             </Stack>
             <Paper variant="outlined" sx={{ p: 1, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
               <SpectrumChart option={chartOption} height={discrete && chartMode === 'acquisition' ? 185 : 'clamp(280px, 34dvh, 320px)'} />
             </Paper>
-            </> : <Alert severity="warning">Preview paused. Check {invalidQuantRange ? 'quantitation wavelengths' : 'acquisition parameters'}.</Alert>)}
+            </> : (
+              <Alert severity="warning">
+                {invalidQuantRange
+                  ? t('rightDock.spectrum.previewPausedQuant')
+                  : t('rightDock.spectrum.previewPausedAcq')}
+              </Alert>
+            ))}
 
             <Box className="tabular-nums" sx={{ pt: 1.5, borderTop: '1px solid var(--wb-rule)' }}>
               <Stack spacing={0.75}>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                  <Typography variant="body2" color="text.secondary">{timed ? 'Wavelength' : discrete ? 'Wavelengths' : 'Wavelength Range'}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {timed
+                      ? t('rightDock.spectrum.wavelength')
+                      : discrete
+                        ? t('rightDock.spectrum.wavelengths')
+                        : t('rightDock.spectrum.wavelengthRange')}
+                  </Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {timed || discrete ? formatWavelengths(method.dataCollection.wavelengths)
                       : `${method.dataCollection.start} – ${method.dataCollection.end} nm`}
                   </Typography>
                 </Stack>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                  <Typography variant="body2" color="text.secondary">Ordinate</Typography>
+                  <Typography variant="body2" color="text.secondary">{t('rightDock.spectrum.ordinate')}</Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{method.dataCollection.ordinateType}</Typography>
                 </Stack>
                 <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                  <Typography variant="body2" color="text.secondary">{discrete ? 'Slit Width' : 'Slit / Interval'}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {discrete ? t('rightDock.spectrum.slitWidth') : t('rightDock.spectrum.slitInterval')}
+                  </Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {method.dataCollection.slitWidth} nm{!discrete && (timed ? ` / ${method.timeDrive.interval} s` : ` / ${method.dataCollection.interval} nm`)}
                   </Typography>
                 </Stack>
                 {method.methodType.includes('Quant') && (
                   <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                    <Typography variant="body2" color="text.secondary">Analyte</Typography>
+                    <Typography variant="body2" color="text.secondary">{t('rightDock.spectrum.analyte')}</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {method.quant.componentName} ({method.quant.unit})
                     </Typography>
@@ -175,10 +199,10 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
 
         {rightDockTab === 'inspector' && (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
-            <Typography variant="h3">Selected Sample Inspector</Typography>
+            <Typography variant="h3">{t('rightDock.sampleInspector.heading')}</Typography>
             {!selectedSample ? (
               <Typography variant="body2" color="text.secondary">
-                No sample selected
+                {t('rightDock.sampleInspector.noneSelected')}
               </Typography>
             ) : (
               activeColumns(method.tableFormat, method.accessories.cellChanger)
@@ -196,21 +220,21 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
             <Paper variant="outlined" sx={{ p: 'var(--wb-inset)', bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
               <Stack spacing={1.25}>
                 <Box>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>1. Warm-up & Baseline</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('rightDock.sop.step1Title')}</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Warm up the deuterium lamp for at least 20 minutes. Run a 100%T / 0A baseline correction using TE Buffer from 200 to 400 nm.
+                    {t('rightDock.sop.step1Body')}
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>2. Acquisition Parameters</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('rightDock.sop.step2Title')}</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Set slit width to 1.0 nm, scan speed ≤ 480 nm/min, data interval 1.0 nm, and lamp changeover at 319.2 nm.
+                    {t('rightDock.sop.step2Body')}
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>3. Acceptance Criteria</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('rightDock.sop.step3Title')}</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Calibration R² ≥ 0.995; purity ratio A260/A280 should fall within 1.80 – 2.00.
+                    {t('rightDock.sop.step3Body')}
                   </Typography>
                 </Box>
               </Stack>
@@ -220,10 +244,10 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
 
         {rightDockTab === 'validation' && (
           <Stack spacing={1.25}>
-            <Typography variant="subtitle2">Live Validation Checklist ({issues.length})</Typography>
+            <Typography variant="subtitle2">{t('rightDock.validation.heading', { count: issues.length })}</Typography>
             {issues.length === 0 ? (
               <Alert icon={<CheckCircle2 size={16} />} severity="success">
-                All acquisition, quantification, and sample table rules passed.
+                {t('rightDock.validation.allPassed')}
               </Alert>
             ) : (
               issues.map((iss, idx) => (
@@ -248,7 +272,7 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
                         {iss.message}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        Jump to field
+                        {t('rightDock.validation.jumpToField')}
                       </Typography>
                     </Box>
                   </Stack>
@@ -265,27 +289,28 @@ export function RightContextDock({ method, activeSection, issues, readOnly }: Ri
 function SampleField({ method, row, column, disabled }: {
   method: MethodRecord; row: SampleRow; column: SampleColumn; disabled: boolean;
 }) {
+  const { t } = useTranslation('methods');
   const [draft, setDraft] = useState<string>();
   const value = cellValue(row, column.key, method.tableFormat);
   const choices = sampleChoices(column, method.accessories.cellCount);
   const required = requiredCell(column, row);
-  const label = column.key === 'type' ? 'Sample Type' : column.name;
+  const label = column.key === 'type' ? t('rightDock.sampleInspector.sampleType') : column.name;
   const commit = (next: string) => commitSampleCell(method, row, column, next);
   if (choices) {
     const valid = !value || choices.includes(value);
     return <FormSelect label={label} disabled={disabled} required={required} value={valid ? value : ''}
-      error={!valid ? 'Invalid selection' : required && !value ? 'Required' : false}
+      error={!valid ? t('rightDock.sampleInspector.invalidSelection') : required && !value ? t('rightDock.sampleInspector.required') : false}
       options={choices.map(option => ({ value: option, label: option || '—' }))} onChange={commit} />;
   }
   const multiline = column.key === 'comments';
-  const protectedHint = isColumnProtected(column) ? 'ES Data Protection: electronic signature required to edit.' : undefined;
+  const protectedHint = isColumnProtected(column) ? t('rightDock.sampleInspector.esDataProtectionHint') : undefined;
   const fieldTooltip = column.override
-    ? 'Default = ' + column.override.value + ' ' + column.unit + (protectedHint ? ' · ' + protectedHint : '')
+    ? t('rightDock.sampleInspector.defaultValue', { value: column.override.value, unit: column.unit ?? '' }).trim() + (protectedHint ? ' · ' + protectedHint : '')
     : protectedHint;
   return <FormInput label={label} unit={column.unit}
     tooltip={fieldTooltip} numeric={column.numeric}
     multiline={multiline} rows={multiline ? 4 : undefined} disabled={disabled} required={required}
-    error={required && !(draft ?? value).trim() ? 'Required' : false}
+    error={required && !(draft ?? value).trim() ? t('rightDock.sampleInspector.required') : false}
     value={draft ?? value} onChange={event => setDraft(event.target.value)}
     onKeyDown={event => {
       if (event.key === 'Escape') setDraft(undefined);

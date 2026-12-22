@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box, IconButton, Paper, Stack, Tooltip, Typography, type SxProps, type Theme } from '@mui/material';
 import { AlertCircle, HelpCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 export interface FormFieldProps {
   label: string;
@@ -33,6 +34,7 @@ export function FormField({
   children,
   sx,
 }: FormFieldProps) {
+  const { t } = useTranslation('common');
   const hasError = Boolean(error);
   const errorMessage = typeof error === 'string' && error.trim() ? error : undefined;
   const labelClassName = [
@@ -79,7 +81,7 @@ export function FormField({
               <IconButton
                 size="small"
                 type="button"
-                aria-label={`About ${label}`}
+                aria-label={t('form.aboutLabel', { label })}
                 sx={{ p: 0.125, width: 18, height: 18, color: 'var(--wb-muted)' }}
               >
                 <HelpCircle size={13} />
@@ -139,6 +141,7 @@ export interface FormSectionCardProps {
 }
 
 export function FormSectionCard({ step, title, meta, tooltip, children, sx, contentSx }: FormSectionCardProps) {
+  const { t } = useTranslation('common');
   return (
     <Paper
       variant="outlined"
@@ -180,7 +183,7 @@ export function FormSectionCard({ step, title, meta, tooltip, children, sx, cont
               <IconButton
                 size="small"
                 type="button"
-                aria-label={`About ${title}`}
+                aria-label={t('form.aboutLabel', { label: title })}
                 sx={{ p: 0.25, color: 'var(--wb-muted)' }}
               >
                 <HelpCircle size={13} />

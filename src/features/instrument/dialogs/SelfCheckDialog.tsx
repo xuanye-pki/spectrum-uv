@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Box,
@@ -41,6 +42,7 @@ export function SelfCheckDialog({
   onRunningChange,
   onComplete,
 }: SelfCheckDialogProps) {
+  const { t } = useTranslation('instrument');
   const titleId = useId();
   const abortRef = useRef<AbortController | null>(null);
   const onRunningRef = useRef(onRunningChange);
@@ -100,8 +102,8 @@ export function SelfCheckDialog({
           ok: false,
           simulated: getWorkbenchServices().mode === 'local',
           steps: initialSteps,
-          summary: 'Self-check failed',
-          error: err instanceof Error ? err.message : 'Unexpected self-check error.',
+          summary: t('dialogs.selfCheck.failedSummary'),
+          error: err instanceof Error ? err.message : t('dialogs.selfCheck.unexpectedError'),
         };
         setResult(failRes);
         finalizeOnce(failRes);
@@ -119,7 +121,7 @@ export function SelfCheckDialog({
       controller.abort();
       onRunningRef.current?.(false);
     };
-  }, [open, instrument]);
+  }, [open, instrument, t]);
 
   const handleAbort = () => {
     setAborting(true);
@@ -133,7 +135,7 @@ export function SelfCheckDialog({
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'var(--wb-good)' }}>
             <CheckCircle2 size={14} aria-hidden="true" />
             <Typography variant="body2" sx={{ color: 'inherit', fontWeight: 500 }}>
-              Pass
+              {t('dialogs.selfCheck.status.pass')}
             </Typography>
           </Stack>
         );
@@ -142,7 +144,7 @@ export function SelfCheckDialog({
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'var(--wb-warning)' }}>
             <AlertTriangle size={14} aria-hidden="true" />
             <Typography variant="body2" sx={{ color: 'inherit', fontWeight: 500 }}>
-              Warning
+              {t('dialogs.selfCheck.status.warning')}
             </Typography>
           </Stack>
         );
@@ -151,7 +153,7 @@ export function SelfCheckDialog({
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'var(--wb-danger)' }}>
             <XCircle size={14} aria-hidden="true" />
             <Typography variant="body2" sx={{ color: 'inherit', fontWeight: 500 }}>
-              Fail
+              {t('dialogs.selfCheck.status.fail')}
             </Typography>
           </Stack>
         );
@@ -160,7 +162,7 @@ export function SelfCheckDialog({
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'var(--wb-info)' }}>
             <CircularProgress size={12} color="inherit" />
             <Typography variant="body2" sx={{ color: 'inherit', fontWeight: 500 }}>
-              Testing
+              {t('dialogs.selfCheck.status.testing')}
             </Typography>
           </Stack>
         );
@@ -169,7 +171,7 @@ export function SelfCheckDialog({
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'var(--wb-muted)' }}>
             <Clock size={14} aria-hidden="true" />
             <Typography variant="body2" sx={{ color: 'inherit' }}>
-              Waiting
+              {t('dialogs.selfCheck.status.waiting')}
             </Typography>
           </Stack>
         );
@@ -189,16 +191,16 @@ export function SelfCheckDialog({
       <DialogTitle id={titleId} sx={{ py: 1.5 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <ShieldAlert size={16} aria-hidden="true" />
-          <span>System Self-Check</span>
+          <span>{t('dialogs.selfCheck.title')}</span>
           {isSimulated && (
             <span className="wb-pill" style={{ marginLeft: 'auto' }}>
-              Simulated
+              {t('dialogs.selfCheck.simulated')}
             </span>
           )}
         </Stack>
         {instrument && (
           <Typography variant="caption" color="text.secondary" className="tabular-nums" sx={{ display: 'block', mt: 0.25 }}>
-            {instrument.displayName} · {instrument.subType} · {instrument.serialNumber || 'Unverified'}
+            {instrument.displayName} · {instrument.subType} · {instrument.serialNumber || t('common.unverified')}
           </Typography>
         )}
       </DialogTitle>
@@ -252,11 +254,15 @@ export function SelfCheckDialog({
             disabled={aborting || !isSimulated}
             onClick={handleAbort}
           >
-            {aborting ? 'Aborting…' : isSimulated ? 'Abort' : 'Awaiting Instrument…'}
+            {aborting
+              ? t('dialogs.selfCheck.aborting')
+              : isSimulated
+                ? t('dialogs.selfCheck.abort')
+                : t('dialogs.selfCheck.awaitingInstrument')}
           </Button>
         ) : (
           <Button variant="contained" disabled={!result} onClick={onClose}>
-            OK
+            {t('common.ok')}
           </Button>
         )}
       </DialogActions>

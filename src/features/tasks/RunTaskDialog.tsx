@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Box,
@@ -25,6 +26,7 @@ interface RunTaskDialogProps {
 }
 
 export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) {
+  const { t } = useTranslation(['tasks', 'common']);
   const methods = useWorkbenchStore((s) => s.methods);
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
   const equationVarDrafts = useWorkbenchStore((s) => s.equationVarDrafts);
@@ -33,9 +35,9 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
   const selfCheckRunning = useWorkbenchStore((s) => s.selfCheckRunning);
   const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
   const interlockReason = selfCheckRunning
-    ? 'Cannot start acquisition while System Self-Check is running.'
+    ? t('tasks:runDialog.interlockSelfCheck')
     : instrumentStateUnknown
-      ? 'Instrument state is unverified. Reconnect the instrument before starting acquisition.'
+      ? t('tasks:runDialog.interlockUnverified')
       : null;
 
   const [selectedMethodId, setSelectedMethodId] = useState<number>(methods[0]?.id ?? 0);
@@ -88,10 +90,16 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
     try {
       const res = await runMethodAsTask(selectedMethod.id, { taskName: taskName.trim() });
       if (!res.ok || res.taskId === undefined) {
-        notify(res.error ?? 'Unable to start task', 'error');
+        notify(res.error ?? t('tasks:runDialog.unableToStart'), 'error');
         return;
       }
-      notify(`Running "${taskName.trim() || selectedMethod.name}" on ${selectedMethod.instrumentSubType}`, 'success');
+      notify(
+        t('tasks:runDialog.runningToast', {
+          name: taskName.trim() || selectedMethod.name,
+          instrument: selectedMethod.instrumentSubType,
+        }),
+        'success'
+      );
       onStarted?.(res.taskId);
       onClose();
     } finally {
@@ -101,12 +109,12 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Run Method</DialogTitle>
+      <DialogTitle>{t('tasks:runDialog.title')}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <FormSelect<number>
             id="run-task-method"
-            label="Method"
+            label={t('tasks:runDialog.methodLabel')}
             required
             value={selectedMethod?.id ?? 0}
             onChange={(val) => handleMethodChange(Number(val))}
@@ -127,10 +135,10 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
 
           <FormInput
             id="run-task-name"
-            label="Task Name"
+            label={t('tasks:runDialog.taskNameLabel')}
             value={taskName}
             onChange={(e) => setTaskName(e.target.value)}
-            placeholder="e.g., DNA_Batch_20261219"
+            placeholder={t('tasks:runDialog.taskNamePlaceholder')}
           />
 
           {selectedMethod && (
@@ -148,19 +156,26 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
                   <MethodStatusBadge status={selectedMethod.status} />
                   <span className="wb-pill">{selectedMethod.instrumentSubType}</span>
                   <span className="wb-pill tabular-nums">
-                    {selectedMethod.samples.length} samples · {selectedMethod.tableFormat.replicates} rep
+                    {t('tasks:runDialog.samplesReplicates', {
+                      samples: selectedMethod.samples.length,
+                      replicates: selectedMethod.tableFormat.replicates,
+                    })}
                   </span>
                 </Stack>
                 <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
                   <Typography variant="caption" color="text.secondary" className="tabular-nums">
-                    Routed equations: <strong style={{ color: 'var(--wb-text)' }}>{routed?.all.length ?? 0}</strong>
+                    {t('tasks:runDialog.routedEquationsLabel')} <strong style={{ color: 'var(--wb-text)' }}>{routed?.all.length ?? 0}</strong>
                   </Typography>
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                     <Thermometer size={12} style={{ color: 'var(--wb-muted)' }} aria-hidden="true" />
                     <Typography variant="caption" color="text.secondary" className="tabular-nums">
                       {tempCtx?.enabled
-                        ? `${tempCtx.controllerKind} Peltier (${tempCtx.targetTempC ?? 25} °C · ${tempCtx.monitor})`
-                        : 'Ambient (temp columns reserved)'}
+                        ? t('tasks:runDialog.peltierSummary', {
+                            kind: tempCtx.controllerKind,
+                            temp: tempCtx.targetTempC ?? 25,
+                            monitor: tempCtx.monitor,
+                          })
+                        : t('tasks:runDialog.ambientSummary')}
                     </Typography>
                   </Stack>
                 </Stack>
@@ -185,14 +200,14 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
                 '& .MuiAlert-icon': { color: 'var(--wb-danger)' },
               }}
             >
-              {issues.length} validation error(s) must be resolved in the method before running.
+              {t('tasks:runDialog.validationError', { count: issues.length })}
             </Alert>
           )}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 2.5, py: 1.5, bgcolor: 'var(--wb-subtle)' }}>
         <Button variant="outlined" color="inherit" onClick={onClose}>
-          Cancel
+          {t('common:actions.cancel')}
         </Button>
         <Button
           variant="contained"
@@ -200,7 +215,7 @@ export function RunTaskDialog({ open, onClose, onStarted }: RunTaskDialogProps) 
           disabled={!selectedMethod || issues.length > 0 || submitting || Boolean(interlockReason)}
           onClick={() => void handleStart()}
         >
-          Start Task
+          {t('tasks:runDialog.startTask')}
         </Button>
       </DialogActions>
     </Dialog>

@@ -12,11 +12,13 @@ import {
   Typography,
 } from '@mui/material';
 import { Eye, EyeOff, ShieldCheck, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { getWorkbenchServices } from '@/services';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { FormInput } from '@/components/form';
 
 export function ESignDialog() {
+  const { t } = useTranslation('common');
   const req = useWorkbenchStore((s) => s.eSignRequest);
   const closeESign = useWorkbenchStore((s) => s.closeESign);
 
@@ -51,7 +53,7 @@ export function ESignDialog() {
     if (!req || verifying) return;
     const signer = user.trim();
     if (!signer || !pwd) {
-      setError('Username and password are required.');
+      setError(t('eSignDialog.credentialsRequired'));
       return;
     }
     const activeReq = req;
@@ -77,7 +79,7 @@ export function ESignDialog() {
         return;
       }
       if (!res.ok || res.signedTicket === undefined) {
-        setError(res.error ?? 'Electronic signature verification failed.');
+        setError(res.error ?? t('eSignDialog.verificationFailed'));
         return;
       }
       const cb = activeReq.onConfirm;
@@ -99,9 +101,11 @@ export function ESignDialog() {
       <DialogTitle sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <ShieldCheck size={17} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
-          <Typography variant="h6" component="span">ES Electronic Signature · {req?.actionLabel}</Typography>
+          <Typography variant="h6" component="span">
+            {t('eSignDialog.title', { actionLabel: req?.actionLabel ?? '' })}
+          </Typography>
         </Stack>
-        <IconButton onClick={handleDismiss} disabled={verifying} aria-label="Close">
+        <IconButton onClick={handleDismiss} disabled={verifying} aria-label={t('actions.close')}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
@@ -118,7 +122,7 @@ export function ESignDialog() {
               </Alert>
             )}
             <FormInput
-              label="Username"
+              label={t('eSignDialog.username')}
               name="username"
               required
               disabled={verifying}
@@ -133,7 +137,7 @@ export function ESignDialog() {
               }}
             />
             <FormInput
-              label="Password"
+              label={t('eSignDialog.password')}
               name="password"
               type={showPwd ? 'text' : 'password'}
               required
@@ -149,7 +153,7 @@ export function ESignDialog() {
                   type="button"
                   size="small"
                   disabled={verifying}
-                  aria-label={showPwd ? 'Hide password' : 'Show password'}
+                  aria-label={showPwd ? t('eSignDialog.hidePassword') : t('eSignDialog.showPassword')}
                   aria-pressed={showPwd}
                   onClick={() => setShowPwd((v) => !v)}
                   sx={{ p: 0.5, color: 'var(--wb-muted)' }}
@@ -159,10 +163,10 @@ export function ESignDialog() {
               }
             />
             <FormInput
-              label="Signature Reason / Audit Comment"
+              label={t('eSignDialog.reasonLabel')}
               name="reason"
               disabled={verifying}
-              placeholder="e.g., Validated per SOP and locked for routine testing"
+              placeholder={t('eSignDialog.reasonPlaceholder')}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               autoFocus
@@ -172,10 +176,10 @@ export function ESignDialog() {
 
         <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Button type="button" variant="outlined" color="inherit" disabled={verifying} onClick={handleDismiss}>
-            Cancel
+            {t('actions.cancel')}
           </Button>
           <Button type="submit" variant="contained" disabled={verifying}>
-            {verifying ? 'Verifying…' : 'Verify & Sign'}
+            {verifying ? t('actions.verifying') : t('actions.verifyAndSign')}
           </Button>
         </DialogActions>
       </Box>

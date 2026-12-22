@@ -39,6 +39,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   canMoveFolder,
   canMoveMethod,
@@ -151,6 +152,7 @@ function FolderTreeRow({
   onMoveFolder,
   onMoveMethod,
 }: FolderTreeRowProps) {
+  const { t } = useTranslation('methods');
   const { folder, depth, children, path } = node;
   const hasChildren = children.length > 0;
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -198,7 +200,7 @@ function FolderTreeRow({
             attachCompactDragPreview({
               nativeSetDragImage,
               label: folder.name,
-              badge: 'Folder',
+              badge: t('folderTree.dragBadge'),
             });
           },
           onDragStart: () => setIsDragging(true),
@@ -250,7 +252,7 @@ function FolderTreeRow({
       clearAutoExpand();
       combine(...cleanups)();
     };
-  }, [folder, canDragFolder, canDropFolder, canDropMethod]);
+  }, [folder, canDragFolder, canDropFolder, canDropMethod, t]);
 
   const errorId = `folder-rename-error-${folder.id}`;
   const isDropSuccess = Boolean(recentDropBadge) && !isDropOver && !isRenaming;
@@ -412,7 +414,11 @@ function FolderTreeRow({
           <IconButton
             size="small"
             tabIndex={-1}
-            aria-label={isExpanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`}
+            aria-label={
+              isExpanded
+                ? t('folderTree.collapseFolder', { name: folder.name })
+                : t('folderTree.expandFolder', { name: folder.name })
+            }
             onClick={(e) => {
               e.stopPropagation();
               onToggleExpand(folder.id);
@@ -479,7 +485,7 @@ function FolderTreeRow({
               component="input"
               ref={renameInputRef}
               type="text"
-              aria-label={`Rename folder ${folder.name}`}
+              aria-label={t('folderTree.renameFolderAria', { name: folder.name })}
               aria-invalid={Boolean(renameError) || undefined}
               aria-describedby={renameError ? errorId : undefined}
               maxLength={MAX_FOLDER_NAME_LENGTH}
@@ -509,7 +515,7 @@ function FolderTreeRow({
             />
             <IconButton
               size="small"
-              aria-label="Confirm rename"
+              aria-label={t('folderTree.confirmRename')}
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -521,7 +527,7 @@ function FolderTreeRow({
             </IconButton>
             <IconButton
               size="small"
-              aria-label="Cancel rename"
+              aria-label={t('folderTree.cancelRename')}
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -584,7 +590,7 @@ function FolderTreeRow({
                 }}
               >
                 <ArrowDownToLine size={11} aria-hidden="true" />
-                Drop
+                {t('folderTree.dropBadge')}
               </Box>
             ) : isDropSuccess ? (
               <Box
@@ -667,7 +673,7 @@ function FolderTreeRow({
                       size="small"
                       tabIndex={isSelected || isMenuTarget ? 0 : -1}
                       className="wb-tree-actions"
-                      aria-label={`Folder actions for ${folder.name}`}
+                      aria-label={t('folderTree.folderActionsAria', { name: folder.name })}
                       aria-haspopup="menu"
                       aria-expanded={isMenuTarget || undefined}
                       onClick={(e) => onOpenButtonMenu(e, folder)}
@@ -718,6 +724,7 @@ interface RootDropZoneProps {
 }
 
 function LibraryRootDropZone({ folders, onMoveFolder }: RootDropZoneProps) {
+  const { t } = useTranslation('methods');
   const zoneRef = useRef<HTMLDivElement | null>(null);
   const [isOver, setIsOver] = useState(false);
 
@@ -769,7 +776,7 @@ function LibraryRootDropZone({ folders, onMoveFolder }: RootDropZoneProps) {
     >
       <CornerUpLeft size={13} aria-hidden="true" />
       <Typography variant="caption" sx={{ fontWeight: isOver ? 600 : 500, color: 'inherit' }}>
-        Move to Library Root
+        {t('folderTree.moveToLibraryRoot')}
       </Typography>
     </Box>
   );
@@ -793,6 +800,7 @@ export function FolderTree({
   onMoveMethod,
   recentDrop = null,
 }: FolderTreeProps) {
+  const { t } = useTranslation('methods');
   const itemRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const skipBlurCommitRef = useRef(false);
@@ -941,7 +949,7 @@ export function FolderTree({
     const trimmed = renameValue.trim();
     if (!trimmed || trimmed === folder.name) {
       if (!trimmed && !options?.cancelOnError) {
-        setRenameError('Folder name is required');
+        setRenameError(t('folderTree.folderNameRequired'));
         renameInputRef.current?.focus();
         return;
       }
@@ -955,7 +963,7 @@ export function FolderTree({
         cancelRename();
         return;
       }
-      setRenameError(result.error ?? 'Unable to rename folder');
+      setRenameError(result.error ?? t('folderTree.renameFailed'));
       renameInputRef.current?.focus();
       return;
     }
@@ -1159,7 +1167,7 @@ export function FolderTree({
 
   return (
     <>
-      <Box role="tree" aria-label="Method folders" sx={{ display: 'flex', flexDirection: 'column' }}>
+      <Box role="tree" aria-label={t('folderTree.treeAriaLabel')} sx={{ display: 'flex', flexDirection: 'column' }}>
         {nodes.map((node) => renderNode(node))}
       </Box>
 
@@ -1181,7 +1189,7 @@ export function FolderTree({
                 <FolderPlus size={14} />
               </ListItemIcon>
               <ListItemText
-                primary="New Subfolder"
+                primary={t('folderTree.menu.newSubfolder')}
                 slotProps={{ primary: { sx: { fontSize: 12.5 } } }}
               />
             </MenuItem>
@@ -1199,7 +1207,7 @@ export function FolderTree({
                 <Pencil size={14} />
               </ListItemIcon>
               <ListItemText
-                primary="Rename"
+                primary={t('folderTree.menu.rename')}
                 slotProps={{ primary: { sx: { fontSize: 12.5 } } }}
               />
               <Typography variant="caption" color="text.secondary" sx={{ ml: 2, fontSize: 11 }}>
@@ -1220,7 +1228,7 @@ export function FolderTree({
                 <FolderInput size={14} />
               </ListItemIcon>
               <ListItemText
-                primary="Move to..."
+                primary={t('folderTree.menu.moveTo')}
                 slotProps={{ primary: { sx: { fontSize: 12.5 } } }}
               />
             </MenuItem>
@@ -1242,7 +1250,7 @@ export function FolderTree({
                 <Trash2 size={14} />
               </ListItemIcon>
               <ListItemText
-                primary="Delete"
+                primary={t('folderTree.menu.delete')}
                 slotProps={{ primary: { sx: { fontSize: 12.5, color: 'inherit' } } }}
               />
               <Typography

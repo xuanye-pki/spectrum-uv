@@ -9,6 +9,7 @@ import {
 } from './processingSchema';
 import { processingIssues } from '../utils/processingChain';
 import { z } from 'zod';
+import { i18n } from '@/i18n';
 
 export { ProcessStepSchema, ProcessStepTypeSchema, type ProcessStep, type ProcessStepType };
 
@@ -517,10 +518,10 @@ export function validateFolderName(
 ): string | null {
   const trimmed = rawName.trim();
   if (!trimmed) {
-    return 'Folder name is required';
+    return i18n.t('methods:validation.folderNameRequired');
   }
   if (trimmed.length > MAX_FOLDER_NAME_LENGTH) {
-    return `Folder name must be ${MAX_FOLDER_NAME_LENGTH} characters or fewer`;
+    return i18n.t('methods:validation.folderNameMaxLength', { max: MAX_FOLDER_NAME_LENGTH });
   }
   const normalized = trimmed.toLowerCase();
   const normalizedParent = parentId ?? null;
@@ -531,7 +532,7 @@ export function validateFolderName(
       f.name.trim().toLowerCase() === normalized
   );
   if (duplicate) {
-    return `A folder named "${trimmed}" already exists here`;
+    return i18n.t('methods:validation.folderNameDuplicate', { name: trimmed });
   }
   return null;
 }
@@ -543,22 +544,22 @@ export function canMoveFolder(
 ): { ok: boolean; error?: string } {
   const source = folders.find((f) => f.id === folderId && !f.virtual);
   if (!source) {
-    return { ok: false, error: 'Folder not found' };
+    return { ok: false, error: i18n.t('methods:validation.folderNotFound') };
   }
 
   const normalizedTarget = targetParentId ?? null;
   if ((source.parentId ?? null) === normalizedTarget) {
-    return { ok: false, error: 'Folder is already in this location' };
+    return { ok: false, error: i18n.t('methods:validation.folderAlreadyInLocation') };
   }
 
   if (normalizedTarget !== null) {
     const target = folders.find((f) => f.id === normalizedTarget && !f.virtual);
     if (!target) {
-      return { ok: false, error: 'Destination folder not found' };
+      return { ok: false, error: i18n.t('methods:validation.destinationFolderNotFound') };
     }
     const descendants = getDescendantFolderIds(folderId, folders);
     if (descendants.has(normalizedTarget)) {
-      return { ok: false, error: 'Cannot move a folder into itself or a subfolder' };
+      return { ok: false, error: i18n.t('methods:validation.cannotMoveFolderIntoSelf') };
     }
   }
 
@@ -577,10 +578,10 @@ export function canMoveMethod(
 ): { ok: boolean; error?: string } {
   const target = folders.find((f) => f.id === targetFolderId && !f.virtual);
   if (!target) {
-    return { ok: false, error: 'Destination folder not found' };
+    return { ok: false, error: i18n.t('methods:validation.destinationFolderNotFound') };
   }
   if (method.folderId === targetFolderId) {
-    return { ok: false, error: 'Method is already in this folder' };
+    return { ok: false, error: i18n.t('methods:validation.methodAlreadyInFolder') };
   }
   return { ok: true };
 }
@@ -606,7 +607,7 @@ export function validateMethodRecord(
 
   if (m.expirationDraft !== undefined && !m.correction.neverExpire &&
       !['E1', 'E2'].includes(m.dataCollection.ordinateType)) {
-    issues.push({ section: 'corrections', fieldId: 'baseline-expiration', message: 'Baseline expiration must be a positive whole number' });
+    issues.push({ section: 'corrections', fieldId: 'baseline-expiration', message: i18n.t('methods:validation.baselineExpirationPositive') });
   }
 
   const scan = m.methodType === 'Scan' || m.methodType === 'ScanningQuant';
@@ -620,45 +621,49 @@ export function validateMethodRecord(
       if (!valid) issues.push({ section, fieldId: 'td-' + fieldId, message });
     };
     const validInterval = t.interval >= min && t.interval <= max;
-    check(validInterval, 'interval', `Sampling interval must be ${min}–${max} s`, 'dataCollection');
+    check(validInterval, 'interval', i18n.t('methods:validation.samplingIntervalRange', { min, max }), 'dataCollection');
     check(positiveFinite(t.response) && (!validInterval || t.response <= t.interval), 'response',
-      'Response must be positive and within the sampling interval', 'dataCollection');
-    check(validDuration, 'duration', 'Duration must be positive', 'dataCollection');
+      i18n.t('methods:validation.responseWithinInterval'), 'dataCollection');
+    check(validDuration, 'duration', i18n.t('methods:validation.durationPositive'), 'dataCollection');
     if (validDuration && validInterval) {
       const points = estimatedPoints(t);
-      check(points >= 3 && points <= 59990, 'duration', 'Duration must yield 3–59,990 points', 'dataCollection');
+      check(points >= 3 && points <= 59990, 'duration', i18n.t('methods:validation.durationPointsRange'), 'dataCollection');
     }
     const slope = t.analysis === 'Slope';
     if (slope) {
-      check(t.start >= 0 && t.start < t.end, 'start', 'Slope start must be nonnegative and before end');
-      check(withinDuration(t.end), 'end', 'Slope end exceeds duration');
+      check(t.start >= 0 && t.start < t.end, 'start', i18n.t('methods:validation.slopeStartRange'));
+      check(withinDuration(t.end), 'end', i18n.t('methods:validation.slopeEndExceedsDuration'));
     }
     if (usesTimeBaseline(t)) {
-      check(t.baselineStart >= 0 && t.baselineStart < t.baselineEnd, 'baselineStart', 'Invalid baseline range');
-      check(withinDuration(t.baselineEnd), 'baselineEnd', 'Baseline end exceeds duration');
+      check(t.baselineStart >= 0 && t.baselineStart < t.baselineEnd, 'baselineStart', i18n.t('methods:validation.invalidBaselineRange'));
+      check(withinDuration(t.baselineEnd), 'baselineEnd', i18n.t('methods:validation.baselineEndExceedsDuration'));
     }
-    if (t.analysis === 'Endpoint' && t.endpoint === 'Manual') check(t.manual >= 0 && withinDuration(t.manual), 'manual', 'Endpoint must be within duration');
+    if (t.analysis === 'Endpoint' && t.endpoint === 'Manual') check(t.manual >= 0 && withinDuration(t.manual), 'manual', i18n.t('methods:validation.endpointWithinDuration'));
     if (slope && t.enzyme) {
-      check(t.factor >= 0.000001 && t.factor <= 100000, 'factor', 'Activity factor must be 0.000001–100000');
-      check(!!t.enzymeName.trim(), 'enzymeName', 'Enzyme component required');
-      check(!!t.enzymeUnit.trim(), 'enzymeUnit', 'Enzyme units required');
+      check(t.factor >= 0.000001 && t.factor <= 100000, 'factor', i18n.t('methods:validation.activityFactorRange'));
+      check(!!t.enzymeName.trim(), 'enzymeName', i18n.t('methods:validation.enzymeComponentRequired'));
+      check(!!t.enzymeUnit.trim(), 'enzymeUnit', i18n.t('methods:validation.enzymeUnitsRequired'));
     }
     if (t.analysis === 'Endpoint' && t.substrate) {
-      check(!!t.substrateName.trim(), 'substrateName', 'Substrate component required');
-      check(!!t.substrateUnit.trim(), 'substrateUnit', 'Substrate units required');
-      check(t.weight >= 1 && t.weight <= 1e7, 'weight', 'Molecular weight must be 1–10,000,000');
-      check(t.path >= 0.1 && t.path <= 100, 'path', 'Path length must be 0.1–100 cm');
-      check(t.extinction > 0 && t.extinction <= 1e6, 'extinction', 'Extinction coefficient must be positive and ≤ 1,000,000');
+      check(!!t.substrateName.trim(), 'substrateName', i18n.t('methods:validation.substrateComponentRequired'));
+      check(!!t.substrateUnit.trim(), 'substrateUnit', i18n.t('methods:validation.substrateUnitsRequired'));
+      check(t.weight >= 1 && t.weight <= 1e7, 'weight', i18n.t('methods:validation.molecularWeightRange'));
+      check(t.path >= 0.1 && t.path <= 100, 'path', i18n.t('methods:validation.pathLengthRange'));
+      check(t.extinction > 0 && t.extinction <= 1e6, 'extinction', i18n.t('methods:validation.extinctionRange'));
     }
   }
   if (!scan && !m.dataCollection.wavelengths.length)
-    issues.push({ section: 'dataCollection', fieldId: 'dc-wavelength', message: 'Add a wavelength' });
+    issues.push({ section: 'dataCollection', fieldId: 'dc-wavelength', message: i18n.t('methods:validation.addWavelength') });
   if (m.methodType === 'ThermalDenaturation') {
     m.ramps.forEach((row, i) => {
       const result = rampSchema.safeParse(row);
       for (const issue of result.error?.issues ?? []) {
         const field = String(issue.path[0]);
-        issues.push({ section: 'ramp', fieldId: `ramp-${i}-${field}`, message: `Ramp ${i + 1} ${field}: ${issue.message}` });
+        issues.push({
+          section: 'ramp',
+          fieldId: `ramp-${i}-${field}`,
+          message: i18n.t('methods:validation.rampFieldIssue', { index: i + 1, field, message: issue.message }),
+        });
       }
     });
   }
@@ -700,13 +705,21 @@ export function validateMethodRecord(
       issues.push({
         section: 'dataCollection',
         fieldId: 'dc-interval',
-        message: `Data interval must be between ${ivSpec.min} and ${ivSpec.max} nm at ${ivSpec.effectiveSpeed} nm/min`,
+        message: i18n.t('methods:validation.dataIntervalBetween', {
+          min: ivSpec.min,
+          max: ivSpec.max,
+          speed: ivSpec.effectiveSpeed,
+        }),
       });
     } else if (ivSpec.mode === 'discrete' && !ivSpec.options.includes(iv)) {
       issues.push({
         section: 'dataCollection',
         fieldId: 'dc-interval',
-        message: `Data interval ${iv} nm is not supported at ${ivSpec.effectiveSpeed} nm/min on ${m.instrumentSubType}`,
+        message: i18n.t('methods:validation.dataIntervalUnsupported', {
+          interval: iv,
+          speed: ivSpec.effectiveSpeed,
+          instrument: m.instrumentSubType,
+        }),
       });
     }
   }
@@ -714,14 +727,14 @@ export function validateMethodRecord(
   // 2. Quant Zod validation (only for Quant methods)
   if (m.methodType === 'ScanningQuant' || m.methodType === 'WavelengthQuant') {
     if (m.quant.calibrationType === 'Factor' && !m.quant.factor)
-      issues.push({ section: 'calibration', fieldId: 'cal-factor', message: 'Factor cannot be zero' });
+      issues.push({ section: 'calibration', fieldId: 'cal-factor', message: i18n.t('methods:validation.factorNonZero') });
     if (m.quant.calibrationType === 'SlopeIntercept' && !m.slope)
-      issues.push({ section: 'calibration', fieldId: 'cal-slope', message: 'Slope cannot be zero' });
+      issues.push({ section: 'calibration', fieldId: 'cal-slope', message: i18n.t('methods:validation.slopeNonZero') });
     const quantErrors = QuantSettingsSchema.safeParse(m.quant).error?.issues ?? [];
     for (const key of Object.keys(quantInputs) as QuantInput[]) {
       if (m.quantDrafts?.[key] === undefined && !quantErrors.some(issue => issue.path[0] === key)) continue;
       const [fieldId, label, range] = quantInputs[key];
-      issues.push({ section: 'beerLawQuant', fieldId, message: `${label} must be ${range}` });
+      issues.push({ section: 'beerLawQuant', fieldId, message: i18n.t('methods:validation.quantRange', { label, range }) });
     }
     for (const issue of quantErrors) {
       if (String(issue.path[0]) in quantInputs) continue;

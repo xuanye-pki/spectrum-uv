@@ -11,40 +11,36 @@ import {
   Unlock,
   XCircle,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { EnumTaskStatus } from '@/contracts';
-import { METHOD_TYPES, type MethodStatus, type MethodType } from '@/schemas/methodSchema';
+import type { MethodStatus, MethodType } from '@/schemas/methodSchema';
 
 // Per flow-pilot DESIGN.md: purple is reserved for interactive accent; status uses icon + label + semantic tone.
 const STATUS_STYLE: Record<
   MethodStatus,
-  { label: string; bg: string; color: string; icon: React.ReactNode }
+  { bg: string; color: string; icon: React.ReactNode }
 > = {
   Draft: {
-    label: 'Draft',
     bg: 'var(--wb-warning-bg)',
     color: 'var(--wb-warning)',
     icon: <FileEdit size={12} aria-hidden="true" />,
   },
   Unlocked: {
-    label: 'Unlocked',
     bg: 'var(--wb-info-bg)',
     color: 'var(--wb-info)',
     icon: <Unlock size={12} aria-hidden="true" />,
   },
   Locked: {
-    label: 'Locked',
     bg: 'var(--wb-neutral-bg)',
     color: 'var(--wb-neutral)',
     icon: <Lock size={12} aria-hidden="true" />,
   },
   Reviewed: {
-    label: 'Reviewed',
     bg: 'var(--wb-info-bg)',
     color: 'var(--wb-info)',
     icon: <CheckCircle2 size={12} aria-hidden="true" />,
   },
   Approved: {
-    label: 'Approved',
     bg: 'var(--wb-good-bg)',
     color: 'var(--wb-good)',
     icon: <ShieldCheck size={12} aria-hidden="true" />,
@@ -52,6 +48,7 @@ const STATUS_STYLE: Record<
 };
 
 export function MethodStatusBadge({ status }: { status: MethodStatus }) {
+  const { t } = useTranslation('common');
   const cfg = STATUS_STYLE[status];
   return (
     <Box
@@ -75,13 +72,13 @@ export function MethodStatusBadge({ status }: { status: MethodStatus }) {
       }}
     >
       {cfg.icon}
-      <span>{cfg.label}</span>
+      <span>{t(`methodStatus.${status}`)}</span>
     </Box>
   );
 }
 
 export function MethodTypeBadge({ type }: { type: MethodType }) {
-  const found = METHOD_TYPES.find((t) => t.key === type);
+  const { t } = useTranslation('common');
   return (
     <Box
       component="span"
@@ -101,59 +98,72 @@ export function MethodTypeBadge({ type }: { type: MethodType }) {
         verticalAlign: 'middle',
       }}
     >
-      {found ? found.label : type}
+      {t(`methodType.${type}`)}
     </Box>
   );
 }
 
 const TASK_STATUS_STYLE: Record<
   EnumTaskStatus,
-  { label: string; bg: string; color: string; icon: React.ReactNode }
+  {
+    labelKey:
+      | 'taskStatus.NotSpecified'
+      | 'taskStatus.Pending'
+      | 'taskStatus.InProgress'
+      | 'taskStatus.Complete'
+      | 'taskStatus.Aborted'
+      | 'taskStatus.Cancel'
+      | 'taskStatus.Reviewed'
+      | 'taskStatus.Approved';
+    bg: string;
+    color: string;
+    icon: React.ReactNode;
+  }
 > = {
   [EnumTaskStatus.NotSpecified]: {
-    label: 'Queued',
+    labelKey: 'taskStatus.NotSpecified',
     bg: 'var(--wb-neutral-bg)',
     color: 'var(--wb-neutral)',
     icon: <CircleDashed size={12} aria-hidden="true" />,
   },
   [EnumTaskStatus.Pending]: {
-    label: 'Pending',
+    labelKey: 'taskStatus.Pending',
     bg: 'var(--wb-warning-bg)',
     color: 'var(--wb-warning)',
     icon: <Clock size={12} aria-hidden="true" />,
   },
   [EnumTaskStatus.InProgress]: {
-    label: 'Running',
+    labelKey: 'taskStatus.InProgress',
     bg: 'var(--wb-info-bg)',
     color: 'var(--wb-info)',
     icon: <Play size={12} aria-hidden="true" />,
   },
   [EnumTaskStatus.Complete]: {
-    label: 'Complete',
+    labelKey: 'taskStatus.Complete',
     bg: 'var(--wb-good-bg)',
     color: 'var(--wb-good)',
     icon: <CheckCircle2 size={12} aria-hidden="true" />,
   },
   [EnumTaskStatus.Aborted]: {
-    label: 'Aborted',
+    labelKey: 'taskStatus.Aborted',
     bg: 'var(--wb-danger-bg)',
     color: 'var(--wb-danger)',
     icon: <XCircle size={12} aria-hidden="true" />,
   },
   [EnumTaskStatus.Cancel]: {
-    label: 'Canceled',
+    labelKey: 'taskStatus.Cancel',
     bg: 'var(--wb-neutral-bg)',
     color: 'var(--wb-neutral)',
     icon: <XCircle size={12} aria-hidden="true" />,
   },
   [EnumTaskStatus.Reviewed]: {
-    label: 'Reviewed',
+    labelKey: 'taskStatus.Reviewed',
     bg: 'var(--wb-info-bg)',
     color: 'var(--wb-info)',
     icon: <FileCheck2 size={12} aria-hidden="true" />,
   },
   [EnumTaskStatus.Approved]: {
-    label: 'Approved',
+    labelKey: 'taskStatus.Approved',
     bg: 'var(--wb-good-bg)',
     color: 'var(--wb-good)',
     icon: <ShieldCheck size={12} aria-hidden="true" />,
@@ -161,6 +171,7 @@ const TASK_STATUS_STYLE: Record<
 };
 
 export function TaskStatusBadge({ status }: { status: EnumTaskStatus }) {
+  const { t } = useTranslation('common');
   const cfg = TASK_STATUS_STYLE[status] ?? TASK_STATUS_STYLE[EnumTaskStatus.NotSpecified];
   return (
     <Box
@@ -184,7 +195,7 @@ export function TaskStatusBadge({ status }: { status: EnumTaskStatus }) {
       }}
     >
       {cfg.icon}
-      <span>{cfg.label}</span>
+      <span>{t(cfg.labelKey)}</span>
     </Box>
   );
 }

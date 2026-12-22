@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Box,
   Button,
@@ -57,6 +58,7 @@ export function TaskSpectrumAndPeaks({
   onSelectRowKey,
   onSelectPeakKey,
 }: TaskSpectrumAndPeaksProps) {
+  const { t } = useTranslation('tasks');
   const gridTheme = useWorkbenchGridTheme({ wrapperBorder: false });
   const peakGridApiRef = useRef<GridApi | null>(null);
   const [viewMode, setViewMode] = useState<'overlay' | 'selected'>('overlay');
@@ -208,14 +210,20 @@ export function TaskSpectrumAndPeaks({
     () => [
       {
         field: 'index',
-        headerName: '#',
+        headerName: t('spectrumPeaks.columns.index'),
         width: 48,
         cellStyle: (): CellStyle | null => ({ textAlign: 'right' }),
       },
       {
         field: 'kind',
-        headerName: 'Type',
+        headerName: t('spectrumPeaks.columns.type'),
         width: 78,
+        valueFormatter: (p) =>
+          p.value === 'Peak'
+            ? t('spectrumPeaks.featureKind.Peak')
+            : p.value === 'Base'
+              ? t('spectrumPeaks.featureKind.Base')
+              : String(p.value ?? ''),
         cellStyle: (params): CellStyle | null => ({
           fontWeight: 600,
           color:
@@ -230,20 +238,20 @@ export function TaskSpectrumAndPeaks({
       },
       {
         field: 'xLabel',
-        headerName: `Abscissa (${xShort})`,
+        headerName: t('spectrumPeaks.columns.abscissa', { unit: xShort }),
         flex: 1,
         minWidth: 108,
         cellStyle: (): CellStyle | null => ({ textAlign: 'right', fontWeight: 600 }),
       },
       {
         field: 'yLabel',
-        headerName: `Ordinate (${bundle.yUnit})`,
+        headerName: t('spectrumPeaks.columns.ordinate', { unit: bundle.yUnit }),
         flex: 1,
         minWidth: 108,
         cellStyle: (): CellStyle | null => ({ textAlign: 'right' }),
       },
     ],
-    [xShort, bundle.yUnit, themeMode]
+    [xShort, bundle.yUnit, themeMode, t]
   );
 
   const handlePeakRowClick = (event: RowClickedEvent<PeakGridRow>) => {
@@ -290,7 +298,7 @@ export function TaskSpectrumAndPeaks({
           }}
         >
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
-            <Typography variant="h3">Spectrum</Typography>
+            <Typography variant="h3">{t('spectrumPeaks.spectrumTitle')}</Typography>
             {activeSpectrum && (
               <Box
                 component="span"
@@ -323,14 +331,14 @@ export function TaskSpectrumAndPeaks({
                     onChange={(e) => setShowRaw(e.target.checked)}
                   />
                 }
-                label={<Typography variant="caption">Raw</Typography>}
+                label={<Typography variant="caption">{t('spectrumPeaks.rawSwitch')}</Typography>}
               />
             )}
             <ToggleButtonGroup
               exclusive
               size="small"
               value={viewMode}
-              aria-label="Spectrum overlay mode"
+              aria-label={t('spectrumPeaks.overlayModeAriaLabel')}
               onChange={(_, val: 'overlay' | 'selected' | null) => {
                 if (val) setViewMode(val);
               }}
@@ -344,8 +352,8 @@ export function TaskSpectrumAndPeaks({
                 },
               }}
             >
-              <ToggleButton value="overlay">Overlay</ToggleButton>
-              <ToggleButton value="selected">Selected</ToggleButton>
+              <ToggleButton value="overlay">{t('spectrumPeaks.overlay')}</ToggleButton>
+              <ToggleButton value="selected">{t('spectrumPeaks.selected')}</ToggleButton>
             </ToggleButtonGroup>
           </Stack>
         </Box>
@@ -381,7 +389,7 @@ export function TaskSpectrumAndPeaks({
           }}
         >
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            <Typography variant="h3">Peak Table</Typography>
+            <Typography variant="h3">{t('spectrumPeaks.peakTableTitle')}</Typography>
             <span className="wb-pill tabular-nums">{peakRows.length}</span>
           </Stack>
 
@@ -393,7 +401,7 @@ export function TaskSpectrumAndPeaks({
                 className="tabular-nums"
                 sx={{ color: 'var(--wb-accent)', fontWeight: 600 }}
               >
-                {highlightedPeak.kind} {highlightedPeak.x.toFixed(1)} {xShort}
+                {t(`spectrumPeaks.featureKind.${highlightedPeak.kind}`)} {highlightedPeak.x.toFixed(1)} {xShort}
               </Typography>
               <Button
                 size="small"
@@ -401,7 +409,7 @@ export function TaskSpectrumAndPeaks({
                 onClick={() => onSelectPeakKey(null)}
                 sx={{ minHeight: 20, minWidth: 0, py: 0, px: 0.5, fontSize: typography.labelSm.fontSize }}
               >
-                Clear
+                {t('spectrumPeaks.clear')}
               </Button>
             </Stack>
           )}
@@ -420,7 +428,7 @@ export function TaskSpectrumAndPeaks({
               }}
             >
               <Typography variant="body2" color="text.secondary">
-                No Peak Table operator enabled in this method
+                {t('spectrumPeaks.noPeakOperator')}
               </Typography>
             </Box>
           ) : (
@@ -435,7 +443,7 @@ export function TaskSpectrumAndPeaks({
                 peakGridApiRef.current = params.api;
               }}
               onRowClicked={handlePeakRowClick}
-              overlayNoRowsTemplate="<span>No peaks matched threshold</span>"
+              overlayNoRowsTemplate={`<span>${t('spectrumPeaks.noPeaksMatched')}</span>`}
               defaultColDef={{ resizable: true, sortable: true }}
               animateRows={false}
             />

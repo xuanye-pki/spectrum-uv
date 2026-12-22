@@ -31,3 +31,6 @@ playwright-report/
 /html/
 /.vitest/
 .codegraph
+
+# Generated i18n CSV exchange file
+i18n-translations.csv

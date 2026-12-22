@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Box, Button, Paper, Stack, Tab, Tabs, Typography } from '@mui/material';
 import { Check, Droplets, Home, MoveRight, Upload } from 'lucide-react';
 import type {
@@ -36,6 +37,7 @@ export function AutosamplerControlSection({
   onGotoPosition,
   onSetDepth,
 }: AutosamplerControlSectionProps) {
+  const { t } = useTranslation('instrument');
   const idPrefix = useId();
   const notify = useWorkbenchStore((s) => s.notify);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -98,7 +100,7 @@ export function AutosamplerControlSection({
     const text = await file.text();
     const res = await getWorkbenchServices().trays.importCustomTray(setting.model, file.name, text);
     if (!res.ok || !res.tray) {
-      notify(res.error ?? 'Failed to import custom tray layout', 'error');
+      notify(res.error ?? t('autosampler.importTrayFailed'), 'error');
       return;
     }
     const updatedSpec = await getWorkbenchServices().trays.getModelSpec(
@@ -136,12 +138,17 @@ export function AutosamplerControlSection({
           onChange={(_, val: 'general' | 'position' | 'depth') => setSubTab(val)}
           sx={{ minHeight: 34 }}
         >
-          <Tab value="general" label="General & Tray" sx={{ minHeight: 34 }} />
-          <Tab value="position" label="Goto Position" sx={{ minHeight: 34 }} />
-          <Tab value="depth" label="Set Depth" sx={{ minHeight: 34 }} />
+          <Tab value="general" label={t('autosampler.tabGeneral')} sx={{ minHeight: 34 }} />
+          <Tab value="position" label={t('autosampler.tabPosition')} sx={{ minHeight: 34 }} />
+          <Tab value="depth" label={t('autosampler.tabDepth')} sx={{ minHeight: 34 }} />
         </Tabs>
         <Typography variant="caption" className="tabular-nums" color="text.secondary" sx={{ pr: 1 }}>
-          {draft.model} · {draft.trayName} · Pos {setting.position === 0 ? 'Home' : setting.position} · Depth {setting.probeDepthMm} mm
+          {t('autosampler.statusSummary', {
+            model: draft.model,
+            tray: draft.trayName,
+            pos: setting.position === 0 ? t('autosampler.home') : setting.position,
+            depth: setting.probeDepthMm,
+          })}
         </Typography>
       </Stack>
 
@@ -162,12 +169,12 @@ export function AutosamplerControlSection({
                 }
               }}
             >
-              Apply
+              {t('common.apply')}
             </Button>
           </Stack>
 
           <FormCardGrid>
-            <FormSectionCard step={1} title="General & Flush">
+            <FormSectionCard step={1} title={t('autosampler.generalAndFlush')}>
               <Box sx={{ containerType: 'inline-size', width: '100%' }}>
                 <Box
                   sx={{
@@ -179,7 +186,7 @@ export function AutosamplerControlSection({
                     },
                   }}
                 >
-                  <FormField label="Fill Time" htmlFor={`${idPrefix}-fill`} hint="0–9999 s">
+                  <FormField label={t('autosampler.fillTime')} htmlFor={`${idPrefix}-fill`} hint={t('common.rangeUnits', { min: 0, max: 9999, unit: 's' })}>
                     <FormInput
                       id={`${idPrefix}-fill`}
                       type="number"
@@ -195,7 +202,7 @@ export function AutosamplerControlSection({
                       }}
                     />
                   </FormField>
-                  <FormField label="Delay Time" htmlFor={`${idPrefix}-delay`} hint="0–9999 s">
+                  <FormField label={t('autosampler.delayTime')} htmlFor={`${idPrefix}-delay`} hint={t('common.rangeUnits', { min: 0, max: 9999, unit: 's' })}>
                     <FormInput
                       id={`${idPrefix}-delay`}
                       type="number"
@@ -215,17 +222,17 @@ export function AutosamplerControlSection({
               </Box>
 
               <FormRadioGroup<SipperFlushMode>
-                label="Purge Mode"
+                label={t('autosampler.purgeMode')}
                 value={draft.flushMode}
                 disabled={disabledAll}
                 options={[
-                  { value: 'flush', label: 'Flush' },
-                  { value: 'sampleReturn', label: 'Sample Return' },
+                  { value: 'flush', label: t('autosampler.flush') },
+                  { value: 'sampleReturn', label: t('autosampler.sampleReturn') },
                 ]}
                 onChange={(val) => setDraft((prev) => ({ ...prev, flushMode: val }))}
               />
 
-              <FormField label="Purge Time" htmlFor={`${idPrefix}-purge`} hint="0–9999 s">
+              <FormField label={t('autosampler.purgeTime')} htmlFor={`${idPrefix}-purge`} hint={t('common.rangeUnits', { min: 0, max: 9999, unit: 's' })}>
                 <FormInput
                   id={`${idPrefix}-purge`}
                   type="number"
@@ -243,9 +250,9 @@ export function AutosamplerControlSection({
               </FormField>
             </FormSectionCard>
 
-            <FormSectionCard step={2} title="Tray Layout" meta={`${capacity} positions`}>
+            <FormSectionCard step={2} title={t('autosampler.trayLayout')} meta={t('autosampler.positionsCount', { count: capacity })}>
               <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'end' }}>
-                <FormField label="Active Tray" htmlFor={`${idPrefix}-tray`}>
+                <FormField label={t('autosampler.activeTray')} htmlFor={`${idPrefix}-tray`}>
                   <FormSelect<string>
                     id={`${idPrefix}-tray`}
                     value={draft.trayName}
@@ -261,7 +268,7 @@ export function AutosamplerControlSection({
                   disabled={disabledAll}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  Import Tray
+                  {t('autosampler.importTray')}
                 </Button>
                 <input
                   ref={fileInputRef}
@@ -274,17 +281,17 @@ export function AutosamplerControlSection({
 
               <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1 }}>
                 <Paper variant="outlined" sx={{ p: 1, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
-                  <Typography variant="caption" color="text.secondary">Model</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('autosampler.model')}</Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{draft.model}</Typography>
                 </Paper>
                 <Paper variant="outlined" sx={{ p: 1, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
-                  <Typography variant="caption" color="text.secondary">Capacity</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('autosampler.capacity')}</Typography>
                   <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600 }}>
-                    {capacity} vials
+                    {t('autosampler.vialsCount', { count: capacity })}
                   </Typography>
                 </Paper>
                 <Paper variant="outlined" sx={{ p: 1, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}>
-                  <Typography variant="caption" color="text.secondary">Max Z Depth</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('autosampler.maxZDepth')}</Typography>
                   <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600 }}>
                     {maxZ} mm
                   </Typography>
@@ -299,11 +306,13 @@ export function AutosamplerControlSection({
         <FormCardGrid>
           <FormSectionCard
             step={1}
-            title="Goto Position"
-            meta={`Active: ${setting.position === 0 ? 'Home' : `Pos ${setting.position}`}`}
+            title={t('autosampler.tabPosition')}
+            meta={t('autosampler.activeMeta', {
+              value: setting.position === 0 ? t('autosampler.home') : t('autosampler.posValue', { pos: setting.position }),
+            })}
           >
             <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'end' }}>
-              <FormField label="Vial Position" htmlFor={`${idPrefix}-vial`} hint={`1–${capacity}`}>
+              <FormField label={t('autosampler.vialPosition')} htmlFor={`${idPrefix}-vial`} hint={`1–${capacity}`}>
                 <FormInput
                   id={`${idPrefix}-vial`}
                   type="number"
@@ -332,7 +341,7 @@ export function AutosamplerControlSection({
                   }
                 }}
               >
-                Move
+                {t('autosampler.move')}
               </Button>
             </Box>
 
@@ -377,7 +386,7 @@ export function AutosamplerControlSection({
                   }
                 }}
               >
-                Home
+                {t('autosampler.home')}
               </Button>
               <Button
                 size="small"
@@ -394,7 +403,7 @@ export function AutosamplerControlSection({
                   }
                 }}
               >
-                Rinse Station
+                {t('autosampler.rinseStation')}
               </Button>
             </Stack>
           </FormSectionCard>
@@ -405,11 +414,11 @@ export function AutosamplerControlSection({
         <FormCardGrid>
           <FormSectionCard
             step={1}
-            title="Probe Depth"
-            meta={`Active: ${setting.probeDepthMm} mm / ${maxZ} mm`}
+            title={t('autosampler.probeDepth')}
+            meta={t('autosampler.activeDepthMeta', { depth: setting.probeDepthMm, max: maxZ })}
           >
             <FormSlider
-              label="Z-Axis Probe Depth"
+              label={t('autosampler.zAxisProbeDepth')}
               value={depthDraft}
               valueText={`${depthDraft} mm`}
               min={0}
@@ -420,7 +429,7 @@ export function AutosamplerControlSection({
             />
 
             <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'end' }}>
-              <FormField label="Target Depth" htmlFor={`${idPrefix}-depth`} hint={`0–${maxZ} mm`}>
+              <FormField label={t('autosampler.targetDepth')} htmlFor={`${idPrefix}-depth`} hint={t('common.rangeUnits', { min: 0, max: maxZ, unit: 'mm' })}>
                 <FormInput
                   id={`${idPrefix}-depth`}
                   type="number"
@@ -450,7 +459,7 @@ export function AutosamplerControlSection({
                   }
                 }}
               >
-                Apply Depth
+                {t('autosampler.applyDepth')}
               </Button>
             </Box>
           </FormSectionCard>

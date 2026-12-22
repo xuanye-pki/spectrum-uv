@@ -52,7 +52,7 @@ export function isMethodDragData(data: Record<string, unknown>): data is MethodD
 export function attachCompactDragPreview(options: {
   nativeSetDragImage: ((image: Element, x: number, y: number) => void) | null;
   label: string;
-  badge: 'Folder' | 'Method';
+  badge: string;
 }) {
   setCustomNativeDragPreview({
     nativeSetDragImage: options.nativeSetDragImage,

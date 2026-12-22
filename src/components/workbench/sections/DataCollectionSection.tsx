@@ -13,6 +13,7 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertTriangle, Clock, Plus } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   estimateCycleTiming,
   estimatedPoints,
@@ -49,6 +50,7 @@ const ORDINATE_OPTIONS: Array<{ value: OrdinateType; label: string }> = [
 ];
 
 export function DataCollectionSection({ method, readOnly, issues }: DataCollectionSectionProps) {
+  const { t } = useTranslation('methods');
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
   const wlInput = useWorkbenchStore(s => s.wavelengthDrafts[method.id] ?? '');
   const setDraft = useWorkbenchStore(s => s.setWavelengthDraft);
@@ -80,7 +82,11 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
     const nums = entries.map(Number);
     const bad = nums.findIndex(n => !Number.isFinite(n) || n < 190 || n > 1100);
     if (!nums.length || bad >= 0) {
-      setBatchError(bad >= 0 ? `Value ${bad + 1} (${entries[bad]}) must be 190–1100 nm` : 'Enter a wavelength');
+      setBatchError(
+        bad >= 0
+          ? t('dataCollection.batchRangeError', { index: bad + 1, value: entries[bad] })
+          : t('dataCollection.batchEmptyError')
+      );
       return;
     }
     setBatchError('');
@@ -93,7 +99,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
   return (
     <Stack spacing={2} sx={{ maxWidth: 1080 }}>
       <Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}>
-        <Typography variant="h2">Data Collection</Typography>
+        <Typography variant="h2">{t('dataCollection.title')}</Typography>
         <Paper
           variant="outlined"
           className="tabular-nums"
@@ -101,17 +107,17 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
         >
           <Clock size={14} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="body2">
-            {isWavelength ? 'Wavelengths' : 'Est. Points'}: <strong>{Number.isFinite(estPoints) && estPoints > 0 ? estPoints : '—'}</strong>
+            {isWavelength ? t('dataCollection.wavelengths') : t('dataCollection.estPoints')}: <strong>{Number.isFinite(estPoints) && estPoints > 0 ? estPoints : '—'}</strong>
           </Typography>
           {!time && !thermal && <>
             <Divider orientation="vertical" flexItem />
             <Typography variant="body2">
-              {dc.cycleCount > 1 ? 'Per scan' : 'Est. Scan Time'}: <strong>{invalid ? '—' : `${estSeconds.toFixed(1)} s`}</strong>
+              {dc.cycleCount > 1 ? t('dataCollection.perScan') : t('dataCollection.estScanTime')}: <strong>{invalid ? '—' : `${estSeconds.toFixed(1)} s`}</strong>
             </Typography>
             {dc.cycleCount > 1 && (
               <Typography variant="body2" role="status">
-                {!errorFor('dc-cycle-count') && `${dc.cycleCount} cycles · `}
-                Est. total: <strong>{timing
+                {!errorFor('dc-cycle-count') && t('dataCollection.cyclesCount', { count: dc.cycleCount })}
+                {t('dataCollection.estTotal')} <strong>{timing
                   ? `${timing.lowerBound ? '≥ ' : ''}${timing.totalSeconds.toFixed(1)} s`
                   : '—'}</strong>
               </Typography>
@@ -122,7 +128,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
 
       {isEnergy && (
         <Alert severity="warning" icon={<AlertTriangle size={16} />} sx={{ py: 0.5 }}>
-          {dc.ordinateType} disables baseline corrections and AutoZero.
+          {t('dataCollection.energyWarning', { ordinate: dc.ordinateType })}
         </Alert>
       )}
 
@@ -130,16 +136,16 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
         {/* Card 1: Range / Wavelengths + Ordinate */}
         <FormSectionCard
           step={1}
-          title={time ? 'Time Drive' : 'Measurement'}
+          title={time ? t('dataCollection.cardTimeDrive') : t('dataCollection.cardMeasurement')}
           meta="190 – 1100 nm"
         >
           {time ? (
-            <FormInput id="dc-wavelength" label="Wavelength" error={errorFor('dc-wavelength')} unit="nm" type="number" disabled={readOnly}
+            <FormInput id="dc-wavelength" label={t('dataCollection.wavelength')} error={errorFor('dc-wavelength')} unit="nm" type="number" disabled={readOnly}
               value={dc.wavelengths[0]} onChange={e => mutateActiveMethod(m => {
                 m.dataCollection.wavelengths = [Number(e.target.value)];
               })} />
           ) : isWavelength ? (
-            <FormField label="Discrete Wavelengths (nm)" htmlFor="dc-wavelength" disabled={readOnly}
+            <FormField label={t('dataCollection.discreteWavelengths')} htmlFor="dc-wavelength" disabled={readOnly}
               error={batchError || errorFor('dc-wavelength')} errorId="dc-wavelength-error">
               <Stack spacing={1}>
                 {dc.wavelengths.length > 0 && (
@@ -163,9 +169,9 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
                 )}
                 <Stack direction="row" spacing={1}>
                   <FormInput
-                    id="dc-wavelength" ariaLabel="Add wavelengths (nm)"
+                    id="dc-wavelength" ariaLabel={t('dataCollection.addWavelengthsAria')}
                     disabled={readOnly}
-                    placeholder="e.g., 230, 340"
+                    placeholder={t('dataCollection.addWavelengthsPlaceholder')}
                     value={wlInput}
                     error={batchError || errorFor('dc-wavelength')}
                     onChange={(e) => {
@@ -180,7 +186,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
                     }}
                   />
                   <Button variant="outlined" startIcon={<Plus size={14} />} disabled={readOnly} onClick={handleAddWavelengths} sx={{ flexShrink: 0 }}>
-                    Add
+                    {t('dataCollection.add')}
                   </Button>
                 </Stack>
               </Stack>
@@ -189,7 +195,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
               <FormInput
                 id="dc-start"
-                label="Start Wavelength"
+                label={t('dataCollection.startWavelength')}
                 type="number"
                 unit="nm"
                 min={190}
@@ -205,7 +211,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
               />
               <FormInput
                 id="dc-end"
-                label="End Wavelength"
+                label={t('dataCollection.endWavelength')}
                 type="number"
                 unit="nm"
                 min={190}
@@ -223,7 +229,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
           )}
 
           <FormSegmented
-            label="Ordinate Mode"
+            label={t('dataCollection.ordinateMode')}
             disabled={readOnly}
             value={dc.ordinateType}
             options={ORDINATE_OPTIONS}
@@ -240,11 +246,11 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
         </FormSectionCard>
 
         {/* Card 2: Optics & Acquisition */}
-        <FormSectionCard step={2} title="Acquisition">
+        <FormSectionCard step={2} title={t('dataCollection.cardAcquisition')}>
           <Box sx={{ display: 'grid', gridTemplateColumns: scan ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(148px, 1fr))', gap: 1.5 }}>
             {scan && <>
               <FormSelect
-                label="Scan Speed"
+                label={t('dataCollection.scanSpeed')}
                 numeric
                 disabled={readOnly}
                 value={intervalSpec.effectiveSpeed}
@@ -267,7 +273,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
               {intervalSpec.mode === 'input' ? (
                 <FormInput
                   id="dc-interval"
-                  label="Data Interval"
+                  label={t('dataCollection.dataInterval')}
                   meta={`${intervalSpec.min} – ${intervalSpec.max} nm`}
                   type="number"
                   unit="nm"
@@ -286,7 +292,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
               ) : (
                 <FormSelect
                   id="dc-interval"
-                  label="Data Interval"
+                  label={t('dataCollection.dataInterval')}
                   error={errorFor('dc-interval')}
                   numeric
                   disabled={readOnly}
@@ -304,14 +310,14 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
               )}
             </>}
             {isFixedSlit ? (
-              <FormField label="Slit Width" meta="Fixed">
+              <FormField label={t('dataCollection.slitWidth')} meta={t('dataCollection.fixed')}>
                 <Typography className="tabular-nums" sx={{ textAlign: 'right', py: 0.5 }}>
                   {effectiveSlitWidth.toFixed(1)} nm
                 </Typography>
               </FormField>
             ) : (
               <FormSelect<number>
-                label="Slit Width"
+                label={t('dataCollection.slitWidth')}
                 numeric
                 disabled={readOnly}
                 value={effectiveSlitWidth}
@@ -330,15 +336,26 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
           </Box>
           {scan && adjusted && (
             <Typography role="status" variant="body2" color="text.secondary">
-              Data interval adjusted from {previous.interval.toFixed(2)} to {dc.interval.toFixed(2)} nm
+              {t('dataCollection.intervalAdjusted', {
+                from: previous.interval.toFixed(2),
+                to: dc.interval.toFixed(2),
+              })}
             </Typography>
           )}
         </FormSectionCard>
 
         {/* Card 3: Lamps */}
         <FormSectionCard
-          step={3} title="Light Source"
-          meta={dc.isUVLamp && dc.isVisibleLamp ? 'Auto UV + Visible' : dc.isUVLamp ? 'UV Only' : dc.isVisibleLamp ? 'Visible Only' : 'Off'}
+          step={3} title={t('dataCollection.cardLightSource')}
+          meta={
+            dc.isUVLamp && dc.isVisibleLamp
+              ? t('dataCollection.lampAutoUvVis')
+              : dc.isUVLamp
+                ? t('dataCollection.lampUvOnly')
+                : dc.isVisibleLamp
+                  ? t('dataCollection.lampVisOnly')
+                  : t('dataCollection.lampOff')
+          }
         >
           <Box
             sx={{
@@ -363,7 +380,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
                   }
                 />
               }
-              label="UV Lamp (Deuterium)"
+              label={t('dataCollection.uvLampLabel')}
             />
             <FormControlLabel
               control={
@@ -377,13 +394,13 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
                   }
                 />
               }
-              label="Visible Lamp (Tungsten)"
+              label={t('dataCollection.visLampLabel')}
             />
           </Box>
 
           <FormInput
             id="dc-switch-wl"
-            label="Lamp Changeover Wavelength"
+            label={t('dataCollection.lampChangeover')}
             meta="290 – 370 nm"
             type="number"
             unit="nm"
@@ -401,14 +418,14 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
         </FormSectionCard>
 
         {/* Card 4: Cycles */}
-        {!time && !thermal && <FormSectionCard step={4} title="Cycles" sx={{ alignSelf: 'start' }} contentSx={{ containerType: 'inline-size' }}>
+        {!time && !thermal && <FormSectionCard step={4} title={t('dataCollection.cardCycles')} sx={{ alignSelf: 'start' }} contentSx={{ containerType: 'inline-size' }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: '132px minmax(0, 1fr)', gap: 1.5, alignItems: 'start',
             '@container (max-width: 440px)': { gridTemplateColumns: '1fr' } }}>
             <FormInput
               id="dc-cycle-count"
               sx={{ maxWidth: 144 }}
               error={errorFor('dc-cycle-count')}
-              label="Cycle Count"
+              label={t('dataCollection.cycleCount')}
               meta="1–999"
               type="number"
               min={1}
@@ -422,12 +439,12 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
               }
             />
             {dc.cycleCount > 1 && <FormSegmented
-              label="Cycle Mode"
+              label={t('dataCollection.cycleMode')}
               disabled={readOnly}
               value={dc.cycleASAP ? 'asap' : 'interval'}
               options={[
-                { value: 'asap', label: 'As fast as possible' },
-                { value: 'interval', label: 'Timed Interval' },
+                { value: 'asap', label: t('dataCollection.cycleAsap') },
+                { value: 'interval', label: t('dataCollection.cycleTimed') },
               ]}
               onChange={(val) =>
                 mutateActiveMethod((m) => {
@@ -440,8 +457,8 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
           {dc.cycleCount > 1 && !dc.cycleASAP && (
             <FormUnitInput
               id="dc-cycle-interval"
-              label="Cycle Interval"
-              tooltip="Estimated from one cycle start to the next. The last cycle ends without a wait."
+              label={t('dataCollection.cycleInterval')}
+              tooltip={t('dataCollection.cycleIntervalTooltip')}
               error={errorFor('dc-cycle-interval')}
               disabled={readOnly}
               min={1}
@@ -458,8 +475,8 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
                 })
               }
               unitOptions={[
-                { value: 's', label: 'sec (s)' },
-                { value: 'min', label: 'min' },
+                { value: 's', label: t('dataCollection.unitSec') },
+                { value: 'min', label: t('dataCollection.unitMin') },
               ]}
               unitWidth={96}
               sx={{ maxWidth: 240 }}
@@ -467,7 +484,7 @@ export function DataCollectionSection({ method, readOnly, issues }: DataCollecti
           )}
           {timing?.lowerBound && (
             <Alert severity="warning" icon={<AlertTriangle size={16} />}>
-              Cycle interval must exceed the estimated scan time.
+              {t('dataCollection.cycleIntervalWarning')}
             </Alert>
           )}
         </FormSectionCard>}

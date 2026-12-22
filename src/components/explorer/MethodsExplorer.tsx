@@ -43,6 +43,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   buildFolderTree,
   getDescendantFolderIds,
@@ -94,8 +95,9 @@ function renderBreakableMethodName(name: string) {
 }
 
 function FavoriteHeader() {
+  const { t } = useTranslation('methods');
   return (
-    <Tooltip title="Favorites" placement="top" describeChild>
+    <Tooltip title={t('explorer.favorites')} placement="top" describeChild>
       <Box
         component="span"
         sx={{
@@ -107,14 +109,15 @@ function FavoriteHeader() {
         }}
       >
         <Star size={13} aria-hidden="true" />
-        <span className="sr-only">Favorites</span>
+        <span className="sr-only">{t('explorer.favorites')}</span>
       </Box>
     </Tooltip>
   );
 }
 
 function ActionsHeader() {
-  return <span className="sr-only">Actions</span>;
+  const { t } = useTranslation('methods');
+  return <span className="sr-only">{t('explorer.actions')}</span>;
 }
 
 interface ExplorerNoRowsOverlayProps {
@@ -130,6 +133,7 @@ function ExplorerNoRowsOverlay({
   onClearFilters,
   onNewMethod,
 }: ExplorerNoRowsOverlayProps) {
+  const { t } = useTranslation('methods');
   const isFav = folderId === 'fav';
   return (
     <Stack
@@ -153,10 +157,10 @@ function ExplorerNoRowsOverlay({
       </Box>
       <Typography variant="body1" sx={{ fontWeight: 600, color: 'var(--wb-text)' }}>
         {hasActiveFilters
-          ? 'No matching methods'
+          ? t('explorer.empty.noMatching')
           : isFav
-            ? 'No favorite methods'
-            : 'No methods in this folder'}
+            ? t('explorer.empty.noFavorites')
+            : t('explorer.empty.emptyFolder')}
       </Typography>
       {hasActiveFilters ? (
         <Button
@@ -165,7 +169,7 @@ function ExplorerNoRowsOverlay({
           startIcon={<RotateCcw size={13} />}
           onClick={onClearFilters}
         >
-          Clear Filters
+          {t('explorer.clearFiltersButton')}
         </Button>
       ) : (
         !isFav && (
@@ -175,7 +179,7 @@ function ExplorerNoRowsOverlay({
             startIcon={<Plus size={13} />}
             onClick={onNewMethod}
           >
-            New Method
+            {t('explorer.newMethod')}
           </Button>
         )
       )}
@@ -184,6 +188,7 @@ function ExplorerNoRowsOverlay({
 }
 
 function DraggableMethodNameCell({ row }: { row: MethodRecord }) {
+  const { t } = useTranslation('methods');
   const cellRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const folders = useWorkbenchStore((s) => s.folders);
@@ -203,19 +208,19 @@ function DraggableMethodNameCell({ row }: { row: MethodRecord }) {
         attachCompactDragPreview({
           nativeSetDragImage,
           label: liveMethodRef.current.name,
-          badge: 'Method',
+          badge: t('explorer.dragBadge'),
         });
       },
       onDragStart: () => setIsDragging(true),
       onDrop: () => setIsDragging(false),
     });
-  }, [row.id]);
+  }, [row.id, t]);
 
   const tooltipContent = (
     <Box sx={{ maxWidth: 360 }}>
       <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere', color: 'inherit' }}>
         {liveMethod.name}
-        {liveMethod.dirty ? ' (Unsaved)' : ''}
+        {liveMethod.dirty ? t('explorer.unsavedSuffix') : ''}
       </Typography>
       {liveMethod.description && (
         <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.9, color: 'inherit' }}>
@@ -284,11 +289,11 @@ function DraggableMethodNameCell({ row }: { row: MethodRecord }) {
             {renderBreakableMethodName(liveMethod.name)}
           </Typography>
           {liveMethod.dirty && (
-            <Tooltip title="Unsaved changes" placement="top">
+            <Tooltip title={t('explorer.unsavedChanges')} placement="top">
               <Box
                 component="span"
                 role="img"
-                aria-label="Unsaved changes"
+                aria-label={t('explorer.unsavedChanges')}
                 sx={{
                   width: 6,
                   height: 6,
@@ -306,6 +311,8 @@ function DraggableMethodNameCell({ row }: { row: MethodRecord }) {
 }
 
 export function MethodsExplorer() {
+  const { t } = useTranslation('methods');
+  const { t: tCommon } = useTranslation('common');
   const libraryRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
@@ -582,7 +589,7 @@ export function MethodsExplorer() {
   const colDefs = useMemo<ColDef<MethodRecord>[]>(
     () => [
       {
-        headerName: 'Favorites',
+        headerName: t('explorer.columns.favorites'),
         headerComponent: FavoriteHeader,
         field: 'isFavorited',
         width: 38,
@@ -603,7 +610,11 @@ export function MethodsExplorer() {
           return (
             <IconButton
               size="small"
-              aria-label={row.isFavorited ? `Remove ${row.name} from favorites` : `Add ${row.name} to favorites`}
+              aria-label={
+                row.isFavorited
+                  ? t('explorer.row.removeFavoriteAria', { name: row.name })
+                  : t('explorer.row.addFavoriteAria', { name: row.name })
+              }
               onClick={(e) => {
                 e.stopPropagation();
                 toggleFavorite(row.id);
@@ -616,7 +627,7 @@ export function MethodsExplorer() {
         },
       },
       {
-        headerName: 'Method Name',
+        headerName: t('explorer.columns.methodName'),
         field: 'name',
         flex: 2.2,
         minWidth: 210,
@@ -632,7 +643,7 @@ export function MethodsExplorer() {
         },
       },
       {
-        headerName: 'Method Type',
+        headerName: t('explorer.columns.methodType'),
         field: 'methodType',
         width: 158,
         minWidth: 152,
@@ -641,7 +652,7 @@ export function MethodsExplorer() {
           params.data ? <MethodTypeBadge type={params.data.methodType} /> : null,
       },
       {
-        headerName: 'Status',
+        headerName: t('explorer.columns.status'),
         field: 'status',
         width: 108,
         minWidth: 104,
@@ -650,7 +661,7 @@ export function MethodsExplorer() {
           params.data ? <MethodStatusBadge status={params.data.status} /> : null,
       },
       {
-        headerName: 'Rev',
+        headerName: t('explorer.columns.rev'),
         field: 'version',
         width: 52,
         minWidth: 48,
@@ -658,13 +669,13 @@ export function MethodsExplorer() {
         valueFormatter: (p) => `v${p.value}`,
       },
       {
-        headerName: 'Instrument',
+        headerName: t('explorer.columns.instrument'),
         field: 'instrumentSubType',
         width: 106,
         minWidth: 96,
       },
       {
-        headerName: 'Modified',
+        headerName: t('explorer.columns.modified'),
         field: 'updatedAt',
         width: 196,
         minWidth: 180,
@@ -681,7 +692,7 @@ export function MethodsExplorer() {
           const detailed = formatDateTimeTooltip(row.updatedAt);
           return (
             <Tooltip
-              title={`${detailed} · Modified by ${row.updatedBy}`}
+              title={t('explorer.row.modifiedTooltip', { detailed, user: row.updatedBy })}
               enterDelay={350}
               placement="top-start"
             >
@@ -695,7 +706,7 @@ export function MethodsExplorer() {
                   {formatted}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: 11.5, lineHeight: 1.25 }}>
-                  by {row.updatedBy}
+                  {t('explorer.row.byUser', { user: row.updatedBy })}
                 </Typography>
               </Stack>
             </Tooltip>
@@ -703,7 +714,7 @@ export function MethodsExplorer() {
         },
       },
       {
-        headerName: 'Actions',
+        headerName: t('explorer.columns.actions'),
         headerComponent: ActionsHeader,
         colId: 'actions',
         width: 40,
@@ -724,10 +735,10 @@ export function MethodsExplorer() {
           const row = params.data;
           if (!row) return null;
           return (
-            <Tooltip title="Method actions" enterDelay={400}>
+            <Tooltip title={t('explorer.row.methodActionsTooltip')} enterDelay={400}>
               <IconButton
                 size="small"
-                aria-label={`Actions for ${row.name}`}
+                aria-label={t('explorer.row.actionsForAria', { name: row.name })}
                 aria-haspopup="menu"
                 onClick={(e) => openRowButtonMenu(e, row)}
                 sx={{ width: 26, height: 26, color: 'var(--wb-muted)', '&:hover': { color: 'var(--wb-text)' } }}
@@ -739,7 +750,7 @@ export function MethodsExplorer() {
         },
       },
     ],
-    [openRowButtonMenu, toggleFavorite]
+    [openRowButtonMenu, toggleFavorite, t]
   );
 
   const hasActiveFilters = search.trim().length > 0 || typeFilter !== 'ALL' || statusFilter !== 'ALL';
@@ -763,7 +774,7 @@ export function MethodsExplorer() {
   return (
     <Box ref={libraryRef} sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
       <Typography component="h1" className="sr-only">
-        Method Library
+        {t('explorer.pageHeading')}
       </Typography>
       <ResizeGroup {...panels.groupProps} style={{ width: '100%', height: '100%' }}>
         {panels.leftOpen && (
@@ -784,13 +795,13 @@ export function MethodsExplorer() {
                   }}
                 >
                   <Typography variant="h3" component="h2" noWrap>
-                    Library Folders
+                    {t('explorer.libraryFolders')}
                   </Typography>
                   <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                    <Tooltip title="New folder">
+                    <Tooltip title={t('explorer.newFolder')}>
                       <IconButton
                         size="small"
-                        aria-label="New folder"
+                        aria-label={t('explorer.newFolder')}
                         onClick={() =>
                           setCreateDialogState({
                             open: true,
@@ -803,10 +814,10 @@ export function MethodsExplorer() {
                       </IconButton>
                     </Tooltip>
                     {expandableFolderIds.length > 0 && (
-                      <Tooltip title={allExpanded ? 'Collapse all folders' : 'Expand all folders'}>
+                      <Tooltip title={allExpanded ? t('explorer.collapseAllFolders') : t('explorer.expandAllFolders')}>
                         <IconButton
                           size="small"
-                          aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'}
+                          aria-label={allExpanded ? t('explorer.collapseAllFolders') : t('explorer.expandAllFolders')}
                           onClick={handleToggleExpandAll}
                           sx={{ width: 24, height: 24, color: 'var(--wb-muted)' }}
                         >
@@ -818,7 +829,7 @@ export function MethodsExplorer() {
                 </Box>
                 <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
-                    Quick Views
+                    {t('explorer.quickViews')}
                   </Typography>
                   <List component="div" dense disablePadding>
                     {folders.filter((f) => f.virtual).map((f) => {
@@ -856,7 +867,13 @@ export function MethodsExplorer() {
                             {f.id === 'fav' ? <Star size={14} /> : <FolderOpen size={14} />}
                           </ListItemIcon>
                           <ListItemText
-                            primary={f.name}
+                            primary={
+                              f.id === 'all'
+                                ? t('explorer.allMethods')
+                                : f.id === 'fav'
+                                  ? t('explorer.favorites')
+                                  : f.name
+                            }
                             slotProps={{ primary: { noWrap: true, sx: { fontSize: 13, fontWeight: selected ? 600 : 400 } } }}
                           />
                           <Typography
@@ -877,7 +894,7 @@ export function MethodsExplorer() {
                   <Divider sx={{ my: 1.25 }} />
 
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
-                    Method Folders
+                    {t('explorer.methodFolders')}
                   </Typography>
                   {folderTree.length > 0 ? (
                     <FolderTree
@@ -908,7 +925,7 @@ export function MethodsExplorer() {
                       }}
                     >
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                        No folders
+                        {t('explorer.noFolders')}
                       </Typography>
                       <Button
                         size="small"
@@ -916,7 +933,7 @@ export function MethodsExplorer() {
                         startIcon={<FolderPlus size={13} />}
                         onClick={() => setCreateDialogState({ open: true, parentId: null })}
                       >
-                        New Folder
+                        {t('explorer.newFolderButton')}
                       </Button>
                     </Box>
                   )}
@@ -956,7 +973,7 @@ export function MethodsExplorer() {
                 gap: 0.75,
               }}
             >
-              <PanelToggle side="left" name="library folders" open={panels.leftOpen} onToggle={panels.toggleLeft} />
+              <PanelToggle side="left" name={t('explorer.panelLeftName')} open={panels.leftOpen} onToggle={panels.toggleLeft} />
               <Box
                 component="search"
                 sx={{
@@ -971,8 +988,8 @@ export function MethodsExplorer() {
               >
                 <FormInput
                   type="search"
-                  ariaLabel="Search methods"
-                  placeholder="e.g., DNA, USP, 365+"
+                  ariaLabel={t('explorer.searchAria')}
+                  placeholder={t('explorer.searchPlaceholder')}
                   spellCheck={false}
                   startIcon={<Search size={14} />}
                   value={search}
@@ -980,11 +997,11 @@ export function MethodsExplorer() {
                   sx={{ flex: '1 1 130px', minWidth: 0, maxWidth: 230 }}
                 />
                 <FormSelect<'ALL' | MethodType>
-                  ariaLabel="Filter by method type"
+                  ariaLabel={t('explorer.filterTypeAria')}
                   value={typeFilter}
                   options={[
-                    { value: 'ALL', label: 'All Types' },
-                    ...METHOD_TYPES.map((t) => ({ value: t.key, label: t.label })),
+                    { value: 'ALL', label: t('explorer.allTypes') },
+                    ...METHOD_TYPES.map((mt) => ({ value: mt.key, label: tCommon(`methodType.${mt.key}`) })),
                   ]}
                   onChange={setExplorerTypeFilter}
                   sx={{
@@ -994,11 +1011,11 @@ export function MethodsExplorer() {
                   }}
                 />
                 <FormSelect<'ALL' | MethodStatus>
-                  ariaLabel="Filter by status"
+                  ariaLabel={t('explorer.filterStatusAria')}
                   value={statusFilter}
                   options={[
-                    { value: 'ALL', label: 'All Statuses' },
-                    ...MethodStatusSchema.options.map((st) => ({ value: st, label: st })),
+                    { value: 'ALL', label: t('explorer.allStatuses') },
+                    ...MethodStatusSchema.options.map((st) => ({ value: st, label: tCommon(`methodStatus.${st}`) })),
                   ]}
                   onChange={setExplorerStatusFilter}
                   sx={{
@@ -1011,19 +1028,19 @@ export function MethodsExplorer() {
 
               <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', ml: 'auto', flexShrink: 0 }}>
                 <Button variant="contained" startIcon={<Plus size={14} />} onClick={() => openNewDialog('blank')}>
-                  New Method
+                  {t('explorer.newMethod')}
                 </Button>
 
                 <Divider orientation="vertical" flexItem sx={{ mx: 0.125 }} />
 
-                <PanelToggle side="right" name="method inspector" open={inspectorOpen} onToggle={toggleExplorerInspector} />
+                <PanelToggle side="right" name={t('explorer.panelRightName')} open={inspectorOpen} onToggle={toggleExplorerInspector} />
               </Stack>
             </Box>
 
             {/* Folder Scope Breadcrumb Strip */}
             <Box
               component="nav"
-              aria-label="Current folder path"
+              aria-label={t('explorer.breadcrumbAria')}
               sx={{
                 minHeight: 28,
                 px: 'var(--wb-inset)',
@@ -1040,7 +1057,7 @@ export function MethodsExplorer() {
               <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
                 {folderId === 'fav' ? (
                   <Typography variant="caption" sx={{ fontWeight: 600, color: 'var(--wb-text)' }}>
-                    Favorites
+                    {t('explorer.favorites')}
                   </Typography>
                 ) : (
                   <>
@@ -1061,7 +1078,7 @@ export function MethodsExplorer() {
                         '&:hover': folderId === 'all' ? {} : { color: 'var(--wb-accent)' },
                       }}
                     >
-                      All Methods
+                      {t('explorer.allMethods')}
                     </Box>
                     {breadcrumbSegments.map((seg, idx) => {
                       const isLast = idx === breadcrumbSegments.length - 1;
@@ -1116,13 +1133,13 @@ export function MethodsExplorer() {
                       '&:hover': { textDecoration: 'underline' },
                     }}
                   >
-                    Clear filters
+                    {t('explorer.clearFilters')}
                   </Box>
                 )}
                 <Typography variant="caption" color="text.secondary" className="tabular-nums">
                   {isScopedOrFiltered
-                    ? `${filteredMethods.length} of ${methods.length} methods`
-                    : `${methods.length} ${methods.length === 1 ? 'method' : 'methods'}`}
+                    ? t('explorer.countFiltered', { filtered: filteredMethods.length, total: methods.length })
+                    : t('explorer.countAll', { count: methods.length })}
                 </Typography>
               </Stack>
             </Box>
@@ -1161,8 +1178,8 @@ export function MethodsExplorer() {
                 recentlyMovedLabel={
                   previewMethod && lastMoveFeedback?.methodId === previewMethod.id
                     ? lastMoveFeedback.badge === 'Restored'
-                      ? 'Restored'
-                      : 'Moved'
+                      ? t('explorer.restoredBadge')
+                      : t('explorer.movedBadge')
                     : null
                 }
                 onOpenMethod={openMethodTab}
@@ -1187,7 +1204,7 @@ export function MethodsExplorer() {
           <ListItemIcon sx={{ minWidth: 26, color: 'var(--wb-muted)' }}>
             <ExternalLink size={14} />
           </ListItemIcon>
-          <ListItemText primary="Open Method" slotProps={{ primary: { sx: { fontSize: 12.5 } } }} />
+          <ListItemText primary={t('explorer.contextMenu.openMethod')} slotProps={{ primary: { sx: { fontSize: 12.5 } } }} />
         </MenuItem>
 
         <MenuItem
@@ -1200,7 +1217,7 @@ export function MethodsExplorer() {
           <ListItemIcon sx={{ minWidth: 26, color: 'var(--wb-muted)' }}>
             <Copy size={14} />
           </ListItemIcon>
-          <ListItemText primary="Clone Method" slotProps={{ primary: { sx: { fontSize: 12.5 } } }} />
+          <ListItemText primary={t('explorer.contextMenu.cloneMethod')} slotProps={{ primary: { sx: { fontSize: 12.5 } } }} />
         </MenuItem>
 
         <MenuItem
@@ -1213,7 +1230,7 @@ export function MethodsExplorer() {
           <ListItemIcon sx={{ minWidth: 26, color: 'var(--wb-muted)' }}>
             <FolderInput size={14} />
           </ListItemIcon>
-          <ListItemText primary="Move to Folder..." slotProps={{ primary: { sx: { fontSize: 12.5 } } }} />
+          <ListItemText primary={t('explorer.contextMenu.moveToFolder')} slotProps={{ primary: { sx: { fontSize: 12.5 } } }} />
         </MenuItem>
 
         <MenuItem
@@ -1232,7 +1249,11 @@ export function MethodsExplorer() {
             <Star size={14} fill={activeMenuMethod?.isFavorited ? 'currentColor' : 'none'} />
           </ListItemIcon>
           <ListItemText
-            primary={activeMenuMethod?.isFavorited ? 'Remove Favorite' : 'Add Favorite'}
+            primary={
+              activeMenuMethod?.isFavorited
+                ? t('explorer.contextMenu.removeFavorite')
+                : t('explorer.contextMenu.addFavorite')
+            }
             slotProps={{ primary: { sx: { fontSize: 12.5 } } }}
           />
         </MenuItem>
@@ -1252,7 +1273,11 @@ export function MethodsExplorer() {
             <Trash2 size={14} />
           </ListItemIcon>
           <ListItemText
-            primary={activeMenuReadOnly ? 'Delete (Controlled)' : 'Delete Method'}
+            primary={
+              activeMenuReadOnly
+                ? t('explorer.contextMenu.deleteControlled')
+                : t('explorer.contextMenu.deleteMethod')
+            }
             slotProps={{ primary: { sx: { fontSize: 12.5, color: 'inherit' } } }}
           />
         </MenuItem>

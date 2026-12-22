@@ -16,6 +16,7 @@ import {
   Typography,
 } from '@mui/material';
 import { ChevronDown, ChevronRight, FileUp, FlaskConical, HelpCircle, Search, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   buildFolderTree,
   flattenFolderTree,
@@ -29,11 +30,8 @@ import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { MethodStatusBadge } from '@/components/common/StatusBadge';
 import { FormInput, FormSelect } from '@/components/form';
 
-const METHOD_TYPE_LABELS: Record<MethodType, string> = Object.fromEntries(
-  METHOD_TYPES.map((t) => [t.key, t.label])
-) as Record<MethodType, string>;
-
 export function NewMethodDialog() {
+  const { t } = useTranslation(['methods', 'common']);
   const open = useWorkbenchStore((s) => s.newDialogOpen);
   const initialMode = useWorkbenchStore((s) => s.newDialogMode);
   const initialCloneId = useWorkbenchStore((s) => s.newDialogCloneId);
@@ -112,10 +110,10 @@ export function NewMethodDialog() {
       (m) =>
         m.name.toLowerCase().includes(q) ||
         m.instrumentSubType.toLowerCase().includes(q) ||
-        METHOD_TYPE_LABELS[m.methodType].toLowerCase().includes(q) ||
+        t(`common:methodType.${m.methodType}`).toLowerCase().includes(q) ||
         m.description.toLowerCase().includes(q)
     );
-  }, [methods, cloneSearch]);
+  }, [methods, cloneSearch, t]);
 
   const selectedCloneSrc =
     filteredCloneMethods.find((m) => m.id === cloneSourceId) ??
@@ -196,19 +194,19 @@ export function NewMethodDialog() {
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <FlaskConical size={16} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
           <Typography variant="h6" component="span">
-            New Method
+            {t('methods:dialogs.newMethod.title')}
           </Typography>
         </Stack>
-        <IconButton onClick={closeNewDialog} aria-label="Close">
+        <IconButton onClick={closeNewDialog} aria-label={t('common:actions.close')}>
           <X size={16} />
         </IconButton>
       </DialogTitle>
 
       <Box sx={{ px: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
         <Tabs value={mode} onChange={(_, v) => setMode(v)} sx={{ minHeight: 38 }}>
-          <Tab value="blank" label="Blank Method" sx={{ minHeight: 38, py: 0.75 }} />
-          <Tab value="clone" label="Clone Existing" sx={{ minHeight: 38, py: 0.75 }} />
-          <Tab value="import" label="Import .wlmx" sx={{ minHeight: 38, py: 0.75 }} />
+          <Tab value="blank" label={t('methods:dialogs.newMethod.tabs.blank')} sx={{ minHeight: 38, py: 0.75 }} />
+          <Tab value="clone" label={t('methods:dialogs.newMethod.tabs.clone')} sx={{ minHeight: 38, py: 0.75 }} />
+          <Tab value="import" label={t('methods:dialogs.newMethod.tabs.import')} sx={{ minHeight: 38, py: 0.75 }} />
         </Tabs>
       </Box>
 
@@ -218,11 +216,11 @@ export function NewMethodDialog() {
             <Stack spacing={2.5}>
               <Box>
                 <Typography variant="subtitle2" gutterBottom>
-                  1. Instrument SubType
+                  {t('methods:dialogs.newMethod.stepInstrument')}
                 </Typography>
                 <Box
                   role="group"
-                  aria-label="Instrument SubType"
+                  aria-label={t('methods:dialogs.newMethod.instrumentGroupAria')}
                   sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 1 }}
                 >
                   {INSTRUMENT_SUBTYPES.map((st) => {
@@ -250,33 +248,34 @@ export function NewMethodDialog() {
 
               <Box>
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                  <Typography variant="subtitle2">2. Method Type</Typography>
+                  <Typography variant="subtitle2">{t('methods:dialogs.newMethod.stepMethodType')}</Typography>
                   {subType === 'Lambda 35 Peak' && (
                     <Typography variant="body2" color="warning.main">
-                      Lambda 35 Peak does not support Thermal Denaturation
+                      {t('methods:dialogs.newMethod.thermalUnsupported')}
                     </Typography>
                   )}
                 </Stack>
 
                 <Box
                   role="group"
-                  aria-label="Method Type"
+                  aria-label={t('methods:dialogs.newMethod.methodTypeGroupAria')}
                   sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1.25 }}
                 >
-                  {METHOD_TYPES.map((t) => {
-                    const blocked = subType === 'Lambda 35 Peak' && t.key === 'ThermalDenaturation';
-                    const selected = methodType === t.key;
+                  {METHOD_TYPES.map((mt) => {
+                    const blocked = subType === 'Lambda 35 Peak' && mt.key === 'ThermalDenaturation';
+                    const selected = methodType === mt.key;
+                    const typeLabel = t(`common:methodType.${mt.key}`);
                     return (
-                      <Box key={t.key} sx={{ position: 'relative' }}>
+                      <Box key={mt.key} sx={{ position: 'relative' }}>
                         <Box
                           component="button"
                           type="button"
                           disabled={blocked}
                           aria-pressed={selected}
-                          onClick={() => !blocked && setMethodType(t.key)}
+                          onClick={() => !blocked && setMethodType(mt.key)}
                           onDoubleClick={() => {
                             if (!blocked) {
-                              createBlankMethod({ instrumentSubType: subType, methodType: t.key, name, folderId });
+                              createBlankMethod({ instrumentSubType: subType, methodType: mt.key, name, folderId });
                             }
                           }}
                           sx={{
@@ -297,17 +296,17 @@ export function NewMethodDialog() {
                           }}
                         >
                           <Typography variant="subtitle2" color={selected ? 'primary.main' : 'text.primary'}>
-                            {t.label}
+                            {typeLabel}
                           </Typography>
                           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, fontSize: 12 }}>
-                            {t.subtitle}
+                            {t(`methods:methodTypes.${mt.key}.subtitle`)}
                           </Typography>
                         </Box>
-                        <Tooltip title={t.desc} placement="top">
+                        <Tooltip title={t(`methods:methodTypes.${mt.key}.desc`)} placement="top">
                           <IconButton
                             size="small"
                             type="button"
-                            aria-label={`About ${t.label}`}
+                            aria-label={t('methods:dialogs.newMethod.aboutMethodType', { label: typeLabel })}
                             sx={{
                               position: 'absolute',
                               top: 8,
@@ -347,19 +346,19 @@ export function NewMethodDialog() {
                 >
                   {showPresetMeta ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    Preset Name & Folder
+                    {t('methods:dialogs.newMethod.presetMetaToggle')}
                   </Typography>
                 </Box>
                 <Collapse in={showPresetMeta}>
                   <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5, mt: 1.5 }}>
                     <FormInput
-                      label="Method Name"
-                      placeholder="e.g., Assay_UV_260"
+                      label={t('methods:dialogs.newMethod.methodNameLabel')}
+                      placeholder={t('methods:dialogs.newMethod.methodNamePlaceholder')}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                     />
                     <FormSelect
-                      label="Destination Folder"
+                      label={t('methods:dialogs.newMethod.destinationFolderLabel')}
                       value={folderId}
                       options={folderOptions}
                       onChange={setFolderId}
@@ -373,11 +372,11 @@ export function NewMethodDialog() {
           {mode === 'clone' && (
             <Stack spacing={1.75}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="subtitle2">Source Method</Typography>
+                <Typography variant="subtitle2">{t('methods:dialogs.newMethod.sourceMethodHeading')}</Typography>
                 <FormInput
                   type="search"
-                  ariaLabel="Filter source methods"
-                  placeholder="e.g., DNA, Lambda 365+"
+                  ariaLabel={t('methods:dialogs.newMethod.filterSourceAria')}
+                  placeholder={t('methods:dialogs.newMethod.filterSourcePlaceholder')}
                   startIcon={<Search size={13} />}
                   value={cloneSearch}
                   onChange={(e) => setCloneSearch(e.target.value)}
@@ -387,7 +386,7 @@ export function NewMethodDialog() {
 
               <Box
                 role="listbox"
-                aria-label="Source methods"
+                aria-label={t('methods:dialogs.newMethod.sourceMethodsListAria')}
                 sx={{ display: 'flex', flexDirection: 'column', gap: 1, maxHeight: 220, overflowY: 'auto', p: 0.25 }}
               >
                 {filteredCloneMethods.length > 0 ? (
@@ -426,7 +425,7 @@ export function NewMethodDialog() {
                             </Typography>
                           </Tooltip>
                           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} className="tabular-nums">
-                            v{m.version} · {m.instrumentSubType} · {METHOD_TYPE_LABELS[m.methodType]}
+                            v{m.version} · {m.instrumentSubType} · {t(`common:methodType.${m.methodType}`)}
                           </Typography>
                           <Typography variant="body2" color="text.secondary" noWrap>
                             {m.description || '—'}
@@ -440,20 +439,24 @@ export function NewMethodDialog() {
                   })
                 ) : (
                   <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-                    No matching source methods
+                    {t('methods:dialogs.newMethod.noMatchingSources')}
                   </Typography>
                 )}
               </Box>
 
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
                 <FormInput
-                  label="New Method Name"
-                  placeholder={selectedCloneSrc ? `e.g., ${selectedCloneSrc.name}_Copy` : undefined}
+                  label={t('methods:dialogs.newMethod.newMethodNameLabel')}
+                  placeholder={
+                    selectedCloneSrc
+                      ? t('methods:dialogs.newMethod.copyNamePlaceholder', { name: selectedCloneSrc.name })
+                      : undefined
+                  }
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
                 <FormSelect
-                  label="Destination Folder"
+                  label={t('methods:dialogs.newMethod.destinationFolderLabel')}
                   value={folderId}
                   options={folderOptions}
                   onChange={setFolderId}
@@ -496,9 +499,14 @@ export function NewMethodDialog() {
               >
                 <FileUp size={28} style={{ color: 'var(--wb-accent)', margin: '0 auto 8px' }} aria-hidden="true" />
                 <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'center', alignItems: 'center', mb: 2 }}>
-                  <Typography variant="subtitle1">Drop .wlmx file</Typography>
-                  <Tooltip title="Checks instrument compatibility automatically and opens the imported method as a draft.">
-                    <IconButton size="small" type="button" aria-label="About .wlmx import" sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
+                  <Typography variant="subtitle1">{t('methods:dialogs.newMethod.dropWlmxHeading')}</Typography>
+                  <Tooltip title={t('methods:dialogs.newMethod.aboutWlmxTooltip')}>
+                    <IconButton
+                      size="small"
+                      type="button"
+                      aria-label={t('methods:dialogs.newMethod.aboutWlmxAria')}
+                      sx={{ p: 0.25, color: 'var(--wb-muted)' }}
+                    >
                       <HelpCircle size={14} />
                     </IconButton>
                   </Tooltip>
@@ -509,7 +517,9 @@ export function NewMethodDialog() {
                     variant="outlined"
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    {importFile ? 'Change File' : 'Select .wlmx File'}
+                    {importFile
+                      ? t('methods:dialogs.newMethod.changeFile')
+                      : t('methods:dialogs.newMethod.selectWlmxFile')}
                   </Button>
                   <Button
                     type="button"
@@ -517,17 +527,17 @@ export function NewMethodDialog() {
                     size="small"
                     onClick={() => setImportFile('Imported_UV_SOP.wlmx')}
                   >
-                    Load Sample .wlmx
+                    {t('methods:dialogs.newMethod.loadSampleWlmx')}
                   </Button>
                 </Stack>
               </Box>
               {importFile && (
                 <Alert severity="info">
-                  Ready to import: {importFile} (Compatible with Lambda 365+ / Scan)
+                  {t('methods:dialogs.newMethod.readyToImport', { file: importFile })}
                 </Alert>
               )}
               <FormSelect
-                label="Destination Folder"
+                label={t('methods:dialogs.newMethod.destinationFolderLabel')}
                 value={folderId}
                 options={folderOptions}
                 onChange={setFolderId}
@@ -538,10 +548,14 @@ export function NewMethodDialog() {
 
         <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: '1px solid var(--wb-rule)', bgcolor: 'var(--wb-subtle)' }}>
           <Button type="button" variant="outlined" color="inherit" onClick={closeNewDialog}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button type="submit" variant="contained" disabled={!canSubmit}>
-            {mode === 'import' ? 'Import' : mode === 'clone' ? 'Clone Method' : 'Create Method'}
+            {mode === 'import'
+              ? t('methods:dialogs.newMethod.submitImport')
+              : mode === 'clone'
+                ? t('methods:dialogs.newMethod.submitClone')
+                : t('methods:dialogs.newMethod.submitCreate')}
           </Button>
         </DialogActions>
       </Box>

@@ -1,4 +1,6 @@
-export const DEFAULT_LOCALE = 'en-US';
+import { DEFAULT_LOCALE, getActiveLocale } from '@/i18n';
+
+export { DEFAULT_LOCALE };
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
 
@@ -36,7 +38,7 @@ export function parseTimestampMs(iso: string | null | undefined): number {
  */
 export function formatDateTimeWithTz(
   iso: string | null | undefined,
-  locale: string = DEFAULT_LOCALE,
+  locale: string = getActiveLocale(),
   timeZone: string = getSystemTimeZone()
 ): string {
   if (!iso) return '—';
@@ -68,7 +70,7 @@ export function formatDateTimeWithTz(
  */
 export function formatDateTimeTooltip(
   iso: string | null | undefined,
-  locale: string = DEFAULT_LOCALE,
+  locale: string = getActiveLocale(),
   timeZone: string = getSystemTimeZone()
 ): string {
   if (!iso) return '—';

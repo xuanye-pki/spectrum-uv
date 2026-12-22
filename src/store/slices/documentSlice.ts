@@ -1,3 +1,4 @@
+import { i18n } from '@/i18n';
 import { isMethodReadOnly, type MethodRecord } from '@/schemas/methodSchema';
 import { syncAccessories } from '@/utils/accessories';
 import { nowIsoTimestamp } from '@/utils/dateTime';
@@ -9,7 +10,9 @@ import {
   pruneEquationVarDraftsForMethod,
 } from './processingSlice';
 
-const SAVE_BLOCKED = 'Save blocked. Review the Issues list.';
+function getSaveBlockedMessage(): string {
+  return i18n.t('methods:store.document.saveBlocked');
+}
 
 function canSave(state: WorkbenchStoreState, method: MethodRecord): boolean {
   const issues = getValidationIssuesWithPendingDraft(
@@ -21,7 +24,7 @@ function canSave(state: WorkbenchStoreState, method: MethodRecord): boolean {
   state.closeSaveDialog();
   state.setRightDockOpen(true);
   state.setRightDockTab('validation');
-  state.notify(SAVE_BLOCKED, 'error');
+  state.notify(getSaveBlockedMessage(), 'error');
   return false;
 }
 
@@ -92,7 +95,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
       methods: nextMethods,
       history: nextHistory,
       equationVarDrafts: pruneEquationVarDraftsForMethod(state.equationVarDrafts, nextDraft),
-      toast: state.toast?.message === SAVE_BLOCKED ? null : state.toast,
+      toast: state.toast?.message === getSaveBlockedMessage() ? null : state.toast,
     });
   },
 
@@ -125,7 +128,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
         },
       },
     });
-    get().notify('Undid last change', 'info');
+    get().notify(i18n.t('methods:store.document.undidLastChange'), 'info');
   },
 
   redo: () => {
@@ -157,7 +160,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
         },
       },
     });
-    get().notify('Redid change', 'info');
+    get().notify(i18n.t('methods:store.document.redidChange'), 'info');
   },
 
   openNewDialog: (mode = 'blank', cloneId) =>
@@ -192,7 +195,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
       selectedProcessId: created.preProcessChain[0]?.id ?? created.postProcessChain[0]?.id ?? null,
       newDialogOpen: false,
     });
-    get().notify(`Created and opened "${created.name}"`, 'success');
+    get().notify(i18n.t('methods:store.document.createdAndOpened', { name: created.name }), 'success');
   },
 
   createClonedMethod: (sourceId, name, folderId) => {
@@ -221,7 +224,10 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
       selectedProcessId: cloned.preProcessChain[0]?.id ?? cloned.postProcessChain[0]?.id ?? null,
       newDialogOpen: false,
     });
-    get().notify(`Cloned "${cloned.name}" from "${src.name}"`, 'success');
+    get().notify(
+      i18n.t('methods:store.document.clonedFrom', { name: cloned.name, source: src.name }),
+      'success'
+    );
   },
 
   createImportedMethod: (fileName, folderId) => {
@@ -234,7 +240,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
       name: (fileName || 'Imported_UV_SOP').replace(/\.wlmx$/i, ''),
       folderId: resolvedFolderId,
       methodType: 'Scan',
-      description: 'Imported from .wlmx method package',
+      description: i18n.t('methods:store.document.importedDescription'),
       status: 'Draft',
       dirty: true,
       isNew: true,
@@ -247,7 +253,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
       activeSection: 'dataCollection',
       newDialogOpen: false,
     });
-    get().notify(`Imported method "${created.name}"`, 'success');
+    get().notify(i18n.t('methods:store.document.importedMethod', { name: created.name }), 'success');
   },
 
   openSaveDialog: (isSaveAs) => {
@@ -257,7 +263,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
       state.closeSaveDialog();
       state.setRightDockOpen(true);
       state.setRightDockTab('validation');
-      state.notify(SAVE_BLOCKED, 'error');
+      state.notify(getSaveBlockedMessage(), 'error');
       return;
     }
     const method = state.methods.find((m) => m.id === state.activeTab);
@@ -275,7 +281,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
       state.closeSaveDialog();
       state.setRightDockOpen(true);
       state.setRightDockTab('validation');
-      state.notify(SAVE_BLOCKED, 'error');
+      state.notify(getSaveBlockedMessage(), 'error');
       return;
     }
     const idx = state.methods.findIndex((m) => m.id === state.activeTab);
@@ -290,7 +296,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
     nextMethods[idx] = { ...cur, dirty: false, updatedAt: nowIsoTimestamp() };
     set({ methods: nextMethods });
     get().addAuditLog('SAVE_METHOD', cur.name, `Saved method changes (v${cur.version})`);
-    get().notify(`Method "${cur.name}" saved`, 'success');
+    get().notify(i18n.t('methods:store.document.savedMethod', { name: cur.name }), 'success');
   },
 
   confirmSaveDialog: ({
@@ -332,7 +338,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
         saveDialogOpen: false,
       });
       get().addAuditLog('SAVE_AS_METHOD', copy.name, `Saved as copy of ${cur.name}`);
-      get().notify(`Saved as "${copy.name}"`, 'success');
+      get().notify(i18n.t('methods:store.document.savedAsMethod', { name: copy.name }), 'success');
     } else {
       const nextMethods = [...state.methods];
       nextMethods[idx] = {
@@ -348,7 +354,7 @@ export const createDocumentSlice: WorkbenchSliceCreator<DocumentSlice> = (set, g
       };
       set({ methods: nextMethods, saveDialogOpen: false });
       get().addAuditLog('CREATE_METHOD', name.trim(), 'Initial method save');
-      get().notify(`New method "${name.trim()}" saved`, 'success');
+      get().notify(i18n.t('methods:store.document.newMethodSaved', { name: name.trim() }), 'success');
     }
   },
 });

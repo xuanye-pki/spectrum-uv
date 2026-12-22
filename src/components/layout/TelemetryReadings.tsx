@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, Popover, Stack, Typography } from '@mui/material';
 import { ChevronDown, Lightbulb, TriangleAlert } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import type { AccessoryTelemetrySnapshot, PeltierTelemetrySnapshot } from '@/contracts';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
@@ -20,7 +22,11 @@ function hasWarning(item: Accessory) {
   return /error|fault|alarm|warning|failed|disconnected/i.test(item.status ?? '');
 }
 
-function accessoryReadings(temp: PeltierTelemetrySnapshot | null, devices: AccessoryTelemetrySnapshot) {
+function accessoryReadings(
+  temp: PeltierTelemetrySnapshot | null,
+  devices: AccessoryTelemetrySnapshot,
+  t: TFunction<'shell'>
+) {
   const items: Accessory[] = [];
   if (temp) {
     const channels = {
@@ -30,11 +36,15 @@ function accessoryReadings(temp: PeltierTelemetrySnapshot | null, devices: Acces
     };
     const degrees = (v: number | null) => v === null ? '—' : `${reading(v)} °C`;
     items.push({
-      label: 'Temp', value: reading(channels[temp.monitor]), unit: temp.unit, status: temp.statusDesc,
+      label: t('telemetry.tempLabel'), value: reading(channels[temp.monitor]), unit: temp.unit, status: temp.statusDesc,
       details: [
-        ['Controller', temp.controllerKind], ['Monitor', temp.monitor], ['Target', degrees(temp.targetTempC)],
-        ['Block', degrees(channels.Block)], ['Probe 1', degrees(channels['Probe 1'])],
-        ['Probe 2', degrees(channels['Probe 2'])], ['Status', temp.statusDesc || '—'],
+        [t('telemetry.details.controller'), temp.controllerKind],
+        [t('telemetry.details.monitor'), temp.monitor],
+        [t('telemetry.details.target'), degrees(temp.targetTempC)],
+        [t('telemetry.details.block'), degrees(channels.Block)],
+        [t('telemetry.details.probe1'), degrees(channels['Probe 1'])],
+        [t('telemetry.details.probe2'), degrees(channels['Probe 2'])],
+        [t('telemetry.details.status'), temp.statusDesc || '—'],
       ],
     });
   }
@@ -42,18 +52,26 @@ function accessoryReadings(temp: PeltierTelemetrySnapshot | null, devices: Acces
   if (autoSampler) {
     const { position, state, probeDepthMm } = autoSampler;
     items.push({
-      label: 'Vial', value: reading(position, 0), status: state,
+      label: t('telemetry.vialLabel'), value: reading(position, 0), status: state,
       details: [
-        ['AutoSampler', state || '—'], ['Vial', reading(position, 0)],
-        ['Probe depth', probeDepthMm === null ? '—' : `${reading(probeDepthMm)} mm`],
+        [t('telemetry.details.autoSampler'), state || '—'],
+        [t('telemetry.details.vial'), reading(position, 0)],
+        [t('telemetry.details.probeDepth'), probeDepthMm === null ? '—' : `${reading(probeDepthMm)} mm`],
       ],
     });
   }
   if (cellChanger) {
     const value = reading(cellChanger.position, 0);
-    items.push({ label: 'Cell', value, details: [['Cell position', value]] });
+    items.push({
+      label: t('telemetry.cellLabel'),
+      value,
+      details: [[t('telemetry.details.cellPosition'), value]],
+    });
   }
-  for (const [label, device] of [['Stirrer', stirrer], ['Sipper', sipper]] as const) {
+  for (const [label, device] of [
+    [t('telemetry.stirrerLabel'), stirrer],
+    [t('telemetry.sipperLabel'), sipper],
+  ] as const) {
     if (!device) continue;
     const value = device.state || '—';
     items.push({ label, value, status: value, details: [[label, value]] });
@@ -69,12 +87,12 @@ const group = {
   },
 };
 
-function Readout({ label, value, unit, primary, warning }: {
-  label: string; value: string; unit?: string; primary?: boolean; warning?: boolean;
+function Readout({ label, value, unit, primary, warning, warningLabel }: {
+  label: string; value: string; unit?: string; primary?: boolean; warning?: boolean; warningLabel?: string;
 }) {
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'baseline', gap: 0.75, color: warning ? 'var(--wb-warning)' : 'text.secondary' }}>
-      {warning && <TriangleAlert size={13} aria-label="Warning" />}
+      {warning && <TriangleAlert size={13} aria-label={warningLabel} />}
       {label}
       <Box component="strong" sx={{
         color: warning ? 'inherit' : 'text.primary', fontWeight: primary ? 600 : 500,
@@ -88,24 +106,27 @@ function Readout({ label, value, unit, primary, warning }: {
 }
 
 function AccessorySummary({ items, count }: { items: Accessory[]; count: number }) {
+  const { t } = useTranslation('shell');
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const hidden = items.length - count;
   const hiddenWarning = items.slice(count).some(hasWarning);
+  const detailsLabel = t('telemetry.accessoryDetailsAriaLabel');
+  const warningLabel = t('telemetry.warningAriaLabel');
   return (
     <>
       <ButtonBase
-        aria-label="Accessory details"
+        aria-label={detailsLabel}
         aria-expanded={!!anchor}
         aria-haspopup="dialog"
         onClick={(event) => setAnchor(event.currentTarget)}
         sx={{ ...group, font: 'inherit', py: 0.5, pr: 0.5, '&:hover': { bgcolor: 'var(--wb-selection)' } }}
       >
         {items.slice(0, count).map((item) => (
-          <Readout key={item.label} {...item} warning={hasWarning(item)} />
+          <Readout key={item.label} {...item} warning={hasWarning(item)} warningLabel={warningLabel} />
         ))}
         {hidden > 0 && (
           <Box component="span" sx={{ color: hiddenWarning ? 'var(--wb-warning)' : 'primary.main' }}>
-            {hiddenWarning && <TriangleAlert size={13} aria-label="Warning" />} +{hidden}
+            {hiddenWarning && <TriangleAlert size={13} aria-label={warningLabel} />} +{hidden}
           </Box>
         )}
         <ChevronDown size={14} aria-hidden="true" />
@@ -115,7 +136,7 @@ function AccessorySummary({ items, count }: { items: Accessory[]; count: number 
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        slotProps={{ paper: { role: 'dialog', 'aria-label': 'Accessory details', sx: { width: 280, px: 2 } } }}
+        slotProps={{ paper: { role: 'dialog', 'aria-label': detailsLabel, sx: { width: 280, px: 2 } } }}
       >
         {items.map((item) => (
           <Stack key={item.label} spacing={0.5} sx={{
@@ -138,6 +159,7 @@ function AccessorySummary({ items, count }: { items: Accessory[]; count: number 
 }
 
 export function TelemetryReadings() {
+  const { t } = useTranslation('shell');
   const live = useWorkbenchStore((s) => s.instrumentTelemetry);
   const connected = useWorkbenchStore((s) => s.telemetryConnectionState === 'connected');
   const aligning = useWorkbenchStore((s) => s.alignEnabled);
@@ -152,7 +174,7 @@ export function TelemetryReadings() {
   }, []);
 
   const available = connected && live.isInitialized && !live.showStatusOnly;
-  const items = connected ? accessoryReadings(temp, devices) : [];
+  const items = connected ? accessoryReadings(temp, devices, t) : [];
   // Reserve space for the disclosure button and keep readings stable as digits change.
   let remaining = width - (items.length ? 96 : 0);
   let count = 0;
@@ -169,25 +191,28 @@ export function TelemetryReadings() {
       flex: 1, minWidth: 0, alignItems: 'center', gap: { xs: 1.5, lg: 2.5 }, whiteSpace: 'nowrap', fontSize: 12,
     }}>
       <Box sx={{ ...group, ml: '-1px' }}>
-        <Readout label="λ" value={available ? reading(aligning ? 0 : live.wavelengthNm) : '—'} unit="nm" primary />
-        <Readout label="Signal" value={available ? reading(live.measurementValue, 4) : '—'} unit={live.ordinateUnit} primary />
+        <Readout label={t('telemetry.wavelengthLabel')} value={available ? reading(aligning ? 0 : live.wavelengthNm) : '—'} unit="nm" primary />
+        <Readout label={t('telemetry.signalLabel')} value={available ? reading(live.measurementValue, 4) : '—'} unit={live.ordinateUnit} primary />
       </Box>
       <Stack ref={secondary} direction="row" sx={{
         flex: 1, minWidth: 0, alignItems: 'center', gap: { xs: 1.5, lg: 2.5 },
       }}>
         {items.length > 0 && <AccessorySummary items={items} count={count} />}
         {available && count === items.length && remaining >= 280 && (
-          <Box sx={group}><Readout label="Slit" value={reading(live.slitWidthNm)} unit={live.slitUnit} /></Box>
+          <Box sx={group}><Readout label={t('telemetry.slitLabel')} value={reading(live.slitWidthNm)} unit={live.slitUnit} /></Box>
         )}
         {available && count === items.length && remaining >= 136 && (
           <Box sx={{ ...group, color: 'text.secondary' }}>
             <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}>
               <Lightbulb size={14} strokeWidth={1.5} aria-hidden="true" />
               {([
-                ['UV', 'UV lamp (Deuterium)', live.uvLampOn],
-                ['Vis', 'Visible lamp (Tungsten)', live.visibleLampOn],
+                [t('telemetry.lamps.uvShort'), t('telemetry.lamps.uvName'), live.uvLampOn],
+                [t('telemetry.lamps.visShort'), t('telemetry.lamps.visName'), live.visibleLampOn],
               ] as const).map(([label, name, on]) => {
-                const title = `${name}: ${on ? 'On' : 'Off'}`;
+                const title = t('telemetry.lamps.statusTitle', {
+                  name,
+                  state: on ? t('telemetry.lamps.on') : t('telemetry.lamps.off'),
+                });
                 return (
                   <Box key={label} component="span" role="img" aria-label={title} title={title}
                     sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>

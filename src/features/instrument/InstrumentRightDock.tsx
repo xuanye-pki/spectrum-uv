@@ -1,4 +1,5 @@
 import { Box, Divider, Stack, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import type { InstrumentRecord } from '@/contracts';
 import { formatDateTimeWithTz } from '@/utils/dateTime';
 import {
@@ -20,6 +21,7 @@ export function InstrumentRightDock({
   isDefault,
   pendingIpvState = null,
 }: InstrumentRightDockProps) {
+  const { t } = useTranslation('instrument');
   return (
     <Box
       sx={{
@@ -42,7 +44,7 @@ export function InstrumentRightDock({
         }}
       >
         <Typography variant="h3" component="h2" noWrap>
-          Instrument Inspector
+          {t('inspector.title')}
         </Typography>
       </Box>
 
@@ -68,7 +70,7 @@ export function InstrumentRightDock({
                   {instrument.displayName}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-                  {instrument.subType} · {instrument.deviceSource === 'simulator' ? 'Simulator' : 'Physical'}
+                  {instrument.subType} · {instrument.deviceSource === 'simulator' ? t('common.simulator') : t('common.physical')}
                 </Typography>
               </Box>
 
@@ -76,7 +78,7 @@ export function InstrumentRightDock({
                 <InstrumentStatusBadge status={instrument.status} verified={Boolean(instrument.verifiedAt)} />
                 <InstrumentIpvBadge status={instrument.ipvStatus} />
                 {pendingIpvState && <PendingIpvBadge state={pendingIpvState} />}
-                {isDefault && <span className="wb-pill">Default</span>}
+                {isDefault && <span className="wb-pill">{t('common.default')}</span>}
               </Stack>
             </Stack>
 
@@ -94,29 +96,29 @@ export function InstrumentRightDock({
                 lineHeight: '18px',
               }}
             >
-              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Serial No.</Box>
+              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('inspector.serialNo')}</Box>
               <Box component="dd" className="tabular-nums" sx={{ m: 0, overflowWrap: 'anywhere' }}>
                 {instrument.serialNumber || '—'}
               </Box>
-              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Agent</Box>
+              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('inspector.agent')}</Box>
               <Box component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
                 {instrument.agentName}
               </Box>
-              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Endpoint</Box>
+              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('inspector.endpoint')}</Box>
               <Box component="dd" className="tabular-nums" sx={{ m: 0, overflowWrap: 'anywhere' }}>
                 {instrument.connectionType === 'tcp'
                   ? `${instrument.host ?? '—'}:${instrument.port ?? '—'}`
                   : instrument.comPort ?? '—'}
               </Box>
-              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Location</Box>
+              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('inspector.location')}</Box>
               <Box component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
                 {instrument.location || '—'}
               </Box>
-              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Last Connected</Box>
+              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('inspector.lastConnected')}</Box>
               <Box component="dd" className="tabular-nums" sx={{ m: 0, overflowWrap: 'anywhere' }}>
                 {instrument.lastConnectedAt ? formatDateTimeWithTz(instrument.lastConnectedAt) : '—'}
               </Box>
-              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>Locked By</Box>
+              <Box component="dt" sx={{ color: 'var(--wb-muted)' }}>{t('inspector.lockedBy')}</Box>
               <Box component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
                 {instrument.lockedBy || '—'}
               </Box>
@@ -126,7 +128,7 @@ export function InstrumentRightDock({
 
             <Stack spacing={0.75}>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                Accessories ({instrument.accessories.length})
+                {t('inspector.accessoriesHeading', { count: instrument.accessories.length })}
               </Typography>
               {instrument.accessories.length > 0 ? (
                 <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
@@ -135,7 +137,7 @@ export function InstrumentRightDock({
                   ))}
                 </Stack>
               ) : (
-                <Typography variant="body2" color="text.secondary">None</Typography>
+                <Typography variant="body2" color="text.secondary">{t('common.none')}</Typography>
               )}
             </Stack>
 
@@ -144,7 +146,7 @@ export function InstrumentRightDock({
                 <Divider />
                 <Stack spacing={0.5}>
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                    Notes
+                    {t('inspector.notes')}
                   </Typography>
                   <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
                     {instrument.notes}
@@ -155,7 +157,7 @@ export function InstrumentRightDock({
           </>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            Select an instrument to inspect hardware details.
+            {t('inspector.emptyPrompt')}
           </Typography>
         )}
       </Box>

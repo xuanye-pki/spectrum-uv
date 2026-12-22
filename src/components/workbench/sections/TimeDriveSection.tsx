@@ -1,4 +1,5 @@
 import { Box, Checkbox, FormControlLabel, Stack, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import { FormCardGrid, FormInput, FormSectionCard, FormSegmented, FormSelect } from '@/components/form';
 import { displayDuration, secondsPerUnit, usesTimeBaseline, type ValidationIssue, type TimeDrive, type MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -27,16 +28,21 @@ function useTimeFields({ method, readOnly, issues }: Props) {
 }
 
 export function TimingFields(props: Props) {
+  const { t: tr } = useTranslation('methods');
   const { t, field, update } = useTimeFields(props);
   return <>
-    <FormInput id="td-duration" label="Duration" type="number" step="any" disabled={props.readOnly}
+    <FormInput id="td-duration" label={tr('timeDrive.duration')} type="number" step="any" disabled={props.readOnly}
       value={displayDuration(t)}
       onChange={e => update('durationSeconds', Number(e.target.value) * secondsPerUnit[t.unit])} />
-    <FormSelect<TimeDrive['unit']> label="Time Unit" value={t.unit} disabled={props.readOnly}
-      options={[{ value: 's', label: 'Seconds' }, { value: 'min', label: 'Minutes' }, { value: 'h', label: 'Hours' }]}
+    <FormSelect<TimeDrive['unit']> label={tr('timeDrive.timeUnit')} value={t.unit} disabled={props.readOnly}
+      options={[
+        { value: 's', label: tr('timeDrive.unitSeconds') },
+        { value: 'min', label: tr('timeDrive.unitMinutes') },
+        { value: 'h', label: tr('timeDrive.unitHours') },
+      ]}
       onChange={unit => update('unit', unit)} />
-    {field('interval', 'Sampling Interval', 's')}
-    {field('response', 'Response Time', 's')}
+    {field('interval', tr('timeDrive.samplingInterval'), 's')}
+    {field('response', tr('timeDrive.responseTime'), 's')}
   </>;
 }
 
@@ -50,57 +56,65 @@ function FieldPair({ children }: { children: React.ReactNode }) {
 }
 
 export function RateSection(props: Props) {
+  const { t: tr } = useTranslation('methods');
   const { t, field, update } = useTimeFields(props);
   const slope = t.analysis === 'Slope';
   return <Stack spacing={2} sx={{ maxWidth: 1080 }}>
-    <Typography variant="h2">Rate</Typography>
+    <Typography variant="h2">{tr('timeDrive.rateTitle')}</Typography>
     <FormCardGrid minTwoColWidth={800} sx={{ alignItems: 'start' }}>
-      <FormSectionCard title="1. Analysis">
-        <FormSegmented<TimeDrive['analysis']> label="Calculation" value={t.analysis} disabled={props.readOnly}
-          options={[{ value: 'None', label: 'None' }, { value: 'Slope', label: 'Slope Analysis' }, { value: 'Endpoint', label: 'Endpoint Analysis' }]}
+      <FormSectionCard title={tr('timeDrive.cardAnalysis')}>
+        <FormSegmented<TimeDrive['analysis']> label={tr('timeDrive.calculation')} value={t.analysis} disabled={props.readOnly}
+          options={[
+            { value: 'None', label: tr('timeDrive.calcNone') },
+            { value: 'Slope', label: tr('timeDrive.calcSlope') },
+            { value: 'Endpoint', label: tr('timeDrive.calcEndpoint') },
+          ]}
           onChange={value => update('analysis', value)} />
         {t.analysis !== 'None' && (slope ? <>
           <FieldPair>
-            {field('start', 'Slope Start', 's')}
-            {field('end', 'Slope End', 's')}
+            {field('start', tr('timeDrive.slopeStart'), 's')}
+            {field('end', tr('timeDrive.slopeEnd'), 's')}
           </FieldPair>
-          {field('baseline', 'Baseline Correction')}
+          {field('baseline', tr('timeDrive.baselineCorrection'))}
         </> : <>
-          <FormSelect<TimeDrive['endpoint']> label="Endpoint" value={t.endpoint} disabled={props.readOnly}
-            options={[{ value: 'Automatic', label: 'Automatic' }, { value: 'Manual', label: 'Manual' },
-              { value: 'Baseline corrected', label: 'Baseline Corrected' }]}
+          <FormSelect<TimeDrive['endpoint']> label={tr('timeDrive.endpoint')} value={t.endpoint} disabled={props.readOnly}
+            options={[
+              { value: 'Automatic', label: tr('timeDrive.endpointAuto') },
+              { value: 'Manual', label: tr('timeDrive.endpointManual') },
+              { value: 'Baseline corrected', label: tr('timeDrive.endpointBaseline') },
+            ]}
             onChange={value => update('endpoint', value)} />
-          {t.endpoint === 'Manual' && field('manual', 'Endpoint Time', 's')}
+          {t.endpoint === 'Manual' && field('manual', tr('timeDrive.endpointTime'), 's')}
         </>)}
         {usesTimeBaseline(t) && <>
           <FieldPair>
-            {field('baselineStart', 'Baseline Start', 's')}
-            {field('baselineEnd', 'Baseline End', 's')}
+            {field('baselineStart', tr('timeDrive.baselineStart'), 's')}
+            {field('baselineEnd', tr('timeDrive.baselineEnd'), 's')}
           </FieldPair>
         </>}
       </FormSectionCard>
-      {t.analysis !== 'None' && <FormSectionCard title="2. Calculations">
+      {t.analysis !== 'None' && <FormSectionCard title={tr('timeDrive.cardCalculations')}>
         {slope ? <>
-        {field('enzyme', 'Calculate Enzyme Activity')}
+        {field('enzyme', tr('timeDrive.calcEnzyme'))}
         {t.enzyme && <>
-          {field('factor', 'Enzyme Activity Factor')}
+          {field('factor', tr('timeDrive.enzymeFactor'))}
           <FieldPair>
-            {field('enzymeName', 'Enzyme Component')}
-            {field('enzymeUnit', 'Enzyme Units')}
+            {field('enzymeName', tr('timeDrive.enzymeComponent'))}
+            {field('enzymeUnit', tr('timeDrive.enzymeUnits'))}
           </FieldPair>
         </>}
         </> : <>
-        {field('substrate', 'Calculate Substrate Concentration')}
+        {field('substrate', tr('timeDrive.calcSubstrate'))}
         {t.substrate && <>
           <FieldPair>
-            {field('substrateName', 'Substrate Component')}
-            {field('substrateUnit', 'Substrate Units')}
+            {field('substrateName', tr('timeDrive.substrateComponent'))}
+            {field('substrateUnit', tr('timeDrive.substrateUnits'))}
           </FieldPair>
           <FieldPair>
-            {field('weight', 'Molecular Weight', 'g/mol')}
-            {field('path', 'Cuvette Path Length', 'cm')}
+            {field('weight', tr('timeDrive.molecularWeight'), 'g/mol')}
+            {field('path', tr('timeDrive.pathLength'), 'cm')}
           </FieldPair>
-          {field('extinction', 'Molar Extinction Coefficient', 'L/(mmol·cm)')}
+          {field('extinction', tr('timeDrive.extinctionCoeff'), 'L/(mmol·cm)')}
         </>}
         </>}
       </FormSectionCard>}

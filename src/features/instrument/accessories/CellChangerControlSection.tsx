@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Box, Button, Paper, Stack, Tab, Tabs, Typography } from '@mui/material';
 import type { EChartsOption } from 'echarts';
 import { MoveRight, Play, Save } from 'lucide-react';
@@ -33,6 +34,7 @@ export function CellChangerControlSection({
   onRunCalibration,
   onRequestSaveCalibration,
 }: CellChangerControlSectionProps) {
+  const { t } = useTranslation('instrument');
   const [subTab, setSubTab] = useState<'position' | 'calibration'>('position');
   const [targetPos, setTargetPos] = useState(setting.position);
   const [pendingSteps, setPendingSteps] = useState<number[]>(setting.calibrationSteps);
@@ -56,9 +58,9 @@ export function CellChangerControlSection({
     () =>
       Array.from({ length: setting.cellChangerType }, (_, idx) => ({
         value: idx + 1,
-        label: `Cell ${idx + 1}`,
+        label: t('cellChanger.cellLabel', { index: idx + 1 }),
       })),
-    [setting.cellChangerType]
+    [setting.cellChangerType, t]
   );
 
   const chartOption = useMemo<EChartsOption>(() => {
@@ -67,7 +69,7 @@ export function CellChangerControlSection({
     const peakColor = themeMode === 'dark' ? colors.series.roseDark : colors.series.rose;
     const traceData = calibrationTrace.map((pt) => [pt.step, pt.signal]);
     const peakData = pendingSteps.map((step, idx) => ({
-      name: `Cell ${idx + 1}`,
+      name: t('cellChanger.cellLabel', { index: idx + 1 }),
       value: [step, 92],
     }));
 
@@ -84,7 +86,7 @@ export function CellChangerControlSection({
       },
       xAxis: {
         type: 'value',
-        name: 'Motor Step',
+        name: t('cellChanger.chart.motorStep'),
         nameLocation: 'middle',
         nameGap: 20,
         axisLabel: { color: tokens.textSecondary, fontSize: 11 },
@@ -92,7 +94,7 @@ export function CellChangerControlSection({
       },
       yAxis: {
         type: 'value',
-        name: 'Transmission (%)',
+        name: t('cellChanger.chart.transmission'),
         nameLocation: 'middle',
         nameGap: 36,
         axisLabel: { color: tokens.textSecondary, fontSize: 11 },
@@ -100,14 +102,14 @@ export function CellChangerControlSection({
       },
       series: [
         {
-          name: 'Scan Trace',
+          name: t('cellChanger.chart.scanTrace'),
           type: 'line',
           showSymbol: false,
           lineStyle: { color: traceColor, width: 2 },
           data: traceData,
         },
         {
-          name: 'Detected Peaks',
+          name: t('cellChanger.chart.detectedPeaks'),
           type: 'scatter',
           symbolSize: 8,
           itemStyle: { color: peakColor, borderColor: tokens.surface, borderWidth: 1.5 },
@@ -115,7 +117,7 @@ export function CellChangerControlSection({
         },
       ],
     };
-  }, [calibrationTrace, pendingSteps, themeMode]);
+  }, [calibrationTrace, pendingSteps, themeMode, t]);
 
   const handleRunCalibration = async () => {
     setBusy(true);
@@ -137,10 +139,10 @@ export function CellChangerControlSection({
           onChange={(_, val: 'position' | 'calibration') => setSubTab(val)}
           sx={{ minHeight: 34 }}
         >
-          <Tab value="position" label="Position Control" sx={{ minHeight: 34 }} />
+          <Tab value="position" label={t('cellChanger.tabPosition')} sx={{ minHeight: 34 }} />
           <Tab
             value="calibration"
-            label="Calibration"
+            label={t('cellChanger.tabCalibration')}
             disabled={!supportsCalibration}
             sx={{ minHeight: 34 }}
           />
@@ -154,11 +156,11 @@ export function CellChangerControlSection({
         <FormCardGrid>
           <FormSectionCard
             step={1}
-            title="Go to Position"
-            meta={`Active: Cell ${setting.position}`}
+            title={t('cellChanger.goToPosition')}
+            meta={t('cellChanger.activeCell', { position: setting.position })}
           >
             <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'end' }}>
-              <FormField label="Target Cell" htmlFor="cell-changer-target-cell">
+              <FormField label={t('cellChanger.targetCell')} htmlFor="cell-changer-target-cell">
                 <FormSelect<number>
                   id="cell-changer-target-cell"
                   value={targetPos}
@@ -181,7 +183,7 @@ export function CellChangerControlSection({
                   }
                 }}
               >
-                Move
+                {t('cellChanger.move')}
               </Button>
             </Box>
 
@@ -224,7 +226,7 @@ export function CellChangerControlSection({
               disabled={disabledAll}
               onClick={() => void handleRunCalibration()}
             >
-              Start Scan
+              {t('cellChanger.startScan')}
             </Button>
             <Button
               size="small"
@@ -233,13 +235,13 @@ export function CellChangerControlSection({
               disabled={disabledAll || pendingSteps.length === 0}
               onClick={() => onRequestSaveCalibration(pendingSteps)}
             >
-              Save Calibration (ES)
+              {t('cellChanger.saveCalibrationEs')}
             </Button>
           </Stack>
 
           <FormSectionCard
-            title="Optical Alignment Trace"
-            meta={calibrationTrace.length > 0 ? `${pendingSteps.length} peaks detected` : 'Ready'}
+            title={t('cellChanger.opticalAlignmentTrace')}
+            meta={calibrationTrace.length > 0 ? t('cellChanger.peaksDetected', { count: pendingSteps.length }) : t('cellChanger.ready')}
           >
             {calibrationTrace.length > 0 ? (
               <SpectrumChart option={chartOption} height={240} />
@@ -254,12 +256,12 @@ export function CellChangerControlSection({
                   borderRadius: 'var(--wb-radius)',
                 }}
               >
-                <Typography variant="body2">Run Start Scan to capture cell peak alignment.</Typography>
+                <Typography variant="body2">{t('cellChanger.emptyScanPrompt')}</Typography>
               </Box>
             )}
           </FormSectionCard>
 
-          <FormSectionCard title="Calibrated Cell Steps">
+          <FormSectionCard title={t('cellChanger.calibratedCellSteps')}>
             <Box
               sx={{
                 display: 'grid',
@@ -274,10 +276,10 @@ export function CellChangerControlSection({
                   sx={{ p: 1, bgcolor: 'var(--wb-subtle)', borderColor: 'var(--wb-rule)' }}
                 >
                   <Typography variant="caption" color="text.secondary">
-                    Cell {idx + 1}
+                    {t('cellChanger.cellLabel', { index: idx + 1 })}
                   </Typography>
                   <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600 }}>
-                    {step} steps
+                    {t('cellChanger.stepsValue', { steps: step })}
                   </Typography>
                 </Paper>
               ))}

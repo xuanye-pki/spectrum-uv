@@ -4,6 +4,7 @@ import {
   ListItemButton, Stack, Switch, ToggleButton, Typography,
 } from '@mui/material';
 import { Droplets, Grid3x3, Pipette, RotateCw, Thermometer } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { FormCardGrid, FormInput, FormSectionCard, FormSegmented, FormSelect } from '@/components/form';
 import type { MethodRecord } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -33,6 +34,7 @@ type NumberProps = {
 function NumberField({ id, label, value, unit, min, max, positive, disabled, set, method, owner }: NumberProps & {
   method: MethodRecord; owner: Accessory;
 }) {
+  const { t } = useTranslation('methods');
   const mutate = useWorkbenchStore(s => s.mutateActiveMethod);
   const pending = method.accessoryDrafts?.[id];
   const [text, setText] = useState<string>();
@@ -59,7 +61,7 @@ function NumberField({ id, label, value, unit, min, max, positive, disabled, set
           set(m.accessories, n);
         } else {
           m.accessoryDrafts ??= {};
-          m.accessoryDrafts[id] = { key: owner, raw, message: label + ' must be ' + range + ' ' + unit };
+          m.accessoryDrafts[id] = { key: owner, raw, message: t('accessories.mustBeRange', { label, range, unit }) };
         }
       }, { recordUndo: !editing.current });
       editing.current = true;
@@ -92,6 +94,7 @@ export function accessorySummary(item: Accessory, method: MethodRecord) {
 }
 
 export function AccessoriesSection({ method, readOnly }: { method: MethodRecord; readOnly: boolean }) {
+  const { t } = useTranslation(['methods', 'common']);
   const a = method.accessories;
   const { available, temperature, supportsSipperPumpSpeed } = capabilities[method.instrumentSubType];
   const cells = cellModels(method);
@@ -116,8 +119,8 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
     select(item);
     change(config => { config[item] = checked; });
     if (temperature !== 'PTCK') return;
-    if (item === 'peltier') notify(checked ? 'Cell Changer set to 1+1' : 'Cell Changer reset to 8+1', 'info');
-    if (item === 'cellChanger' && !checked && a.peltier) notify('Peltier disabled with Cell Changer', 'info');
+    if (item === 'peltier') notify(t(checked ? 'methods:accessories.toasts.cellChanger1Plus1' : 'methods:accessories.toasts.cellChanger8Plus1'), 'info');
+    if (item === 'cellChanger' && !checked && a.peltier) notify(t('methods:accessories.toasts.peltierDisabled'), 'info');
   }
 
   function afterSampling(flush: boolean) {
@@ -131,10 +134,10 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
   }
 
   return <Stack sx={{ maxWidth: 1160, gap: 2, containerType: 'inline-size' }}>
-    <Typography variant="h2">Accessories</Typography>
+    <Typography variant="h2">{t('methods:accessories.title')}</Typography>
     <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: 'minmax(0, 1fr)',
       '@container (min-width: 580px)': { gridTemplateColumns: '216px minmax(0, 1fr)' } }}>
-      <Box role="group" aria-label="Accessory selection" sx={{
+      <Box role="group" aria-label={t('methods:accessories.selectionAria')} sx={{
         '@container (min-width: 580px)': { position: 'sticky', top: 0 },
         border: 1, borderColor: 'divider', bgcolor: 'background.paper', display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 176px), 1fr))' }}>
@@ -152,35 +155,38 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
               </Stack>
             </ListItemButton>
             <Switch size="small" checked={a[item]} disabled={readOnly}
-              slotProps={{ input: { 'aria-label': 'Enable ' + accessoryNames[item] } }}
+              slotProps={{ input: { 'aria-label': t('methods:accessories.enableAria', { name: accessoryNames[item] }) } }}
               onChange={(_, checked) => toggle(item, checked)} />
           </Stack>;
         })}
       </Box>
       <Stack key={key} sx={{ gap: 'var(--wb-field-gap)', minWidth: 0 }}>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-          <Typography variant="h3">{key === 'peltier' ? temperature + ' Peltier' : accessoryNames[key]}</Typography>
+          <Typography variant="h3">{key === 'peltier' ? t('methods:accessories.peltierHeading', { temperature }) : accessoryNames[key]}</Typography>
           {!a[key] && !readOnly && <Button variant="outlined" onClick={() => toggle(key, true)}>
-            Enable {accessoryNames[key]}
+            {t('methods:accessories.enableButton', { name: accessoryNames[key] })}
           </Button>}
         </Stack>
         {temperature === 'PTCK' && a.peltier && (key === 'cellChanger' || key === 'peltier') &&
-          <Typography variant="body2" color="text.secondary">Peltier requires a 1+1 or 6+1 cell changer.</Typography>}
-        <FormInput label="Description" value={a.settings[key].description} disabled={disabled}
+          <Typography variant="body2" color="text.secondary">{t('methods:accessories.ptckHint')}</Typography>}
+        <FormInput label={t('methods:accessories.description')} value={a.settings[key].description} disabled={disabled}
           onChange={e => change(c => { c.settings[key].description = e.target.value; })} />
         <FormCardGrid minTwoColWidth={700} sx={{ alignItems: 'start' }}>
           {key === 'cellChanger' && <>
-            <FormSectionCard title="Configuration">
-              <FormSelect label="Cell Changer Model" value={a.cellCount} disabled={disabled || cells.length === 1}
+            <FormSectionCard title={t('methods:accessories.cellChanger.cardConfig')}>
+              <FormSelect label={t('methods:accessories.cellChanger.model')} value={a.cellCount} disabled={disabled || cells.length === 1}
                 options={cells.map(value => ({ value, label: value + '+1' }))}
                 onChange={n => change(c => { c.cellCount = n; })} />
-              <FormSegmented label="Autozero" disabled={disabled} value={changer.every ? 'Every Cell' : 'Fixed Cell'}
-                options={options(['Every Cell', 'Fixed Cell'])}
+              <FormSegmented label={t('methods:accessories.cellChanger.autozero')} disabled={disabled} value={changer.every ? 'Every Cell' : 'Fixed Cell'}
+                options={[
+                  { value: 'Every Cell', label: t('methods:accessories.cellChanger.everyCell') },
+                  { value: 'Fixed Cell', label: t('methods:accessories.cellChanger.fixedCell') },
+                ]}
                 onChange={v => change(c => { c.settings.cellChanger.every = v === 'Every Cell'; })} />
-              {!changer.every && <FormSelect label="Autozero Cell" disabled={disabled} value={changer.zero}
+              {!changer.every && <FormSelect label={t('methods:accessories.cellChanger.autozeroCell')} disabled={disabled} value={changer.zero}
                 options={options(positions(a.cellCount))} onChange={v => change(c => { c.settings.cellChanger.zero = v; })} />}
             </FormSectionCard>
-            <FormSectionCard title="Enabled Positions" meta={changer.positions.length + ' / ' + a.cellCount + ' active'}>
+            <FormSectionCard title={t('methods:accessories.cellChanger.cardPositions')} meta={t('methods:accessories.cellChanger.activeCount', { active: changer.positions.length, total: a.cellCount })}>
               <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 1 }}>
                 {positions(a.cellCount).map(n => {
                   const active = changer.positions.includes(n);
@@ -194,90 +200,108 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
                 })}
               </Box>
               <Button sx={{ alignSelf: 'end' }} disabled={disabled || changer.positions.length === a.cellCount}
-                onClick={() => change(c => { c.settings.cellChanger.positions = positions(a.cellCount); })}>Enable All</Button>
+                onClick={() => change(c => { c.settings.cellChanger.positions = positions(a.cellCount); })}>{t('methods:accessories.cellChanger.enableAll')}</Button>
             </FormSectionCard>
           </>}
-          {key === 'autoSampler' && <FormSectionCard title="Tray & Probe">
+          {key === 'autoSampler' && <FormSectionCard title={t('methods:accessories.autoSampler.cardTray')}>
             <Fields>
-              <FormSelect label="AutoSampler Model" disabled={disabled} value={sampler.model}
+              <FormSelect label={t('methods:accessories.autoSampler.model')} disabled={disabled} value={sampler.model}
                 options={options(['S23', 'S25'] as const)} onChange={v => change(c => { c.settings.autoSampler.model = v; })} />
-              <FormSelect label="Tray Layout" disabled={disabled} value={sampler.tray}
-                options={trays[sampler.model].map(value => ({ value, label: value + ' positions' }))}
+              <FormSelect label={t('methods:accessories.autoSampler.trayLayout')} disabled={disabled} value={sampler.tray}
+                options={trays[sampler.model].map(value => ({ value, label: t('methods:accessories.autoSampler.trayPositions', { count: value }) }))}
                 onChange={v => change(c => { c.settings.autoSampler.tray = v; })} />
-              <FormSelect label="Autozero Position" disabled={disabled} value={sampler.zero}
+              <FormSelect label={t('methods:accessories.autoSampler.autozeroPosition')} disabled={disabled} value={sampler.zero}
                 options={options(positions(sampler.tray))} onChange={v => change(c => { c.settings.autoSampler.zero = v; })} />
-              {number({ id: 'depth', label: 'Probe Depth', unit: 'mm', min: 0, max: 152, value: sampler.depth,
+              {number({ id: 'depth', label: t('methods:accessories.autoSampler.probeDepth'), unit: 'mm', min: 0, max: 152, value: sampler.depth,
                 set: (c, v) => { c.settings.autoSampler.depth = v; } })}
             </Fields>
           </FormSectionCard>}
-          {flow && timing && <FormSectionCard title="Fluidic Timing">
-            <FormSegmented label="After Sampling" disabled={disabled} value={timing.flush ? 'Flush' : 'Return'}
-              options={options(['Flush', 'Return'])} onChange={v => afterSampling(v === 'Flush')} />
+          {flow && timing && <FormSectionCard title={t('methods:accessories.fluidic.cardTiming')}>
+            <FormSegmented label={t('methods:accessories.fluidic.afterSampling')} disabled={disabled} value={timing.flush ? 'Flush' : 'Return'}
+              options={[
+                { value: 'Flush', label: t('methods:accessories.fluidic.flush') },
+                { value: 'Return', label: t('methods:accessories.fluidic.return') },
+              ]} onChange={v => afterSampling(v === 'Flush')} />
             <Fields count={3}>
               {(['fill', 'purge', 'delay'] as const).map(field => number({ id: flow + '-' + field,
-                label: { fill: 'Fill Time', purge: timing.flush ? 'Flush Time' : 'Return Time', delay: 'Delay Time' }[field],
+                label: {
+                  fill: t('methods:accessories.fluidic.fillTime'),
+                  purge: timing.flush ? t('methods:accessories.fluidic.flushTime') : t('methods:accessories.fluidic.returnTime'),
+                  delay: t('methods:accessories.fluidic.delayTime'),
+                }[field],
                 unit: 's', min: 0, max: 9999, value: timing[field], set: (c, v) => { c.settings[flow][field] = v; } }))}
             </Fields>
             <Typography variant="body2" color="text.secondary" className="tabular-nums">
-              Default fluidic time · {Number((timing.fill + timing.purge + timing.delay).toFixed(6))} s
+              {t('methods:accessories.fluidic.defaultTime', { seconds: Number((timing.fill + timing.purge + timing.delay).toFixed(6)) })}
             </Typography>
-            {flow === 'sipper' && check('Prompt Before Flushing', sipper.prompt, (c, v) => { c.settings.sipper.prompt = v; })}
+            {flow === 'sipper' && check(t('methods:accessories.fluidic.promptBeforeFlushing'), sipper.prompt, (c, v) => { c.settings.sipper.prompt = v; })}
           </FormSectionCard>}
-          {key === 'sipper' && supportsSipperPumpSpeed && <FormSectionCard title="Peristaltic Pump">
-            {number({ id: 'pump', label: 'Pump Speed', unit: 'rpm', min: 0.01, max: 100, value: sipper.speed,
+          {key === 'sipper' && supportsSipperPumpSpeed && <FormSectionCard title={t('methods:accessories.sipper.cardPump')}>
+            {number({ id: 'pump', label: t('methods:accessories.sipper.pumpSpeed'), unit: 'rpm', min: 0.01, max: 100, value: sipper.speed,
               set: (c, v) => { c.settings.sipper.speed = v; } })}
           </FormSectionCard>}
           {key === 'peltier' && <>
-            <FormSectionCard title="Temperature Control">
+            <FormSectionCard title={t('methods:accessories.peltier.cardTempControl')}>
               {routine && <>
-                {check('Temperature Control', peltier.control, (c, v) => { c.settings.peltier.control = v; })}
-                {check('External Temperature Probe', peltier.external, (c, v) => { c.settings.peltier.external = v; })}
+                {check(t('methods:accessories.peltier.tempControl'), peltier.control, (c, v) => { c.settings.peltier.control = v; })}
+                {check(t('methods:accessories.peltier.externalProbe'), peltier.external, (c, v) => { c.settings.peltier.external = v; })}
               </>}
               <Fields>
-                {number({ id: 'target', label: 'Target Temperature', unit: '°C', min: -5, max: 100, value: a.tempTarget,
+                {number({ id: 'target', label: t('methods:accessories.peltier.targetTemp'), unit: '°C', min: -5, max: 100, value: a.tempTarget,
                   disabled: routine && !peltier.control, set: (c, v) => { c.tempTarget = v; } })}
-                {!routine && number({ id: 'tolerance', label: 'Error Range', unit: '°C', min: 0, positive: true,
+                {!routine && number({ id: 'tolerance', label: t('methods:accessories.peltier.errorRange'), unit: '°C', min: 0, positive: true,
                   max: 2, value: peltier.tolerance, set: (c, v) => { c.settings.peltier.tolerance = v; } })}
               </Fields>
-              {!routine && <FormSelect label="Monitor" value={peltier.monitor} disabled={disabled || peltier.predicted}
+              {!routine && <FormSelect label={t('methods:accessories.peltier.monitor')} value={peltier.monitor} disabled={disabled || peltier.predicted}
                 options={options(['Block', 'Probe 1', 'Probe 2'] as const)}
                 onChange={v => change(c => { c.settings.peltier.monitor = v; })} />}
             </FormSectionCard>
-            {!routine && <FormSectionCard title="Display Channels">
+            {!routine && <FormSectionCard title={t('methods:accessories.peltier.cardChannels')}>
               <Fields>
                 {(['block', 'probe1', 'probe2', 'predicted'] as const).map(field =>
-                  check({ block: 'Block', probe1: 'Probe 1', probe2: 'Probe 2', predicted: 'Predicted' }[field],
+                  check({
+                    block: t('methods:accessories.peltier.block'),
+                    probe1: t('methods:accessories.peltier.probe1'),
+                    probe2: t('methods:accessories.peltier.probe2'),
+                    predicted: t('methods:accessories.peltier.predicted'),
+                  }[field],
                     peltier[field], (c, v) => { c.settings.peltier[field] = v; }))}
               </Fields>
             </FormSectionCard>}
-            {!routine && peltier.predicted && <FormSectionCard title="Temperature Correction" sx={{ gridColumn: '1 / -1' }}>
-              <FormSelect label="Correction Probe" value={correction.probe} disabled={disabled}
+            {!routine && peltier.predicted && <FormSectionCard title={t('methods:accessories.peltier.cardCorrection')} sx={{ gridColumn: '1 / -1' }}>
+              <FormSelect label={t('methods:accessories.peltier.correctionProbe')} value={correction.probe} disabled={disabled}
                 options={options(['Probe 1', 'Probe 2'] as const)}
                 onChange={v => change(c => { c.settings.peltier.correction.probe = v; })} />
               <Fields>
                 {([
-                  ['start', 'Start', -5, 100], ['end', 'End', -5, 100],
-                  ['interval', 'Interval', 0, 105], ['tolerance', 'Correction Error Range', 0, 2],
+                  ['start', t('methods:accessories.peltier.start'), -5, 100],
+                  ['end', t('methods:accessories.peltier.end'), -5, 100],
+                  ['interval', t('methods:accessories.peltier.interval'), 0, 105],
+                  ['tolerance', t('methods:accessories.peltier.correctionErrorRange'), 0, 2],
                 ] as const).map(([field, label, min, max]) => number({ id: 'correction-' + field, label, min, max,
                   positive: min === 0, unit: '°C', value: correction[field],
                   set: (c, v) => { c.settings.peltier.correction[field] = v; } }))}
               </Fields>
               {correction.end <= correction.start
-                ? <Typography color="error" variant="body2">End must exceed start.</Typography>
+                ? <Typography color="error" variant="body2">{t('methods:accessories.peltier.endMustExceedStart')}</Typography>
                 : correction.interval > correction.end - correction.start + 1e-9 &&
-                  <Typography color="error" variant="body2">Interval exceeds the temperature span.</Typography>}
-              {check('Precise Mode', correction.precise, (c, v) => { c.settings.peltier.correction.precise = v; })}
+                  <Typography color="error" variant="body2">{t('methods:accessories.peltier.intervalExceedsSpan')}</Typography>}
+              {check(t('methods:accessories.peltier.preciseMode'), correction.precise, (c, v) => { c.settings.peltier.correction.precise = v; })}
               <Fields count={3}>
                 {(['rate', 'hold', 'wait'] as const).map(field => number({ id: 'correction-' + field,
-                  label: { rate: 'Rate', hold: 'Hold Time', wait: 'Wait Time' }[field], min: 0,
+                  label: {
+                    rate: t('methods:accessories.peltier.rate'),
+                    hold: t('methods:accessories.peltier.holdTime'),
+                    wait: t('methods:accessories.peltier.waitTime'),
+                  }[field], min: 0,
                   max: field === 'rate' ? undefined : 1000, unit: field === 'rate' ? '°C/min' : 'min',
                   value: correction[field], disabled: !correction.precise,
                   set: (c, v) => { c.settings.peltier.correction[field] = v; } }))}
               </Fields>
             </FormSectionCard>}
           </>}
-          {key === 'stirrer' && <FormSectionCard title="Speed">
-            <FormSegmented label="Stirrer Speed" value={stirrer.speed} disabled={disabled}
+          {key === 'stirrer' && <FormSectionCard title={t('methods:accessories.stirrer.cardSpeed')}>
+            <FormSegmented label={t('methods:accessories.stirrer.stirrerSpeed')} value={stirrer.speed} disabled={disabled}
               options={options(['Stop', 'Low', 'Medium', 'High'] as const)}
               onChange={v => change(c => { c.settings.stirrer.speed = v; })} />
           </FormSectionCard>}
@@ -285,14 +309,14 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
       </Stack>
     </Box>
     <Dialog open={resetCount > 0} onClose={() => confirmReset(0)} aria-labelledby="return-reset">
-      <DialogTitle id="return-reset">Reset return positions?</DialogTitle>
-      <DialogContent>Switching to Flush will reset custom return positions to Rinse Port for {resetCount} pending {resetCount === 1 ? 'sample' : 'samples'}.</DialogContent>
+      <DialogTitle id="return-reset">{t('methods:accessories.resetDialog.title')}</DialogTitle>
+      <DialogContent>{t('methods:accessories.resetDialog.body', { count: resetCount })}</DialogContent>
       <DialogActions>
-        <Button onClick={() => confirmReset(0)}>Cancel</Button>
+        <Button onClick={() => confirmReset(0)}>{t('common:actions.cancel')}</Button>
         <Button variant="contained" disabled={readOnly} onClick={() => {
           change(c => { c.settings.autoSampler.flush = true; });
           confirmReset(0);
-        }}>Reset Positions</Button>
+        }}>{t('methods:accessories.resetDialog.confirm')}</Button>
       </DialogActions>
     </Dialog>
   </Stack>;

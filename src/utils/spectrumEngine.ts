@@ -1,4 +1,5 @@
 import type { EChartsOption } from 'echarts';
+import { i18n } from '@/i18n';
 import type { MethodRecord, OrdinateType } from '@/schemas/methodSchema';
 import type {
   AbscissaUnit,
@@ -161,18 +162,7 @@ export interface ComputeSpectraOptions {
 }
 
 function formatCollectionOrdinateAxisName(ordinate: OrdinateType): string {
-  switch (ordinate) {
-    case 'Absorbance':
-      return 'Absorbance (A)';
-    case 'Transmittance':
-      return 'Transmittance (%T)';
-    case 'Reflectance':
-      return 'Reflectance (%R)';
-    case 'E1':
-      return 'Energy (E1)';
-    case 'E2':
-      return 'Energy (E2)';
-  }
+  return i18n.t(`common:chart.ordinateAxis.${ordinate}`);
 }
 
 export function generateReferenceCurve(
@@ -1578,7 +1568,7 @@ export function buildSpectrumChartOption(
         grid: { left: 62, right: 16, top: 38, bottom: 40 },
         xAxis: {
           type: 'value',
-          name: 'Wavelength (nm)',
+          name: i18n.t('common:chart.wavelengthNm'),
           nameLocation: 'middle',
           nameGap: 24,
           nameTextStyle: axisText,
@@ -1636,7 +1626,7 @@ export function buildSpectrumChartOption(
         label: {
           position: 'insideEndTop',
           distance: 4,
-          formatter: `Threshold ${mode.peakThreshold} ${mode.yUnit}`,
+          formatter: i18n.t('common:chart.thresholdLabel', { value: mode.peakThreshold, unit: mode.yUnit }),
           color: thresholdColor,
           fontSize: 11,
         },
@@ -1656,7 +1646,7 @@ export function buildSpectrumChartOption(
       const decRaw = decimateForChart(selectedEntry.raw);
       taskSeries.push({
         id: `raw::${selectedEntry.rowKey}`,
-        name: `${selectedEntry.label} (Raw)`,
+        name: i18n.t('common:chart.rawSuffix', { label: selectedEntry.label }),
         type: 'line',
         data: decRaw.map((p) => [p.x, p.y]),
         showSymbol: false,
@@ -1707,7 +1697,7 @@ export function buildSpectrumChartOption(
       if (peakPts.length > 0) {
         taskSeries.push({
           id: 'peaks::markers',
-          name: 'Peaks',
+          name: i18n.t('common:chart.peaks'),
           type: 'scatter',
           z: 8,
           data: peakPts.map(({ peak, index }) => ({
@@ -1733,7 +1723,7 @@ export function buildSpectrumChartOption(
       if (basePts.length > 0) {
         taskSeries.push({
           id: 'bases::markers',
-          name: 'Bases',
+          name: i18n.t('common:chart.bases'),
           type: 'scatter',
           symbol: 'diamond',
           z: 8,
@@ -1764,7 +1754,7 @@ export function buildSpectrumChartOption(
         );
         taskSeries.push({
           id: 'peaks::selected',
-          name: `Selected ${pk.kind}`,
+          name: i18n.t('common:chart.selectedFeature', { kind: pk.kind }),
           type: 'scatter',
           symbol: pk.kind === 'Base' ? 'diamond' : 'circle',
           data: [{ name: `peak:${pkIdx}`, value: [pk.x, pk.y] }],
@@ -1860,8 +1850,19 @@ export function buildSpectrumChartOption(
       animation: false,
       grid: { top: 16, left: 76, right: 26, bottom: 54 },
       tooltip: { trigger: 'item', renderMode: 'richText', backgroundColor: palette.surface, textStyle: axisText },
-      xAxis: { ...axis, type: 'value', name: ramp ? 'Time (min)' : 'Concentration (' + q.unit + ')', nameGap: 32 },
-      yAxis: { ...axis, type: 'value', scale: true, name: ramp ? 'Temperature (°C)' : 'Response', nameGap: 52 },
+      xAxis: {
+        ...axis,
+        type: 'value',
+        name: ramp ? i18n.t('common:chart.timeMin') : i18n.t('common:chart.concentration', { unit: q.unit }),
+        nameGap: 32,
+      },
+      yAxis: {
+        ...axis,
+        type: 'value',
+        scale: true,
+        name: ramp ? i18n.t('common:chart.temperatureC') : i18n.t('common:chart.response'),
+        nameGap: 52,
+      },
       series: [
         { type: 'line', data: mode.line, showSymbol: ramp, color: primaryCurve },
         { type: 'scatter', data: mode.points ?? [], color: baselineColor },
@@ -1933,7 +1934,7 @@ export function buildSpectrumChartOption(
         label: {
           position: 'insideEndTop',
           distance: 4,
-          formatter: `Switch ${dc.lampChangeOverWavelength} nm`,
+          formatter: i18n.t('common:chart.switchLabel', { wavelength: dc.lampChangeOverWavelength }),
           color: changeoverColor,
           fontSize: 11,
         },
@@ -1960,7 +1961,7 @@ export function buildSpectrumChartOption(
         label: {
           position: 'insideEndTop',
           distance: 4,
-          formatter: `Base ${q.basePoint1} nm`,
+          formatter: i18n.t('common:chart.baseLabel', { wavelength: q.basePoint1 }),
           color: baselineColor,
           fontSize: 11,
         },
@@ -1973,7 +1974,7 @@ export function buildSpectrumChartOption(
           label: {
             position: 'insideEndTop',
             distance: 4,
-            formatter: `B1 ${q.basePoint1} nm`,
+            formatter: i18n.t('common:chart.base1Label', { wavelength: q.basePoint1 }),
             color: baselineColor,
             fontSize: 11,
           },
@@ -1984,7 +1985,7 @@ export function buildSpectrumChartOption(
           label: {
             position: 'insideEndTop',
             distance: 4,
-            formatter: `B2 ${q.basePoint2} nm`,
+            formatter: i18n.t('common:chart.base2Label', { wavelength: q.basePoint2 }),
             color: baselineColor,
             fontSize: 11,
           },
@@ -2000,7 +2001,7 @@ export function buildSpectrumChartOption(
       label: {
         position: 'insideEndTop',
         distance: 4,
-        formatter: `Threshold ${peakThreshold} ${yUnit}`,
+        formatter: i18n.t('common:chart.thresholdLabel', { value: peakThreshold, unit: yUnit }),
         color: thresholdColor,
         fontSize: 11,
       },
@@ -2017,7 +2018,7 @@ export function buildSpectrumChartOption(
       label: {
         position: 'insideEndTop',
         distance: 4,
-        formatter: `Target ${activeMeta.normalizeTarget} ${yUnit}`,
+        formatter: i18n.t('common:chart.targetLabel', { value: activeMeta.normalizeTarget, unit: yUnit }),
         color: baselineColor,
         fontSize: 11,
       },
@@ -2036,7 +2037,7 @@ export function buildSpectrumChartOption(
   const series: EChartsOption['series'] = [];
   if (rawCompatible || mode !== 'processing') {
     series.push({
-      name: 'Raw Spectrum',
+      name: i18n.t('common:chart.rawSpectrum'),
       type: 'line',
       // Keep raw dashes visible where the preview curves coincide.
       z: mode === 'processing' ? 2 : 3,
@@ -2057,7 +2058,7 @@ export function buildSpectrumChartOption(
   ) {
     const displayRef = decimateForChart(activeMeta.referencePoints);
     series.push({
-      name: `Ref: ${activeMeta.referenceName ?? 'Spectrum'}`,
+      name: i18n.t('common:chart.refSeries', { name: activeMeta.referenceName ?? i18n.t('common:chart.spectrumFallback') }),
       type: 'line',
       data: displayRef.map((p) => [p.x, p.y]),
       showSymbol: false,
@@ -2068,7 +2069,7 @@ export function buildSpectrumChartOption(
   }
 
   series.push({
-    name: mode === 'processing' ? 'Processed Spectrum' : 'Reference Spectrum',
+    name: mode === 'processing' ? i18n.t('common:chart.processedSpectrum') : i18n.t('common:chart.referenceSpectrum'),
     type: 'line',
     data: displayProcessed.map((p) => [p.x, p.y]),
     showSymbol: false,
@@ -2090,7 +2091,7 @@ export function buildSpectrumChartOption(
     const basePoints = peaks.filter((p) => p.kind === 'Base' && !isHighlighted(p));
     if (peakPoints.length > 0) {
       series.push({
-        name: 'Peaks',
+        name: i18n.t('common:chart.peaks'),
         type: 'scatter',
         data: peakPoints.map((p) => [p.x, p.y]),
         symbolSize: spacing.chart.marker * 2,
@@ -2110,7 +2111,7 @@ export function buildSpectrumChartOption(
     }
     if (basePoints.length > 0) {
       series.push({
-        name: 'Bases',
+        name: i18n.t('common:chart.bases'),
         type: 'scatter',
         symbol: 'diamond',
         data: basePoints.map((p) => [p.x, p.y]),
@@ -2132,7 +2133,7 @@ export function buildSpectrumChartOption(
     if (options.highlightedPeak) {
       const pk = options.highlightedPeak;
       series.push({
-        name: `Selected ${pk.kind}`,
+        name: i18n.t('common:chart.selectedFeature', { kind: pk.kind }),
         type: 'scatter',
         symbol: pk.kind === 'Base' ? 'diamond' : 'circle',
         data: [[pk.x, pk.y]],
@@ -2157,7 +2158,7 @@ export function buildSpectrumChartOption(
     }
   }
 
-  const xAxisName = mode === 'processing' ? ABSCISSA_UNIT_LABELS[xUnit] : 'Wavelength (nm)';
+  const xAxisName = mode === 'processing' ? ABSCISSA_UNIT_LABELS[xUnit] : i18n.t('common:chart.wavelengthNm');
   const yAxisName =
     mode === 'processing'
       ? ORDINATE_UNIT_LABELS[yUnit]

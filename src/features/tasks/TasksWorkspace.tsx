@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import {
   Box,
@@ -45,6 +46,7 @@ function formatEpoch(ms?: number): string {
 }
 
 export default function TasksWorkspace() {
+  const { t } = useTranslation(['tasks', 'common']);
   const navigate = useNavigate();
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const tasks = useWorkbenchStore((s) => s.tasks);
@@ -60,9 +62,9 @@ export default function TasksWorkspace() {
   const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
 
   const runBlockReason = selfCheckRunning
-    ? 'Blocked while System Self-Check is running'
+    ? t('tasks:workspace.blockSelfCheck')
     : instrumentStateUnknown
-      ? 'Instrument state is unverified. Reconnect first.'
+      ? t('tasks:workspace.blockUnverified')
       : null;
 
   const selectTask = useWorkbenchStore((s) => s.selectTask);
@@ -135,11 +137,11 @@ export default function TasksWorkspace() {
         }}
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-          <PanelToggle side="left" name="task queue" open={panels.leftOpen} onToggle={panels.toggleLeft} />
+          <PanelToggle side="left" name={t('tasks:workspace.panelLeftName')} open={panels.leftOpen} onToggle={panels.toggleLeft} />
           <Typography variant="h2" noWrap sx={{ fontSize: 16 }}>
-            Tasks & Results
+            {t('tasks:workspace.title')}
           </Typography>
-          <span className="wb-pill tabular-nums">{tasks.length} tasks</span>
+          <span className="wb-pill tabular-nums">{t('tasks:workspace.taskCount', { count: tasks.length })}</span>
           <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
           <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
             <Box
@@ -170,7 +172,7 @@ export default function TasksWorkspace() {
               startIcon={<ExternalLink size={14} />}
               onClick={handleOpenSourceMethod}
             >
-              Open Method
+              {t('tasks:workspace.openMethod')}
             </Button>
           )}
 
@@ -181,11 +183,11 @@ export default function TasksWorkspace() {
               startIcon={<Square size={13} />}
               onClick={() => {
                 void abortTask(activeTask.id).then((ok) => {
-                  if (ok) notify(`Aborted "${activeTask.dto.name}"`, 'warning');
+                  if (ok) notify(t('tasks:workspace.abortedToast', { name: activeTask.dto.name }), 'warning');
                 });
               }}
             >
-              Abort Task
+              {t('tasks:workspace.abortTask')}
             </Button>
           )}
 
@@ -196,11 +198,11 @@ export default function TasksWorkspace() {
               startIcon={<CheckCircle2 size={13} />}
               onClick={() => {
                 void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Reviewed).then((ok) => {
-                  if (ok) notify(`Marked "${activeTask.dto.name}" as Reviewed`, 'success');
+                  if (ok) notify(t('tasks:workspace.reviewedToast', { name: activeTask.dto.name }), 'success');
                 });
               }}
             >
-              Review
+              {t('tasks:workspace.review')}
             </Button>
           )}
 
@@ -211,11 +213,11 @@ export default function TasksWorkspace() {
               startIcon={<ShieldCheck size={13} />}
               onClick={() => {
                 void updateTaskLifecycleStatus(activeTask.id, EnumTaskStatus.Approved).then((ok) => {
-                  if (ok) notify(`Marked "${activeTask.dto.name}" as Approved`, 'success');
+                  if (ok) notify(t('tasks:workspace.approvedToast', { name: activeTask.dto.name }), 'success');
                 });
               }}
             >
-              Approve
+              {t('tasks:workspace.approve')}
             </Button>
           )}
 
@@ -227,12 +229,12 @@ export default function TasksWorkspace() {
                 disabled={Boolean(runBlockReason)}
                 onClick={() => setRunDialogOpen(true)}
               >
-                Run Method
+                {t('tasks:workspace.runMethod')}
               </Button>
             </span>
           </Tooltip>
 
-          <PanelToggle side="right" name="execution dock" open={rightDockOpen} onToggle={() => setRightDockOpen(!rightDockOpen)} />
+          <PanelToggle side="right" name={t('tasks:workspace.panelRightName')} open={rightDockOpen} onToggle={() => setRightDockOpen(!rightDockOpen)} />
         </Stack>
       </Box>
 
@@ -271,7 +273,7 @@ export default function TasksWorkspace() {
                       borderBottom: '1px solid var(--wb-rule-header)',
                     }}
                   >
-                    <Typography variant="h3">Task Queue</Typography>
+                    <Typography variant="h3">{t('tasks:workspace.queueTitle')}</Typography>
                     <span className="wb-pill tabular-nums">{filteredTasks.length}</span>
                   </Box>
 
@@ -279,23 +281,23 @@ export default function TasksWorkspace() {
                     <FormInput
                       value={taskSearch}
                       onChange={(e) => setTaskSearch(e.target.value)}
-                      ariaLabel="Search tasks"
-                      placeholder="e.g., DNA_Purity"
+                      ariaLabel={t('tasks:workspace.searchAriaLabel')}
+                      placeholder={t('tasks:workspace.searchPlaceholder')}
                       startIcon={<Search size={14} aria-hidden="true" />}
                     />
                     <FormSelect<'ALL' | EnumTaskStatus>
                       value={taskStatusFilter}
-                      ariaLabel="Filter task status"
+                      ariaLabel={t('tasks:workspace.statusFilterAriaLabel')}
                       onChange={(val) => {
                         setTaskStatusFilter(val === 'ALL' ? 'ALL' : (Number(val) as EnumTaskStatus));
                       }}
                     >
-                      <MenuItem value="ALL">All Statuses</MenuItem>
-                      <MenuItem value={EnumTaskStatus.InProgress}>Running</MenuItem>
-                      <MenuItem value={EnumTaskStatus.Complete}>Complete</MenuItem>
-                      <MenuItem value={EnumTaskStatus.Reviewed}>Reviewed</MenuItem>
-                      <MenuItem value={EnumTaskStatus.Approved}>Approved</MenuItem>
-                      <MenuItem value={EnumTaskStatus.Aborted}>Aborted</MenuItem>
+                      <MenuItem value="ALL">{t('tasks:workspace.allStatuses')}</MenuItem>
+                      <MenuItem value={EnumTaskStatus.InProgress}>{t('common:taskStatus.InProgress')}</MenuItem>
+                      <MenuItem value={EnumTaskStatus.Complete}>{t('common:taskStatus.Complete')}</MenuItem>
+                      <MenuItem value={EnumTaskStatus.Reviewed}>{t('common:taskStatus.Reviewed')}</MenuItem>
+                      <MenuItem value={EnumTaskStatus.Approved}>{t('common:taskStatus.Approved')}</MenuItem>
+                      <MenuItem value={EnumTaskStatus.Aborted}>{t('common:taskStatus.Aborted')}</MenuItem>
                     </FormSelect>
                   </Stack>
 
@@ -303,11 +305,11 @@ export default function TasksWorkspace() {
                     {filteredTasks.length === 0 ? (
                       <Box sx={{ p: 2, textAlign: 'center' }}>
                         <Typography variant="body2" color="text.secondary">
-                          No matching tasks
+                          {t('tasks:workspace.noMatchingTasks')}
                         </Typography>
                       </Box>
                     ) : (
-                      <List dense disablePadding aria-label="Tasks list">
+                      <List dense disablePadding aria-label={t('tasks:workspace.tasksListAriaLabel')}>
                         {filteredTasks.map((task) => {
                           const selected = activeTask?.id === task.id;
                           return (
@@ -380,7 +382,7 @@ export default function TasksWorkspace() {
                                 className="tabular-nums"
                               >
                                 <Typography variant="caption" color="text.secondary">
-                                  {task.completedSamples}/{task.totalSamples} samples
+                                  {t('tasks:workspace.samplesProgress', { completed: task.completedSamples, total: task.totalSamples })}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" className="wb-mono">
                                   {formatEpoch(task.dto.updatedAt ?? task.dto.createdAt)}
@@ -417,10 +419,10 @@ export default function TasksWorkspace() {
                   sx={{ p: 3, textAlign: 'center', borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}
                 >
                   <Typography variant="body1" sx={{ fontWeight: 600, mb: 1.5 }}>
-                    No task selected
+                    {t('tasks:workspace.noTaskSelected')}
                   </Typography>
                   <Button variant="contained" startIcon={<Play size={14} />} onClick={() => setRunDialogOpen(true)}>
-                    Run Method
+                    {t('tasks:workspace.runMethod')}
                   </Button>
                 </Paper>
               ) : (
@@ -438,7 +440,7 @@ export default function TasksWorkspace() {
                   >
                     <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                        Task & Method
+                        {t('tasks:workspace.summary.taskAndMethod')}
                       </Typography>
                       <Typography variant="body2" noWrap sx={{ fontWeight: 600, mt: 0.25 }}>
                         {activeTask.dto.name}
@@ -446,52 +448,63 @@ export default function TasksWorkspace() {
                       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 0.5 }}>
                         <TaskStatusBadge status={activeTask.dto.status} />
                         <Typography variant="caption" color="text.secondary" noWrap>
-                          {activeTask.methodName} v{activeTask.methodVersion}
+                          {t('tasks:workspace.summary.methodVersion', { name: activeTask.methodName, version: activeTask.methodVersion })}
                         </Typography>
                       </Stack>
                     </Paper>
 
                     <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                        Instrument & Optics
+                        {t('tasks:workspace.summary.instrumentAndOptics')}
                       </Typography>
                       <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.25 }}>
                         {activeTask.instrumentSubType}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" className="tabular-nums">
-                        {activeTask.resultBundle.isDiscrete
-                          ? `${activeTask.resultBundle.wavelengths.join(', ')} nm`
-                          : `${activeTask.methodSnapshot.dataCollection.start}–${activeTask.methodSnapshot.dataCollection.end} nm`}{' '}
-                        · Slit {activeTask.methodSnapshot.dataCollection.slitWidth} nm
+                        {t('tasks:workspace.summary.slitSummary', {
+                          range: activeTask.resultBundle.isDiscrete
+                            ? `${activeTask.resultBundle.wavelengths.join(', ')} nm`
+                            : `${activeTask.methodSnapshot.dataCollection.start}–${activeTask.methodSnapshot.dataCollection.end} nm`,
+                          slitWidth: activeTask.methodSnapshot.dataCollection.slitWidth,
+                        })}
                       </Typography>
                     </Paper>
 
                     <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                        Temperature Probe
+                        {t('tasks:workspace.summary.temperatureProbe')}
                       </Typography>
                       <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.25 }} className="tabular-nums">
                         {activeTask.resultBundle.temperatureContext.enabled
                           ? `${activeTask.resultBundle.temperatureContext.controllerKind} · ${activeTask.resultBundle.peltierSnapshot?.blockTempC?.toFixed(2) ?? '—'} °C`
-                          : 'Ambient (Reserved)'}
+                          : t('tasks:workspace.summary.ambientReserved')}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" className="tabular-nums">
                         {activeTask.resultBundle.temperatureContext.enabled
-                          ? `Monitor: ${activeTask.resultBundle.temperatureContext.monitor} · Calc: ${activeTask.resultBundle.peltierSnapshot?.predictedTempC?.toFixed(2) ?? '—'} °C`
-                          : 'ActualTemp / CalcTemp ready'}
+                          ? t('tasks:workspace.summary.tempMonitorCalc', {
+                              monitor: activeTask.resultBundle.temperatureContext.monitor,
+                              calc: activeTask.resultBundle.peltierSnapshot?.predictedTempC?.toFixed(2) ?? '—',
+                            })
+                          : t('tasks:workspace.summary.tempColumnsReady')}
                       </Typography>
                     </Paper>
 
                     <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', bgcolor: 'var(--wb-surface)' }}>
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                        Acquisition & Equations
+                        {t('tasks:workspace.summary.acquisitionAndEquations')}
                       </Typography>
                       <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.25 }} className="tabular-nums">
-                        {activeTask.completedSamples}/{activeTask.totalSamples} samples · {activeTask.progress}%
+                        {t('tasks:workspace.summary.samplesPercent', {
+                          completed: activeTask.completedSamples,
+                          total: activeTask.totalSamples,
+                          progress: activeTask.progress,
+                        })}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" className="tabular-nums">
-                        {activeTask.resultBundle.routedEquations.all.length} routed equation(s) ·{' '}
-                        {activeTask.methodSnapshot.tableFormat.replicates} rep
+                        {t('tasks:workspace.summary.routedEquationsSummary', {
+                          count: activeTask.resultBundle.routedEquations.all.length,
+                          replicates: activeTask.methodSnapshot.tableFormat.replicates,
+                        })}
                       </Typography>
                     </Paper>
                   </Box>
@@ -540,7 +553,7 @@ export default function TasksWorkspace() {
                       variant="fullWidth"
                       value={rightDockTab}
                       onChange={(_, v: 'logs' | 'routing') => setRightDockTab(v)}
-                      aria-label="Task inspector tabs"
+                      aria-label={t('tasks:workspace.dock.tabsAriaLabel')}
                       sx={{
                         '& .MuiTab-root': {
                           minWidth: 0,
@@ -551,10 +564,10 @@ export default function TasksWorkspace() {
                         },
                       }}
                     >
-                      <Tab value="logs" label="Execution Log" />
+                      <Tab value="logs" label={t('tasks:workspace.dock.executionLog')} />
                       <Tab
                         value="routing"
-                        label={`Routing (${activeTask?.resultBundle.routedEquations.all.length ?? 0})`}
+                        label={t('tasks:workspace.dock.routingTab', { count: activeTask?.resultBundle.routedEquations.all.length ?? 0 })}
                       />
                     </Tabs>
                   </Box>
@@ -562,7 +575,7 @@ export default function TasksWorkspace() {
                   <Box sx={{ flex: 1, overflowY: 'auto', p: 'var(--wb-inset)' }}>
                     {!activeTask ? (
                       <Typography variant="body2" color="text.secondary">
-                        Select a task to inspect execution logs.
+                        {t('tasks:workspace.dock.selectTaskPrompt')}
                       </Typography>
                     ) : rightDockTab === 'logs' ? (
                       <Stack spacing={1.25}>
@@ -573,34 +586,34 @@ export default function TasksWorkspace() {
                           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.5 }}>
                             <Activity size={14} style={{ color: 'var(--wb-accent)' }} aria-hidden="true" />
                             <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                              Instrument Snapshot
+                              {t('tasks:workspace.dock.instrumentSnapshot')}
                             </Typography>
                           </Stack>
                           <Stack spacing={0.35} className="tabular-nums">
                             <Typography variant="caption" color="text.secondary">
-                              Model: <strong style={{ color: 'var(--wb-text)' }}>{activeTask.instrumentSubType}</strong>
+                              {t('tasks:workspace.dock.modelLabel')} <strong style={{ color: 'var(--wb-text)' }}>{activeTask.instrumentSubType}</strong>
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              Operator: <strong style={{ color: 'var(--wb-text)' }}>{activeTask.dto.createdBy}</strong>
+                              {t('tasks:workspace.dock.operatorLabel')} <strong style={{ color: 'var(--wb-text)' }}>{activeTask.dto.createdBy}</strong>
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              Lamps:{' '}
+                              {t('tasks:workspace.dock.lampsLabel')}{' '}
                               <strong style={{ color: 'var(--wb-text)' }}>
-                                {activeTask.methodSnapshot.dataCollection.isUVLamp ? 'UV' : ''}
+                                {activeTask.methodSnapshot.dataCollection.isUVLamp ? t('tasks:workspace.dock.lampUV') : ''}
                                 {activeTask.methodSnapshot.dataCollection.isUVLamp &&
                                 activeTask.methodSnapshot.dataCollection.isVisibleLamp
                                   ? ' + '
                                   : ''}
-                                {activeTask.methodSnapshot.dataCollection.isVisibleLamp ? 'Vis' : ''}
+                                {activeTask.methodSnapshot.dataCollection.isVisibleLamp ? t('tasks:workspace.dock.lampVis') : ''}
                               </strong>
                             </Typography>
                             {activeTask.resultBundle.peltierSnapshot && (
                               <Typography variant="caption" color="text.secondary">
-                                Peltier ({activeTask.resultBundle.peltierSnapshot.controllerKind}):{' '}
+                                {t('tasks:workspace.dock.peltierLabel', { kind: activeTask.resultBundle.peltierSnapshot.controllerKind })}{' '}
                                 <strong style={{ color: 'var(--wb-text)' }}>
-                                  Block {activeTask.resultBundle.peltierSnapshot.blockTempC?.toFixed(2)} °C
+                                  {t('tasks:workspace.dock.peltierBlock', { temp: activeTask.resultBundle.peltierSnapshot.blockTempC?.toFixed(2) ?? '—' })}
                                   {activeTask.resultBundle.peltierSnapshot.predictedTempC !== null
-                                    ? ` · Calc ${activeTask.resultBundle.peltierSnapshot.predictedTempC.toFixed(2)} °C`
+                                    ? t('tasks:workspace.dock.peltierCalcSuffix', { temp: activeTask.resultBundle.peltierSnapshot.predictedTempC.toFixed(2) })
                                     : ''}
                                 </strong>
                               </Typography>
@@ -608,7 +621,7 @@ export default function TasksWorkspace() {
                           </Stack>
                         </Paper>
 
-                        <Stack spacing={0.75} aria-label="Execution records">
+                        <Stack spacing={0.75} aria-label={t('tasks:workspace.dock.executionRecordsAriaLabel')}>
                           {activeTask.executionLogs.map((entry) => {
                             const dotClass =
                               entry.level === 'positive'
@@ -646,7 +659,7 @@ export default function TasksWorkspace() {
                       <Stack spacing={0.75}>
                         {activeTask.resultBundle.routedEquations.all.length === 0 ? (
                           <Typography variant="body2" color="text.secondary">
-                            No enabled equations routed for this task.
+                            {t('tasks:workspace.dock.noRoutedEquations')}
                           </Typography>
                         ) : (
                           activeTask.resultBundle.routedEquations.all.map((col) => (

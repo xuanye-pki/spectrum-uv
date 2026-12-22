@@ -25,9 +25,9 @@ import {
   Undo2,
   Unlock,
 } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   isMethodReadOnly,
-  METHOD_TYPES,
   type MethodRecord,
   type WorkbenchSection,
 } from '@/schemas/methodSchema';
@@ -54,6 +54,8 @@ interface MethodWorkbenchProps {
 }
 
 export function MethodWorkbench({ method }: MethodWorkbenchProps) {
+  const { t } = useTranslation('methods');
+  const { t: tCommon } = useTranslation('common');
   const requestedSection = useWorkbenchStore((s) => s.activeSection);
   const rightDockOpen = useWorkbenchStore((s) => s.rightDockOpen);
   const history = useWorkbenchStore((s) => s.history[method.id]);
@@ -77,19 +79,19 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   const instrumentStatus = useWorkbenchStore((s) => s.instrumentTelemetry.instrumentStatus);
 
   const acquisitionBlockReason = selfCheckRunning
-    ? 'Blocked while System Self-Check is running'
+    ? t('workbench.blocks.selfCheckRunning')
     : instrumentStateUnknown
-      ? 'Instrument state is unverified. Reconnect first.'
+      ? t('workbench.blocks.stateUnknown')
       : null;
 
   const autoZeroBlockReason = !connectedInstrumentId
-    ? 'Connect an instrument to run AutoZero'
+    ? t('workbench.blocks.connectForAutoZero')
     : selfCheckRunning
-      ? 'Blocked while System Self-Check is running'
+      ? t('workbench.blocks.selfCheckRunning')
       : instrumentStateUnknown
-        ? 'Instrument state is unverified. Reconnect first.'
+        ? t('workbench.blocks.stateUnknown')
         : instrumentStatus === 'Acquiring'
-          ? 'Blocked while acquisition is in progress'
+          ? t('workbench.blocks.acquiring')
           : null;
 
   const referenceSpectra = useWorkbenchStore((s) => s.referenceSpectra);
@@ -115,39 +117,46 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
   const enabledPostSteps = method.postProcessChain.filter((s) => s.enabled).length;
 
   const navGroups: Array<{
+    id: string;
     title: string;
     items: Array<{ id: WorkbenchSection; label: string; badge?: number }>;
   }> = [
     {
-      title: 'Samples & Sequence',
-      items: [{ id: 'sampleInfo', label: 'Sample Info', badge: method.samples.length }],
+      id: 'samples',
+      title: t('workbench.navGroups.samplesAndSequence'),
+      items: [{ id: 'sampleInfo', label: t('workbench.sections.sampleInfo'), badge: method.samples.length }],
     },
     {
-      title: 'Instrument & Acquisition',
+      id: 'acquisition',
+      title: t('workbench.navGroups.instrumentAndAcquisition'),
       items: [
-        { id: 'dataCollection', label: 'Data Collection' },
-        ...(method.methodType === 'ThermalDenaturation' ? [{ id: 'ramp' as const, label: 'Ramp' }] : []),
-        { id: 'accessories', label: 'Accessories', badge: enabledAccessories },
-        { id: 'corrections', label: 'Corrections' },
+        { id: 'dataCollection', label: t('workbench.sections.dataCollection') },
+        ...(method.methodType === 'ThermalDenaturation'
+          ? [{ id: 'ramp' as const, label: t('workbench.sections.ramp') }]
+          : []),
+        { id: 'accessories', label: t('workbench.sections.accessories'), badge: enabledAccessories },
+        { id: 'corrections', label: t('workbench.sections.corrections') },
       ],
     },
     {
-      title: 'Analysis & Processing',
+      id: 'analysis',
+      title: t('workbench.navGroups.analysisAndProcessing'),
       items: [
         ...(preTab ? [{ id: preTab.section, label: preTab.label, badge: enabledPreSteps }] : []),
-        ...(method.methodType === 'TimeDrive' ? [{ id: 'rate' as const, label: 'Rate' }] : []),
+        ...(method.methodType === 'TimeDrive' ? [{ id: 'rate' as const, label: t('workbench.sections.rate') }] : []),
         ...(isQuant
           ? [
-              { id: 'beerLawQuant' as const, label: "Beer's Law Quant" },
-              { id: 'calibration' as const, label: 'Calibration' },
+              { id: 'beerLawQuant' as const, label: t('workbench.sections.beerLawQuant') },
+              { id: 'calibration' as const, label: t('workbench.sections.calibration') },
             ]
           : []),
         ...(postTab ? [{ id: postTab.section, label: postTab.label, badge: enabledPostSteps }] : []),
       ],
     },
     {
-      title: 'Reporting',
-      items: [{ id: 'output', label: 'Output & Options' }],
+      id: 'reporting',
+      title: t('workbench.navGroups.reporting'),
+      items: [{ id: 'output', label: t('workbench.sections.output') }],
     },
   ];
 
@@ -156,52 +165,53 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
 
   const handleLock = () => {
     if (method.dirty) {
-      notify('Save unsaved changes before locking the method', 'warning');
+      notify(t('workbench.es.saveBeforeLock'), 'warning');
       return;
     }
     requestESign({
-      actionLabel: 'Lock Method',
-      description: `Locking "${method.name}" sets it to read-only controlled status for routine runs and QA review.`,
+      actionLabel: t('workbench.es.lockAction'),
+      description: t('workbench.es.lockDesc', { name: method.name }),
       onConfirm: (reason) => {
         updateActiveMethodStatus('Locked');
-        addAuditLog('LOCK_METHOD', method.name, reason || 'Locked with electronic signature');
-        notify(`"${method.name}" is now Locked (read-only)`, 'success');
+        addAuditLog('LOCK_METHOD', method.name, reason || t('workbench.es.lockAuditFallback'));
+        notify(t('workbench.es.lockSuccess', { name: method.name }), 'success');
       },
     });
   };
 
   const handleUnlock = () => {
+    const nextVersion = method.version + 1;
     requestESign({
-      actionLabel: 'Unlock Method',
-      description: `Unlocking "${method.name}" increments the revision to v${method.version + 1} and re-enables editing.`,
+      actionLabel: t('workbench.es.unlockAction'),
+      description: t('workbench.es.unlockDesc', { name: method.name, version: nextVersion }),
       onConfirm: (reason) => {
         updateActiveMethodStatus('Unlocked', true);
-        addAuditLog('UNLOCK_METHOD', `${method.name} v${method.version + 1}`, reason || 'Unlocked with electronic signature');
-        notify(`"${method.name}" unlocked as v${method.version + 1}`, 'success');
+        addAuditLog('UNLOCK_METHOD', `${method.name} v${nextVersion}`, reason || t('workbench.es.unlockAuditFallback'));
+        notify(t('workbench.es.unlockSuccess', { name: method.name, version: nextVersion }), 'success');
       },
     });
   };
 
   const handleReview = () => {
     requestESign({
-      actionLabel: 'Review Method',
-      description: `Confirm QA review electronic signature for "${method.name} v${method.version}".`,
+      actionLabel: t('workbench.es.reviewAction'),
+      description: t('workbench.es.reviewDesc', { name: method.name, version: method.version }),
       onConfirm: (reason) => {
         updateActiveMethodStatus('Reviewed');
-        addAuditLog('REVIEW_METHOD', method.name, reason || 'Reviewed via ES signature');
-        notify('Status updated to Reviewed', 'success');
+        addAuditLog('REVIEW_METHOD', method.name, reason || t('workbench.es.reviewAuditFallback'));
+        notify(t('workbench.es.reviewSuccess'), 'success');
       },
     });
   };
 
   const handleApprove = () => {
     requestESign({
-      actionLabel: 'Approve Method',
-      description: `Confirm final release approval for "${method.name} v${method.version}".`,
+      actionLabel: t('workbench.es.approveAction'),
+      description: t('workbench.es.approveDesc', { name: method.name, version: method.version }),
       onConfirm: (reason) => {
         updateActiveMethodStatus('Approved');
-        addAuditLog('APPROVE_METHOD', method.name, reason || 'Approved via ES signature');
-        notify('Status updated to Approved', 'success');
+        addAuditLog('APPROVE_METHOD', method.name, reason || t('workbench.es.approveAuditFallback'));
+        notify(t('workbench.es.approveSuccess'), 'success');
       },
     });
   };
@@ -218,21 +228,25 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
     if (!flush.ok || latestIssues.length > 0) {
       setRightDockOpen(true);
       setRightDockTab('validation');
-      notify(`Cannot start run: ${latestIssues.length} validation error(s) found`, 'error');
+      notify(t('workspace.validationBlocked', { count: latestIssues.length }), 'error');
       return;
     }
     void state.runMethodAsTask(latestMethod.id).then((res) => {
       if (!res.ok) {
-        notify(res.error ?? 'Failed to start acquisition', 'error');
+        notify(res.error ?? t('workspace.startFailed'), 'error');
         return;
       }
       notify(
-        `Running "${latestMethod.name}" on ${latestMethod.instrumentSubType} (${latestMethod.samples.length} samples)`,
+        t('workbench.run.runningWithSamples', {
+          name: latestMethod.name,
+          instrument: latestMethod.instrumentSubType,
+          count: latestMethod.samples.length,
+        }),
         'success',
         {
           actions: [
             {
-              label: 'Open Tasks',
+              label: t('workspace.openTasks'),
               to: '/tasks',
               onClick: () => {
                 if (res.taskId !== undefined) {
@@ -268,9 +282,9 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
         }}
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flex: '1 1 330px' }}>
-          <PanelToggle side="left" name="method sections" open={panels.leftOpen} onToggle={panels.toggleLeft} />
-          <Tooltip title="Back to Methods">
-            <IconButton aria-label="Back to Methods" onClick={() => setActiveTab('explorer')}>
+          <PanelToggle side="left" name={t('workbench.panelSectionsName')} open={panels.leftOpen} onToggle={panels.toggleLeft} />
+          <Tooltip title={t('workbench.backToMethods')}>
+            <IconButton aria-label={t('workbench.backToMethods')} onClick={() => setActiveTab('explorer')}>
               <ArrowLeft size={16} />
             </IconButton>
           </Tooltip>
@@ -281,17 +295,17 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             v{method.version}
           </Typography>
           <Typography variant="body2" noWrap sx={{ color: 'var(--wb-muted)', flexShrink: 0 }}>
-            {METHOD_TYPES.find(({ key }) => key === method.methodType)?.label ?? method.methodType}
+            {tCommon(`methodType.${method.methodType}`)}
           </Typography>
           <MethodStatusBadge status={method.status} />
         </Stack>
 
         <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', ml: 'auto', justifyContent: 'flex-end' }}>
-          <Tooltip title="Undo (Ctrl+Z)">
+          <Tooltip title={t('workbench.undoTooltip')}>
             <span>
               <Button
                 variant="text"
-                aria-label="Undo"
+                aria-label={t('workbench.undo')}
                 color="inherit"
                 disabled={readOnly || undoCount === 0}
                 onClick={undo}
@@ -306,11 +320,11 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
               </Button>
             </span>
           </Tooltip>
-          <Tooltip title="Redo (Ctrl+Y)">
+          <Tooltip title={t('workbench.redoTooltip')}>
             <span>
               <Button
                 variant="text"
-                aria-label="Redo"
+                aria-label={t('workbench.redo')}
                 color="inherit"
                 disabled={readOnly || redoCount === 0}
                 onClick={redo}
@@ -330,7 +344,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             disabled={readOnly}
             onClick={saveCurrentMethodDirect}
           >
-            Save draft
+            {t('workbench.saveDraft')}
           </Button>
           <Button
             variant="text"
@@ -338,7 +352,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             startIcon={<SaveAll size={14} />}
             onClick={() => openSaveDialog(true)}
           >
-            Save As
+            {t('workbench.saveAs')}
           </Button>
 
           {!readOnly ? (
@@ -348,7 +362,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
               startIcon={<Lock size={13} />}
               onClick={handleLock}
             >
-              Lock (ES)
+              {t('workbench.lockEs')}
             </Button>
           ) : (
             <>
@@ -358,16 +372,16 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                 startIcon={<Unlock size={13} />}
                 onClick={handleUnlock}
               >
-                Unlock
+                {t('workbench.unlock')}
               </Button>
               {method.status === 'Locked' && (
                 <Button variant="text" color="inherit" startIcon={<CheckCircle2 size={13} />} onClick={handleReview}>
-                  Review
+                  {t('workbench.review')}
                 </Button>
               )}
               {(method.status === 'Locked' || method.status === 'Reviewed') && (
                 <Button variant="text" color="success" startIcon={<ShieldCheck size={13} />} onClick={handleApprove}>
-                  Approve
+                  {t('workbench.approve')}
                 </Button>
               )}
             </>
@@ -383,7 +397,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                 disabled={Boolean(autoZeroBlockReason)}
                 onClick={() => void runAutoZero()}
               >
-                AutoZero
+                {t('workbench.autoZero')}
               </Button>
             </span>
           </Tooltip>
@@ -395,12 +409,12 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                 disabled={Boolean(acquisitionBlockReason)}
                 onClick={handleRun}
               >
-                Start acquisition (F5)
+                {t('workbench.startAcquisition')}
               </Button>
             </span>
           </Tooltip>
 
-          <PanelToggle side="right" name="inspector dock" open={rightDockOpen} onToggle={() => setRightDockOpen(!rightDockOpen)} />
+          <PanelToggle side="right" name={t('workbench.panelDockName')} open={rightDockOpen} onToggle={() => setRightDockOpen(!rightDockOpen)} />
         </Stack>
       </Box>
 
@@ -417,7 +431,12 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
             '& .MuiAlert-icon': { color: 'var(--wb-info)' },
           }}
         >
-          Read-only (<strong>{method.status}</strong>). Use Save As to copy or Unlock (ES) to revise.
+          <Trans
+            ns="methods"
+            i18nKey="workbench.readOnlyBanner"
+            values={{ status: tCommon(`methodStatus.${method.status}`) }}
+            components={{ status: <strong /> }}
+          />
         </Alert>
       )}
 
@@ -447,12 +466,12 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                       borderBottom: '1px solid var(--wb-rule-header)',
                     }}
                   >
-                    <Typography variant="h3">Method Sections</Typography>
+                    <Typography variant="h3">{t('workbench.methodSectionsHeading')}</Typography>
                   </Box>
                   <Box sx={{ flex: 1, p: 'var(--wb-inset)', overflowY: 'auto' }}>
                     <Stack spacing={1.5}>
                       {navGroups.map((group) => (
-                        <Box key={group.title}>
+                        <Box key={group.id}>
                           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, px: 1, display: 'block', mb: 0.5 }}>
                             {group.title}
                           </Typography>
@@ -499,7 +518,7 @@ export function MethodWorkbench({ method }: MethodWorkbenchProps) {
                                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                                     {secIssues > 0 && (
                                       <Box
-                                        title={`${secIssues} validation issue(s)`}
+                                        title={t('workbench.sectionIssuesTooltip', { count: secIssues })}
                                         sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'var(--wb-danger)' }}
                                       />
                                     )}

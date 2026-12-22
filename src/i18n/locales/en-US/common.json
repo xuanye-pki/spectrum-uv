@@ -1,0 +1,91 @@
+{
+  "actions": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "stay": "Stay",
+    "discardAndClose": "Discard & Close",
+    "verifyAndSign": "Verify & Sign",
+    "verifying": "Verifying…"
+  },
+  "notifications": {
+    "regionLabel": "Notifications",
+    "closeLabel": "Close notification",
+    "actionsAvailableSuffix": ". Actions available."
+  },
+  "panelToggle": {
+    "hide": "Hide {{name}}",
+    "show": "Show {{name}}"
+  },
+  "form": {
+    "aboutLabel": "About {{label}}",
+    "unitLabel": "{{label}} unit"
+  },
+  "chart": {
+    "wavelengthNm": "Wavelength (nm)",
+    "timeMin": "Time (min)",
+    "concentration": "Concentration ({{unit}})",
+    "temperatureC": "Temperature (°C)",
+    "response": "Response",
+    "ordinateAxis": {
+      "Absorbance": "Absorbance (A)",
+      "Transmittance": "Transmittance (%T)",
+      "Reflectance": "Reflectance (%R)",
+      "E1": "Energy (E1)",
+      "E2": "Energy (E2)"
+    },
+    "thresholdLabel": "Threshold {{value}} {{unit}}",
+    "targetLabel": "Target {{value}} {{unit}}",
+    "switchLabel": "Switch {{wavelength}} nm",
+    "baseLabel": "Base {{wavelength}} nm",
+    "base1Label": "B1 {{wavelength}} nm",
+    "base2Label": "B2 {{wavelength}} nm",
+    "rawSuffix": "{{label}} (Raw)",
+    "rawSpectrum": "Raw Spectrum",
+    "processedSpectrum": "Processed Spectrum",
+    "referenceSpectrum": "Reference Spectrum",
+    "refSeries": "Ref: {{name}}",
+    "spectrumFallback": "Spectrum",
+    "peaks": "Peaks",
+    "bases": "Bases",
+    "selectedFeature": "Selected {{kind}}"
+  },
+  "methodStatus": {
+    "Draft": "Draft",
+    "Unlocked": "Unlocked",
+    "Locked": "Locked",
+    "Reviewed": "Reviewed",
+    "Approved": "Approved"
+  },
+  "methodType": {
+    "Scan": "Scan",
+    "ScanningQuant": "Scanning Quant",
+    "WavelengthProgram": "Wavelength Program",
+    "WavelengthQuant": "Wavelength Quant",
+    "TimeDrive": "Time Drive",
+    "ThermalDenaturation": "Thermal Denaturation"
+  },
+  "taskStatus": {
+    "NotSpecified": "Queued",
+    "Pending": "Pending",
+    "InProgress": "Running",
+    "Complete": "Complete",
+    "Aborted": "Aborted",
+    "Cancel": "Canceled",
+    "Reviewed": "Reviewed",
+    "Approved": "Approved"
+  },
+  "auditTrailDialog": {
+    "title": "Method Audit Trail (ES)"
+  },
+  "eSignDialog": {
+    "title": "ES Electronic Signature · {{actionLabel}}",
+    "username": "Username",
+    "password": "Password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "reasonLabel": "Signature Reason / Audit Comment",
+    "reasonPlaceholder": "e.g., Validated per SOP and locked for routine testing",
+    "credentialsRequired": "Username and password are required.",
+    "verificationFailed": "Electronic signature verification failed."
+  }
+}

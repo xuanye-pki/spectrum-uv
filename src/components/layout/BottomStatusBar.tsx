@@ -1,4 +1,5 @@
 import { matchPath, useLocation } from 'react-router';
+import { Trans, useTranslation } from 'react-i18next';
 import { METHODS_PATH, modules } from '@/workbench/navigation/systemMenu';
 import { Box, Stack, Typography } from '@mui/material';
 import { ScrollText } from 'lucide-react';
@@ -6,6 +7,7 @@ import { isMethodReadOnly } from '@/schemas/methodSchema';
 import { getValidationIssuesWithPendingDraft, useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function BottomStatusBar() {
+  const { t } = useTranslation('shell');
   const { pathname } = useLocation();
   const current = modules.find(({ path }) => matchPath(path, pathname));
   const inMethods = current?.path === METHODS_PATH;
@@ -15,9 +17,9 @@ export function BottomStatusBar() {
   const instrumentStateUnknown = useWorkbenchStore((s) => s.instrumentStateUnknown);
   const selfCheckRunning = useWorkbenchStore((s) => s.selfCheckRunning);
   const statusLabel = instrumentStateUnknown
-    ? 'State Unverified'
+    ? t('statusBar.stateUnverified')
     : selfCheckRunning
-      ? 'Self-Check'
+      ? t('statusBar.selfCheck')
       : instrumentTelemetry.instrumentStatus;
   const statusDot = instrumentStateUnknown || selfCheckRunning
     ? 'warning'
@@ -39,7 +41,7 @@ export function BottomStatusBar() {
   return (
     <Box
       component="footer"
-      aria-label="Workbench Status"
+      aria-label={t('statusBar.ariaLabel')}
       sx={{
         height: 'var(--wb-status)',
         flexShrink: 0,
@@ -59,11 +61,15 @@ export function BottomStatusBar() {
         <Typography variant="body2" noWrap sx={{ color: 'inherit' }}>
           {activeMethod
             ? [
-                `${activeMethod.name} (v${activeMethod.version})`,
+                t('statusBar.methodVersion', { name: activeMethod.name, version: activeMethod.version }),
                 methodModel,
-                isMethodReadOnly(activeMethod) ? 'Read-only controlled' : 'Editing',
+                isMethodReadOnly(activeMethod) ? t('statusBar.readOnlyControlled') : t('statusBar.editing'),
               ].filter(Boolean).join(' · ')
-            : inMethods ? `Methods library · ${methods.length} methods` : current?.label}
+            : inMethods
+              ? t('statusBar.methodsLibraryCount', { count: methods.length })
+              : current
+                ? t(current.labelKey)
+                : undefined}
         </Typography>
         <Typography
           variant="body2"
@@ -72,14 +78,14 @@ export function BottomStatusBar() {
         >
           {activeMethod && !formatting
             ? selfCheckRunning || instrumentStateUnknown
-              ? 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar'
-              : 'Ctrl+S Save · Ctrl+Z / Ctrl+Y Undo/Redo · Ctrl+B Sidebar · F5 Start'
-            : 'Ctrl+B Sidebar'}
+              ? t('statusBar.shortcutsEditorNoStart')
+              : t('statusBar.shortcutsEditor')
+            : t('statusBar.shortcutsSidebarOnly')}
         </Typography>
       </Stack>
 
       <Stack direction="row" spacing={2} className="tabular-nums" sx={{ alignItems: 'center', flexShrink: 0 }}>
-        {formatting && <Typography variant="body2">Table preview mode</Typography>}
+        {formatting && <Typography variant="body2">{t('statusBar.tablePreviewMode')}</Typography>}
         {activeMethod && !formatting && (
           <>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
@@ -95,7 +101,7 @@ export function BottomStatusBar() {
                   fontWeight: 500,
                 }}
               >
-                {activeMethod.dirty ? 'Unsaved draft' : 'Saved'}
+                {activeMethod.dirty ? t('statusBar.unsavedDraft') : t('statusBar.saved')}
               </Typography>
             </Stack>
 
@@ -109,7 +115,19 @@ export function BottomStatusBar() {
                 variant="body2"
                 sx={{ color: issues.length > 0 ? 'var(--wb-danger)' : 'var(--wb-muted)' }}
               >
-                Validation issues: <Box component="strong" sx={{ color: issues.length > 0 ? 'var(--wb-danger)' : 'var(--wb-text)' }}>{issues.length}</Box>
+                <Trans
+                  ns="shell"
+                  i18nKey="statusBar.validationIssues"
+                  values={{ count: issues.length }}
+                  components={{
+                    count: (
+                      <Box
+                        component="strong"
+                        sx={{ color: issues.length > 0 ? 'var(--wb-danger)' : 'var(--wb-text)' }}
+                      />
+                    ),
+                  }}
+                />
               </Typography>
             </Stack>
           </>
@@ -133,14 +151,14 @@ export function BottomStatusBar() {
           }}
         >
           <ScrollText size={13} aria-hidden="true" />
-          <span>Audit trail ({auditLogs.length})</span>
+          <span>{t('statusBar.auditTrailCount', { count: auditLogs.length })}</span>
         </Box>
 
         <Stack
           direction="row"
           spacing={0.75}
           role="status"
-          aria-label="Instrument status"
+          aria-label={t('statusBar.instrumentStatusAriaLabel')}
           sx={{ alignItems: 'center', borderLeft: '1px solid var(--wb-rule-strong)', pl: 2, whiteSpace: 'nowrap' }}
         >
           <Box

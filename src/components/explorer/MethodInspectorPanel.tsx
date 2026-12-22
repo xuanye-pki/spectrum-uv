@@ -11,12 +11,13 @@ import {
   FolderInput,
   Star,
 } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import {
   displayDuration,
   formatWavelengths,
   getFolderPath,
   METHOD_FOLDERS,
-  METHOD_TYPES,
   validateMethodRecord,
   type MethodFolder,
   type MethodRecord,
@@ -35,60 +36,49 @@ interface MethodInspectorPanelProps {
   onMoveMethod?: (method: MethodRecord) => void;
 }
 
-const CALIBRATION_LABELS: Record<MethodRecord['quant']['calibrationType'], string> = {
-  MultiStandard: 'Multi-Standard',
-  SingleStandard: 'Single Standard',
-  Factor: 'Factor',
-  SlopeIntercept: 'Slope / Intercept',
-};
-
-const CORRECTION_TRIGGER_LABELS: Record<MethodRecord['correction']['collectionType'], string> = {
-  AlwaysTaskStart: 'Always at start',
-  AsRequiredTaskStart: 'As required',
-  Import: 'Imported',
-};
-
-function formatLampSummary(method: MethodRecord): string {
+function formatLampSummary(method: MethodRecord, t: TFunction<'methods'>): string {
   const { isUVLamp, isVisibleLamp, lampChangeOverWavelength } = method.dataCollection;
-  if (isUVLamp && isVisibleLamp) return `UV + Vis (switch ${lampChangeOverWavelength} nm)`;
-  if (isUVLamp) return 'UV (D2) only';
-  if (isVisibleLamp) return 'Visible (W) only';
-  return 'Disabled';
+  if (isUVLamp && isVisibleLamp) {
+    return t('inspector.lamps.uvAndVis', { wavelength: lampChangeOverWavelength });
+  }
+  if (isUVLamp) return t('inspector.lamps.uvOnly');
+  if (isVisibleLamp) return t('inspector.lamps.visOnly');
+  return t('inspector.disabled');
 }
 
-function formatBaselineSummary(method: MethodRecord): string {
+function formatBaselineSummary(method: MethodRecord, t: TFunction<'methods'>): string {
   const { use100Baseline, use0Baseline, collectionType } = method.correction;
   const parts: string[] = [];
   if (use100Baseline) parts.push('100%T/0A');
   if (use0Baseline) parts.push('0%T');
-  if (parts.length === 0) return 'None';
-  return `${parts.join(' + ')} · ${CORRECTION_TRIGGER_LABELS[collectionType]}`;
+  if (parts.length === 0) return t('inspector.none');
+  return `${parts.join(' + ')} · ${t(`inspector.correctionTriggers.${collectionType}`)}`;
 }
 
-function formatSampleBreakdown(method: MethodRecord): string {
+function formatSampleBreakdown(method: MethodRecord, t: TFunction<'methods'>): string {
   const total = method.samples.length;
-  if (total === 0) return '0 rows';
+  if (total === 0) return t('inspector.samples.empty');
   const counts = { Blank: 0, Standard: 0, Sample: 0, Control: 0 };
   for (const row of method.samples) {
     counts[row.type] += 1;
   }
   const segments: string[] = [];
-  if (counts.Blank > 0) segments.push(`${counts.Blank}\u00A0Blank`);
-  if (counts.Standard > 0) segments.push(`${counts.Standard}\u00A0Std`);
-  if (counts.Sample > 0) segments.push(`${counts.Sample}\u00A0Sample`);
-  if (counts.Control > 0) segments.push(`${counts.Control}\u00A0Ctrl`);
-  return `${total} total (${segments.join(' · ')})`;
+  if (counts.Blank > 0) segments.push(t('inspector.samples.blank', { count: counts.Blank }));
+  if (counts.Standard > 0) segments.push(t('inspector.samples.std', { count: counts.Standard }));
+  if (counts.Sample > 0) segments.push(t('inspector.samples.sample', { count: counts.Sample }));
+  if (counts.Control > 0) segments.push(t('inspector.samples.ctrl', { count: counts.Control }));
+  return t('inspector.samples.total', { total, breakdown: segments.join(' · ') });
 }
 
-function formatAccessoriesSummary(method: MethodRecord): string {
+function formatAccessoriesSummary(method: MethodRecord, t: TFunction<'methods'>): string {
   const acc = method.accessories;
   const enabled: string[] = [];
-  if (acc.cellChanger) enabled.push(`${acc.cellCount}+1 Cell Changer`);
-  if (acc.peltier) enabled.push(`Peltier (${acc.tempTarget.toFixed(1)} °C)`);
-  if (acc.autoSampler) enabled.push('AutoSampler');
-  if (acc.sipper) enabled.push('Sipper');
-  if (acc.stirrer) enabled.push('Stirrer');
-  return enabled.length > 0 ? enabled.join(', ') : 'None';
+  if (acc.cellChanger) enabled.push(t('inspector.accessories.cellChanger', { count: acc.cellCount }));
+  if (acc.peltier) enabled.push(t('inspector.accessories.peltier', { temp: acc.tempTarget.toFixed(1) }));
+  if (acc.autoSampler) enabled.push(t('inspector.accessories.autoSampler'));
+  if (acc.sipper) enabled.push(t('inspector.accessories.sipper'));
+  if (acc.stirrer) enabled.push(t('inspector.accessories.stirrer'));
+  return enabled.length > 0 ? enabled.join(', ') : t('inspector.none');
 }
 
 function SummaryRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -119,6 +109,8 @@ export function MethodInspectorPanel({
   onToggleFavorite,
   onMoveMethod,
 }: MethodInspectorPanelProps) {
+  const { t } = useTranslation('methods');
+  const { t: tCommon } = useTranslation('common');
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const recentlyMoved = Boolean(recentlyMovedLabel);
 
@@ -128,10 +120,7 @@ export function MethodInspectorPanel({
     [method, referenceSpectra]
   );
   const folderPath = useMemo(() => (method ? getFolderPath(method.folderId, folders) : ''), [method, folders]);
-  const methodTypeLabel = useMemo(
-    () => (method ? METHOD_TYPES.find((t) => t.key === method.methodType)?.label ?? method.methodType : ''),
-    [method]
-  );
+  const methodTypeLabel = method ? tCommon(`methodType.${method.methodType}`) : '';
 
   const handleCopyName = () => {
     if (!method) return;
@@ -174,7 +163,7 @@ export function MethodInspectorPanel({
         }}
       >
         <Typography variant="h3" component="h2" noWrap>
-          Method Inspector
+          {t('inspector.heading')}
         </Typography>
       </Box>
 
@@ -208,20 +197,20 @@ export function MethodInspectorPanel({
                   {method.name}
                 </Typography>
                 <Stack direction="row" spacing={0.25} sx={{ flexShrink: 0 }}>
-                  <Tooltip title={copiedId === method.id ? 'Copied' : 'Copy method name'}>
+                  <Tooltip title={copiedId === method.id ? t('inspector.copied') : t('inspector.copyMethodName')}>
                     <IconButton
                       size="small"
-                      aria-label="Copy method name"
+                      aria-label={t('inspector.copyMethodName')}
                       onClick={handleCopyName}
                       sx={{ width: 24, height: 24, color: copiedId === method.id ? 'var(--wb-good)' : 'var(--wb-muted)' }}
                     >
                       {copiedId === method.id ? <Check size={13} /> : <Copy size={13} />}
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title={method.isFavorited ? 'Remove from favorites' : 'Add to favorites'}>
+                  <Tooltip title={method.isFavorited ? t('inspector.removeFavorite') : t('inspector.addFavorite')}>
                     <IconButton
                       size="small"
-                      aria-label={method.isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+                      aria-label={method.isFavorited ? t('inspector.removeFavorite') : t('inspector.addFavorite')}
                       onClick={() => onToggleFavorite(method.id)}
                       sx={{ width: 24, height: 24, color: method.isFavorited ? 'var(--wb-warning)' : 'var(--wb-muted)' }}
                     >
@@ -249,7 +238,7 @@ export function MethodInspectorPanel({
                       bgcolor: 'var(--wb-warning-bg)',
                     }}
                   >
-                    Unsaved
+                    {t('inspector.unsaved')}
                   </Box>
                 )}
                 {issues.length === 0 ? (
@@ -269,7 +258,7 @@ export function MethodInspectorPanel({
                     }}
                   >
                     <CheckCircle2 size={11} aria-hidden="true" />
-                    Ready
+                    {t('inspector.ready')}
                   </Box>
                 ) : (
                   <Box
@@ -288,7 +277,7 @@ export function MethodInspectorPanel({
                     }}
                   >
                     <AlertCircle size={11} aria-hidden="true" />
-                    {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
+                    {t('inspector.issues', { count: issues.length })}
                   </Box>
                 )}
               </Stack>
@@ -363,10 +352,10 @@ export function MethodInspectorPanel({
                     </Box>
                   ) : (
                     onMoveMethod && (
-                      <Tooltip title="Move to folder">
+                      <Tooltip title={t('inspector.moveToFolderTooltip')}>
                         <IconButton
                           size="small"
-                          aria-label="Move method to folder"
+                          aria-label={t('inspector.moveToFolderAria')}
                           onClick={() => onMoveMethod(method)}
                           sx={{ width: 22, height: 22, color: 'var(--wb-muted)', flexShrink: 0 }}
                         >
@@ -391,7 +380,7 @@ export function MethodInspectorPanel({
                       </Typography>
                     </Tooltip>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.35 }}>
-                      Modified by {method.updatedBy}
+                      {t('inspector.modifiedBy', { user: method.updatedBy })}
                     </Typography>
                   </Box>
                 </Stack>
@@ -405,7 +394,7 @@ export function MethodInspectorPanel({
                 variant="body2"
                 sx={{ fontWeight: 600, pb: 0.5, mb: 0.75, borderBottom: '1px solid var(--wb-rule-subtle)' }}
               >
-                Acquisition Overview
+                {t('inspector.acquisitionOverview')}
               </Typography>
               <Box
                 className="tabular-nums"
@@ -415,61 +404,61 @@ export function MethodInspectorPanel({
                   gap: 'var(--wb-label-gap)',
                 }}
               >
-                <SummaryRow label="Method Type" value={methodTypeLabel} />
-                <SummaryRow label="Instrument" value={method.instrumentSubType} />
+                <SummaryRow label={t('inspector.labels.methodType')} value={methodTypeLabel} />
+                <SummaryRow label={t('inspector.labels.instrument')} value={method.instrumentSubType} />
 
                 {isDiscreteWavelength ? (
                   <>
                     <SummaryRow
-                      label="Wavelengths"
+                      label={t('inspector.labels.wavelengths')}
                       value={formatWavelengths(method.dataCollection.wavelengths)}
                     />
-                    <SummaryRow label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
-                    <SummaryRow label="Ordinate" value={method.dataCollection.ordinateType} />
+                    <SummaryRow label={t('inspector.labels.slitWidth')} value={`${method.dataCollection.slitWidth} nm`} />
+                    <SummaryRow label={t('inspector.labels.ordinate')} value={method.dataCollection.ordinateType} />
                     <SummaryRow
-                      label="Cycles"
-                      value={`${method.dataCollection.cycleCount} ${method.dataCollection.cycleCount === 1 ? 'cycle' : 'cycles'}`}
+                      label={t('inspector.labels.cycles')}
+                      value={t('inspector.cycles', { count: method.dataCollection.cycleCount })}
                     />
                   </>
                 ) : isTimeDrive ? (
                   <>
                     <SummaryRow
-                      label="Wavelength"
+                      label={t('inspector.labels.wavelength')}
                       value={formatWavelengths(method.dataCollection.wavelengths)}
                     />
                     <SummaryRow
-                      label="Schedule"
+                      label={t('inspector.labels.schedule')}
                       value={`${displayDuration(method.timeDrive)} ${method.timeDrive.unit} / ${method.timeDrive.interval} s`}
                     />
-                    <SummaryRow label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
-                    <SummaryRow label="Ordinate" value={method.dataCollection.ordinateType} />
+                    <SummaryRow label={t('inspector.labels.slitWidth')} value={`${method.dataCollection.slitWidth} nm`} />
+                    <SummaryRow label={t('inspector.labels.ordinate')} value={method.dataCollection.ordinateType} />
                   </>
                 ) : isThermal ? (
                   <>
                     <SummaryRow
-                      label="Wavelengths"
+                      label={t('inspector.labels.wavelengths')}
                       value={formatWavelengths(method.dataCollection.wavelengths)}
                     />
-                    <SummaryRow label="Final Temp" value={`${method.ramps.at(-1)?.end} °C`} />
-                    <SummaryRow label="Slit Width" value={`${method.dataCollection.slitWidth} nm`} />
-                    <SummaryRow label="Ordinate" value={method.dataCollection.ordinateType} />
+                    <SummaryRow label={t('inspector.labels.finalTemp')} value={`${method.ramps.at(-1)?.end} °C`} />
+                    <SummaryRow label={t('inspector.labels.slitWidth')} value={`${method.dataCollection.slitWidth} nm`} />
+                    <SummaryRow label={t('inspector.labels.ordinate')} value={method.dataCollection.ordinateType} />
                   </>
                 ) : (
                   <>
                     <SummaryRow
-                      label="Scan Range"
+                      label={t('inspector.labels.scanRange')}
                       value={`${method.dataCollection.start}–${method.dataCollection.end} nm`}
                     />
                     <SummaryRow
-                      label="Slit / Interval"
+                      label={t('inspector.labels.slitInterval')}
                       value={`${method.dataCollection.slitWidth} nm / ${method.dataCollection.interval} nm`}
                     />
-                    <SummaryRow label="Scan Speed" value={`${method.dataCollection.scanSpeed} nm/min`} />
-                    <SummaryRow label="Ordinate" value={method.dataCollection.ordinateType} />
+                    <SummaryRow label={t('inspector.labels.scanSpeed')} value={`${method.dataCollection.scanSpeed} nm/min`} />
+                    <SummaryRow label={t('inspector.labels.ordinate')} value={method.dataCollection.ordinateType} />
                   </>
                 )}
-                <SummaryRow label="Lamps" value={formatLampSummary(method)} />
-                <SummaryRow label="Baseline" value={formatBaselineSummary(method)} />
+                <SummaryRow label={t('inspector.labels.lamps')} value={formatLampSummary(method, t)} />
+                <SummaryRow label={t('inspector.labels.baseline')} value={formatBaselineSummary(method, t)} />
               </Box>
             </Box>
 
@@ -480,7 +469,7 @@ export function MethodInspectorPanel({
                 variant="body2"
                 sx={{ fontWeight: 600, pb: 0.5, mb: 0.75, borderBottom: '1px solid var(--wb-rule-subtle)' }}
               >
-                Analysis & Workflow
+                {t('inspector.analysisAndWorkflow')}
               </Typography>
               <Box
                 className="tabular-nums"
@@ -493,16 +482,16 @@ export function MethodInspectorPanel({
                 {isQuant && (
                   <>
                     <SummaryRow
-                      label="Analyte"
+                      label={t('inspector.labels.analyte')}
                       value={`${method.quant.componentName} (${method.quant.unit})`}
                     />
                     <SummaryRow
-                      label="Calibration"
-                      value={`${CALIBRATION_LABELS[method.quant.calibrationType]} · ${method.quant.curveType}`}
+                      label={t('inspector.labels.calibration')}
+                      value={`${t(`inspector.calibrationTypes.${method.quant.calibrationType}`)} · ${method.quant.curveType}`}
                     />
                     {method.quant.checkR2 && (
                       <SummaryRow
-                        label="QC Gate"
+                        label={t('inspector.labels.qcGate')}
                         value={
                           <Box component="span" sx={{ fontFamily: 'system-ui, "Segoe UI", sans-serif' }}>
                             R² ≥ {method.quant.r2Limit}
@@ -514,12 +503,12 @@ export function MethodInspectorPanel({
                   </>
                 )}
 
-                <SummaryRow label="Samples" value={formatSampleBreakdown(method)} />
-                <SummaryRow label="Accessories" value={formatAccessoriesSummary(method)} />
+                <SummaryRow label={t('inspector.labels.samples')} value={formatSampleBreakdown(method, t)} />
+                <SummaryRow label={t('inspector.labels.accessories')} value={formatAccessoriesSummary(method, t)} />
 
                 <SummaryRow
-                  label={`Processing (${activeProcessSteps.length} active)`}
-                  value={activeProcessSteps.length ? activeProcessSteps.map((step) => step.name).join(' · ') : 'None'}
+                  label={t('inspector.labels.processingActive', { count: activeProcessSteps.length })}
+                  value={activeProcessSteps.length ? activeProcessSteps.map((step) => step.name).join(' · ') : t('inspector.none')}
                 />
               </Box>
             </Box>
@@ -537,7 +526,7 @@ export function MethodInspectorPanel({
             }}
           >
             <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--wb-text)' }}>
-              No method selected
+              {t('inspector.noMethodSelected')}
             </Typography>
           </Stack>
         )}
@@ -572,10 +561,10 @@ export function MethodInspectorPanel({
               },
             }}
           >
-            Open Method
+            {t('inspector.openMethod')}
           </Button>
           <Button variant="outlined" onClick={() => onCloneMethod(method.id)}>
-            Clone
+            {t('inspector.clone')}
           </Button>
         </Box>
       )}

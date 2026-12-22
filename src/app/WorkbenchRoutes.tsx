@@ -1,6 +1,7 @@
 import { Activity, lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import { ESignDialog } from '@/components/dialogs/ESignDialog';
 import { AuditTrailWorkspace } from '@/features/audit-trail/AuditTrailWorkspace';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
@@ -13,14 +14,16 @@ const MethodsWorkspace = lazy(() => import('@/features/methods/MethodsWorkspace'
 const TasksWorkspace = lazy(() => import('@/features/tasks/TasksWorkspace'));
 
 function Workspace({ item }: { item: MenuItem }) {
+  const { t } = useTranslation('shell');
   if (item.path === '/instrument') return <InstrumentWorkspace />;
   if (item.path === METHODS_PATH) return <MethodsWorkspace />;
   if (item.path === '/tasks') return <TasksWorkspace />;
-  if (item.path === '/audit-trail') return <AuditTrailWorkspace title={item.title} />;
-  return <ModulePlaceholder title={item.title} />;
+  if (item.path === '/audit-trail') return <AuditTrailWorkspace title={t(item.titleKey)} />;
+  return <ModulePlaceholder title={t(item.titleKey)} />;
 }
 
 function Workbench({ current }: { current: MenuItem }) {
+  const { t } = useTranslation(['shell', 'common']);
   const [opened, setOpened] = useState([current]);
   const [pendingClose, setPendingClose] = useState<{
     items: MenuItem[];
@@ -63,15 +66,15 @@ function Workbench({ current }: { current: MenuItem }) {
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle>Unsaved Manual Changes</DialogTitle>
+        <DialogTitle>{t('shell:dialogs.unsavedManualChanges.title')}</DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2">
-            Discard unapplied Instrument Manual Control changes and close this tab?
+            {t('shell:dialogs.unsavedManualChanges.message')}
           </Typography>
         </DialogContent>
         <DialogActions>
           <Button variant="outlined" color="inherit" onClick={() => setPendingClose(null)}>
-            Stay
+            {t('common:actions.stay')}
           </Button>
           <Button
             variant="contained"
@@ -86,7 +89,7 @@ function Workbench({ current }: { current: MenuItem }) {
               });
             }}
           >
-            Discard &amp; Close
+            {t('common:actions.discardAndClose')}
           </Button>
         </DialogActions>
       </Dialog>

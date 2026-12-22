@@ -12,6 +12,7 @@ import {
   Typography,
 } from '@mui/material';
 import { FolderSearch, HelpCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { ValidationIssue } from '@/schemas/methodSchema';
 import {
   DISCRETE_FILTER_WIDTHS,
@@ -105,6 +106,7 @@ function DraftNumberInput({
   max,
   onCommit,
 }: DraftNumberInputProps) {
+  const { t } = useTranslation('methods');
   const formatted = value === null || !Number.isFinite(value) ? '' : String(value);
   const [draft, setDraft] = useState<string>(formatted);
   const [editing, setEditing] = useState(false);
@@ -125,26 +127,26 @@ function DraftNumberInput({
         onCommit(null);
         return;
       }
-      setDraftError('Value is required');
+      setDraftError(t('processing.params.validation.required'));
       return;
     }
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed)) {
-      setDraftError('Enter a valid number');
+      setDraftError(t('processing.params.validation.validNumber'));
       return;
     }
     const finalVal = integer ? Math.round(parsed) : parsed;
     if (integer && !Number.isInteger(parsed)) {
-      setDraftError('Enter a whole number');
+      setDraftError(t('processing.params.validation.wholeNumber'));
       return;
     }
     if (min !== undefined && finalVal < min) {
-      setDraftError(`Must be at least ${min}`);
+      setDraftError(t('processing.params.validation.min', { min }));
       onCommit(finalVal);
       return;
     }
     if (max !== undefined && finalVal > max) {
-      setDraftError(`Must be at most ${max}`);
+      setDraftError(t('processing.params.validation.max', { max }));
       onCommit(finalVal);
       return;
     }
@@ -207,8 +209,26 @@ export function ProcessingStepParams({
   issues = [],
   onUpdate,
 }: ProcessingStepParamsProps) {
+  const { t } = useTranslation('methods');
   const [peakTab, setPeakTab] = useState<'detection' | 'formatting'>('detection');
   const [refDialogOpen, setRefDialogOpen] = useState(false);
+
+  const smoothAlgoOptions: Array<{ value: SmoothAlgorithm; label: string }> = [
+    { value: 'BlockAverage', label: t('processing.params.smooth.blockAverage') },
+    { value: 'Triangular', label: t('processing.params.smooth.triangular') },
+    { value: 'SavitzkyGolay', label: t('processing.params.smooth.savitzkyGolay') },
+  ];
+
+  const arithmeticOperators: Array<{ value: ArithmeticOperator; label: string }> = [
+    { value: '+', label: t('processing.params.arithmetic.opAdd') },
+    { value: '-', label: t('processing.params.arithmetic.opSub') },
+    { value: '*', label: t('processing.params.arithmetic.opMul') },
+    { value: '/', label: t('processing.params.arithmetic.opDiv') },
+    { value: 'log', label: t('processing.params.arithmetic.opLog') },
+    { value: 'ln', label: t('processing.params.arithmetic.opLn') },
+    { value: 'sqr', label: t('processing.params.arithmetic.opSqr') },
+    { value: 'sqrt', label: t('processing.params.arithmetic.opSqrt') },
+  ];
 
   const xShort = ABSCISSA_SHORT_UNIT[ctx.xUnit];
   const [minX, maxX] = ctx.xRange;
@@ -224,10 +244,10 @@ export function ProcessingStepParams({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <FormSelect<SmoothAlgorithm>
           id={`proc-${step.id}-smoothType`}
-          label="Smoothing Algorithm"
+          label={t('processing.params.smooth.algorithm')}
           disabled={readOnly}
           value={p.smoothType}
-          options={SMOOTH_ALGO_OPTIONS}
+          options={smoothAlgoOptions}
           onChange={(val) =>
             onUpdate((s) => {
               if (s.type === 'Smooth') s.params.smoothType = val;
@@ -236,7 +256,7 @@ export function ProcessingStepParams({
         />
 
         <FormSegmented<number>
-          label="Window Width (pts)"
+          label={t('processing.params.smooth.windowWidth')}
           numeric
           disabled={readOnly}
           value={p.width}
@@ -249,7 +269,7 @@ export function ProcessingStepParams({
         />
 
         <FormSwitchRow
-          label="Smooth over range"
+          label={t('processing.params.smooth.overRange')}
           checked={p.overRange}
           disabled={readOnly}
           onChange={(checked) =>
@@ -263,7 +283,7 @@ export function ProcessingStepParams({
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
             <DraftNumberInput
               id={`proc-${step.id}-start`}
-              label="Start"
+              label={t('processing.params.smooth.start')}
               unit={xShort}
               hint={`${minX} – ${maxX}`}
               disabled={readOnly}
@@ -278,7 +298,7 @@ export function ProcessingStepParams({
             />
             <DraftNumberInput
               id={`proc-${step.id}-end`}
-              label="End"
+              label={t('processing.params.smooth.end')}
               unit={xShort}
               hint={`${minX} – ${maxX}`}
               disabled={readOnly}
@@ -302,14 +322,14 @@ export function ProcessingStepParams({
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <FormSegmented<1 | 2 | 3 | 4>
-          label="Derivative Order"
+          label={t('processing.params.derivative.order')}
           disabled={readOnly}
           value={p.order}
           options={[
-            { value: 1, label: '1st' },
-            { value: 2, label: '2nd' },
-            { value: 3, label: '3rd' },
-            { value: 4, label: '4th' },
+            { value: 1, label: t('processing.params.derivative.order1') },
+            { value: 2, label: t('processing.params.derivative.order2') },
+            { value: 3, label: t('processing.params.derivative.order3') },
+            { value: 4, label: t('processing.params.derivative.order4') },
           ]}
           onChange={(val) =>
             onUpdate((s) => {
@@ -319,7 +339,7 @@ export function ProcessingStepParams({
         />
 
         <FormSegmented<number>
-          label="Window Width (pts)"
+          label={t('processing.params.derivative.windowWidth')}
           numeric
           disabled={readOnly}
           value={p.width}
@@ -340,7 +360,7 @@ export function ProcessingStepParams({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <DraftNumberInput
           id={`proc-${step.id}-value`}
-          label="Normalize To"
+          label={t('processing.params.normalize.normalizeTo')}
           min={0.001}
           max={100}
           unit={ctx.yUnit}
@@ -357,12 +377,12 @@ export function ProcessingStepParams({
         />
 
         <FormSegmented<NormalizeFlag>
-          label="Normalize On"
+          label={t('processing.params.normalize.normalizeOn')}
           disabled={readOnly}
           value={p.flag}
           options={[
-            { value: 'MaximumOrdinate', label: 'Max in Range' },
-            { value: 'AbscissaPoint', label: 'Abscissa Point' },
+            { value: 'MaximumOrdinate', label: t('processing.params.normalize.maxInRange') },
+            { value: 'AbscissaPoint', label: t('processing.params.normalize.abscissaPoint') },
           ]}
           onChange={(val) =>
             onUpdate((s) => {
@@ -375,7 +395,7 @@ export function ProcessingStepParams({
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
             <DraftNumberInput
               id={`proc-${step.id}-start`}
-              label="Range Start"
+              label={t('processing.params.normalize.rangeStart')}
               unit={xShort}
               hint={`${minX} – ${maxX}`}
               disabled={readOnly}
@@ -390,7 +410,7 @@ export function ProcessingStepParams({
             />
             <DraftNumberInput
               id={`proc-${step.id}-end`}
-              label="Range End"
+              label={t('processing.params.normalize.rangeEnd')}
               unit={xShort}
               hint={`${minX} – ${maxX}`}
               disabled={readOnly}
@@ -407,7 +427,7 @@ export function ProcessingStepParams({
         ) : (
           <DraftNumberInput
             id={`proc-${step.id}-abscissaPoint`}
-            label="Abscissa Position"
+            label={t('processing.params.normalize.abscissaPosition')}
             unit={xShort}
             hint={`${minX} – ${maxX}`}
             disabled={readOnly}
@@ -423,13 +443,13 @@ export function ProcessingStepParams({
         )}
 
         <FormSegmented<NormalizeZeroPoint>
-          label="Zero Point"
+          label={t('processing.params.normalize.zeroPoint')}
           disabled={readOnly}
           value={p.zeroPoint}
           options={[
-            { value: 'Off', label: 'Off' },
-            { value: 'Autozero', label: 'Auto (Min)' },
-            { value: 'Manualzero', label: 'Manual' },
+            { value: 'Off', label: t('processing.params.normalize.zeroOff') },
+            { value: 'Autozero', label: t('processing.params.normalize.zeroAuto') },
+            { value: 'Manualzero', label: t('processing.params.normalize.zeroManual') },
           ]}
           onChange={(val) =>
             onUpdate((s) => {
@@ -441,7 +461,7 @@ export function ProcessingStepParams({
         {p.zeroPoint === 'Manualzero' && (
           <DraftNumberInput
             id={`proc-${step.id}-manualVal`}
-            label="Manual Zero Position"
+            label={t('processing.params.normalize.manualZeroPosition')}
             unit={xShort}
             hint={`${minX} – ${maxX}`}
             disabled={readOnly}
@@ -467,10 +487,10 @@ export function ProcessingStepParams({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <FormSelect<ArithmeticOperator>
           id={`proc-${step.id}-operator`}
-          label="Operator"
+          label={t('processing.params.arithmetic.operator')}
           disabled={readOnly}
           value={p.operator}
-          options={ARITHMETIC_OPERATORS}
+          options={arithmeticOperators}
           onChange={(val) =>
             onUpdate((s) => {
               if (s.type !== 'Arithmetic') return;
@@ -491,12 +511,12 @@ export function ProcessingStepParams({
         {!isUnary && (
           <>
             <FormSegmented<'constant' | 'spectrum'>
-              label="Operand Source"
+              label={t('processing.params.arithmetic.operandSource')}
               disabled={readOnly}
               value={p.hasParameter ? 'constant' : 'spectrum'}
               options={[
-                { value: 'constant', label: 'Constant' },
-                { value: 'spectrum', label: 'Reference Spectrum' },
+                { value: 'constant', label: t('processing.params.arithmetic.constant') },
+                { value: 'spectrum', label: t('processing.params.arithmetic.referenceSpectrum') },
               ]}
               onChange={(mode) =>
                 onUpdate((s) => {
@@ -517,9 +537,9 @@ export function ProcessingStepParams({
             {p.hasParameter ? (
               <DraftNumberInput
                 id={`proc-${step.id}-parameter`}
-                label="Constant Value"
+                label={t('processing.params.arithmetic.constantValue')}
                 nullable
-                hint="±0.000001 to ±10000 (non-zero)"
+                hint={t('processing.params.arithmetic.constantHint')}
                 disabled={readOnly}
                 value={p.parameter}
                 externalError={issueFor('parameter')}
@@ -530,17 +550,17 @@ export function ProcessingStepParams({
                 }
               />
             ) : (
-              <FormField label="Reference Spectrum" disabled={readOnly} error={refError ?? false}>
+              <FormField label={t('processing.params.arithmetic.referenceSpectrum')} disabled={readOnly} error={refError ?? false}>
                 <Stack direction="row" spacing={0.75}>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <FormInput
                       id={`proc-${step.id}-reference`}
-                      ariaLabel="Reference spectrum"
+                      ariaLabel={t('processing.params.arithmetic.referenceAria')}
                       disabled
                       error={Boolean(refError)}
                       value={p.referenceName}
                       onChange={() => {}}
-                      placeholder="No spectrum selected"
+                      placeholder={t('processing.params.arithmetic.noSpectrumSelected')}
                     />
                   </Box>
                   <Button
@@ -550,7 +570,7 @@ export function ProcessingStepParams({
                     startIcon={<FolderSearch size={14} />}
                     onClick={() => setRefDialogOpen(true)}
                   >
-                    {refError && p.referenceName ? 'Re-select' : 'Browse'}
+                    {refError && p.referenceName ? t('processing.params.arithmetic.reselect') : t('processing.params.arithmetic.browse')}
                   </Button>
                 </Stack>
               </FormField>
@@ -583,17 +603,17 @@ export function ProcessingStepParams({
     const refError = issueFor('reference');
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
-        <FormField label="Spectrum to Subtract" required disabled={readOnly} error={refError ?? false}>
+        <FormField label={t('processing.params.difference.spectrumToSubtract')} required disabled={readOnly} error={refError ?? false}>
           <Stack direction="row" spacing={0.75}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <FormInput
                 id={`proc-${step.id}-reference`}
-                ariaLabel="Spectrum to subtract"
+                ariaLabel={t('processing.params.difference.spectrumToSubtractAria')}
                 disabled
                 error={Boolean(refError)}
                 value={p.referenceName}
                 onChange={() => {}}
-                placeholder="No spectrum selected"
+                placeholder={t('processing.params.arithmetic.noSpectrumSelected')}
               />
             </Box>
             <Button
@@ -603,18 +623,18 @@ export function ProcessingStepParams({
               startIcon={<FolderSearch size={14} />}
               onClick={() => setRefDialogOpen(true)}
             >
-              {refError && p.referenceName ? 'Re-select' : 'Browse'}
+              {refError && p.referenceName ? t('processing.params.arithmetic.reselect') : t('processing.params.arithmetic.browse')}
             </Button>
           </Stack>
         </FormField>
 
         <FormSegmented<'auto' | 'manual'>
-          label="Subtraction Factor"
+          label={t('processing.params.difference.subtractionFactor')}
           disabled={readOnly}
           value={p.autoFactor ? 'auto' : 'manual'}
           options={[
-            { value: 'auto', label: 'Automatic' },
-            { value: 'manual', label: 'Manual' },
+            { value: 'auto', label: t('processing.params.difference.automatic') },
+            { value: 'manual', label: t('processing.params.difference.manual') },
           ]}
           onChange={(mode) =>
             onUpdate((s) => {
@@ -630,7 +650,7 @@ export function ProcessingStepParams({
         {!p.autoFactor && (
           <DraftNumberInput
             id={`proc-${step.id}-factor`}
-            label="Manual Factor"
+            label={t('processing.params.difference.manualFactor')}
             nullable
             min={0.0001}
             max={10000}
@@ -671,7 +691,7 @@ export function ProcessingStepParams({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <FormSelect<AbscissaUnit>
           id={`proc-${step.id}-abscissa`}
-          label="Target Abscissa Unit"
+          label={t('processing.params.convertX.targetUnit')}
           disabled={readOnly}
           value={p.abscissa}
           error={issueFor('abscissa') ?? false}
@@ -688,7 +708,7 @@ export function ProcessingStepParams({
 
         <DraftNumberInput
           id={`proc-${step.id}-delta`}
-          label="Data Interval"
+          label={t('processing.params.convertX.dataInterval')}
           min={0.0001}
           max={10000}
           unit={ABSCISSA_SHORT_UNIT[p.abscissa]}
@@ -714,10 +734,10 @@ export function ProcessingStepParams({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
           <Typography variant="caption" color="text.secondary">
-            Upstream ordinate: <strong>{ORDINATE_UNIT_LABELS[ctx.yUnit]}</strong>
+            {t('processing.params.convertY.upstreamOrdinate')} <strong>{ORDINATE_UNIT_LABELS[ctx.yUnit]}</strong>
           </Typography>
-          <Tooltip title="Allowed target units depend on the physical ordinate entering this step (A/%T or %R/K-M/log(1/R)).">
-            <IconButton size="small" aria-label="Convert Y compatibility" sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
+          <Tooltip title={t('processing.params.convertY.compatibilityTooltip')}>
+            <IconButton size="small" aria-label={t('processing.params.convertY.compatibilityAria')} sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
               <HelpCircle size={13} />
             </IconButton>
           </Tooltip>
@@ -725,7 +745,7 @@ export function ProcessingStepParams({
 
         <FormSelect<ProcessOrdinateUnit>
           id={`proc-${step.id}-ordinate`}
-          label="Target Ordinate Unit"
+          label={t('processing.params.convertY.targetUnit')}
           disabled={readOnly}
           value={p.ordinate}
           error={issueFor('ordinate') ?? false}
@@ -751,7 +771,7 @@ export function ProcessingStepParams({
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
           <DraftNumberInput
             id={`proc-${step.id}-start`}
-            label="Start"
+            label={t('processing.params.interpolate.start')}
             unit={xShort}
             hint={`${minX} – ${maxX}`}
             disabled={readOnly}
@@ -766,7 +786,7 @@ export function ProcessingStepParams({
           />
           <DraftNumberInput
             id={`proc-${step.id}-end`}
-            label="End"
+            label={t('processing.params.interpolate.end')}
             unit={xShort}
             hint={`${minX} – ${maxX}`}
             disabled={readOnly}
@@ -783,7 +803,7 @@ export function ProcessingStepParams({
 
         <DraftNumberInput
           id={`proc-${step.id}-delta`}
-          label="Data Interval"
+          label={t('processing.params.interpolate.dataInterval')}
           min={0.01}
           max={1000}
           unit={xShort}
@@ -827,15 +847,15 @@ export function ProcessingStepParams({
           '& .MuiTab-root': { minHeight: 30, py: 0.25, px: 1.25, fontSize: 12 },
         }}
       >
-        <Tab value="detection" label="Detection" />
-        <Tab value="formatting" label="Formatting" />
+        <Tab value="detection" label={t('processing.params.peakTable.tabDetection')} />
+        <Tab value="formatting" label={t('processing.params.peakTable.tabFormatting')} />
       </Tabs>
 
       {peakTab === 'detection' ? (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
           <DraftNumberInput
             id={`proc-${step.id}-threshold`}
-            label="Threshold"
+            label={t('processing.params.peakTable.threshold')}
             min={thMin}
             max={thMax}
             unit={ctx.yUnit}
@@ -856,7 +876,7 @@ export function ProcessingStepParams({
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
             <DraftNumberInput
               id={`proc-${step.id}-start`}
-              label="Start"
+              label={t('processing.params.peakTable.start')}
               unit={xShort}
               hint={`${minX} – ${maxX}`}
               disabled={readOnly}
@@ -871,7 +891,7 @@ export function ProcessingStepParams({
             />
             <DraftNumberInput
               id={`proc-${step.id}-end`}
-              label="End"
+              label={t('processing.params.peakTable.end')}
               unit={xShort}
               hint={`${minX} – ${maxX}`}
               disabled={readOnly}
@@ -886,7 +906,7 @@ export function ProcessingStepParams({
             />
           </Box>
 
-          <FormField label="Find Features" disabled={readOnly} error={issueFor('peaks') ?? false}>
+          <FormField label={t('processing.params.peakTable.findFeatures')} disabled={readOnly} error={issueFor('peaks') ?? false}>
             <Stack direction="row" spacing={2}>
               <FormControlLabel
                 control={
@@ -901,7 +921,7 @@ export function ProcessingStepParams({
                     }
                   />
                 }
-                label="Peaks"
+                label={t('processing.params.peakTable.peaks')}
               />
               <FormControlLabel
                 control={
@@ -915,7 +935,7 @@ export function ProcessingStepParams({
                     }
                   />
                 }
-                label="Bases (Valleys)"
+                label={t('processing.params.peakTable.bases')}
               />
             </Stack>
           </FormField>
@@ -932,16 +952,16 @@ export function ProcessingStepParams({
                 }
               />
             }
-            label="Return actual data point (disable interpolation)"
+            label={t('processing.params.peakTable.actualDataPoint')}
           />
 
           <FormSegmented<PeakDisplayType>
-            label="Display Mode"
+            label={t('processing.params.peakTable.displayMode')}
             disabled={readOnly}
             value={p.displayType}
             options={[
-              { value: 'AllPeaks', label: 'All Peaks' },
-              { value: 'TopX', label: 'Top X' },
+              { value: 'AllPeaks', label: t('processing.params.peakTable.allPeaks') },
+              { value: 'TopX', label: t('processing.params.peakTable.topX') },
             ]}
             onChange={(val) =>
               onUpdate((s) => {
@@ -953,7 +973,7 @@ export function ProcessingStepParams({
           {p.displayType === 'TopX' && (
             <DraftNumberInput
               id={`proc-${step.id}-topXPeaks`}
-              label="Top X Count"
+              label={t('processing.params.peakTable.topXCount')}
               integer
               min={1}
               max={199}
@@ -973,17 +993,21 @@ export function ProcessingStepParams({
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
           <FormSegmented<DecimalFormat['mode']>
-            label={`Abscissa Precision (${xShort})`}
+            label={t('processing.params.peakTable.abscissaPrecision', { unit: xShort })}
             disabled={readOnly}
             value={p.abscissaDS.mode}
             options={[
-              { value: 'SignificantFigure', label: 'Sig Figs' },
-              { value: 'DecimalPlace', label: 'Decimal Places' },
+              { value: 'SignificantFigure', label: t('processing.params.peakTable.sigFigs') },
+              { value: 'DecimalPlace', label: t('processing.params.peakTable.decimalPlaces') },
             ]}
             onChange={(mode) => updateDecimal('abscissaDS', { mode })}
           />
           <FormSelect<number>
-            label={p.abscissaDS.mode === 'SignificantFigure' ? 'Abscissa Significant Figures' : 'Abscissa Decimal Places'}
+            label={
+              p.abscissaDS.mode === 'SignificantFigure'
+                ? t('processing.params.peakTable.abscissaSigFigs')
+                : t('processing.params.peakTable.abscissaDecPlaces')
+            }
             numeric
             disabled={readOnly}
             value={
@@ -1001,17 +1025,21 @@ export function ProcessingStepParams({
           />
 
           <FormSegmented<DecimalFormat['mode']>
-            label={`Ordinate Precision (${ctx.yUnit})`}
+            label={t('processing.params.peakTable.ordinatePrecision', { unit: ctx.yUnit })}
             disabled={readOnly}
             value={p.ordinateDS.mode}
             options={[
-              { value: 'SignificantFigure', label: 'Sig Figs' },
-              { value: 'DecimalPlace', label: 'Decimal Places' },
+              { value: 'SignificantFigure', label: t('processing.params.peakTable.sigFigs') },
+              { value: 'DecimalPlace', label: t('processing.params.peakTable.decimalPlaces') },
             ]}
             onChange={(mode) => updateDecimal('ordinateDS', { mode })}
           />
           <FormSelect<number>
-            label={p.ordinateDS.mode === 'SignificantFigure' ? 'Ordinate Significant Figures' : 'Ordinate Decimal Places'}
+            label={
+              p.ordinateDS.mode === 'SignificantFigure'
+                ? t('processing.params.peakTable.ordinateSigFigs')
+                : t('processing.params.peakTable.ordinateDecPlaces')
+            }
             numeric
             disabled={readOnly}
             value={

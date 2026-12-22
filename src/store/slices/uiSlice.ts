@@ -1,4 +1,5 @@
 import type { ThemeMode } from '@/theme/designTokens';
+import { i18n, resolveLocale, setAppLocale } from '@/i18n';
 import { getWorkbenchServices } from '@/services';
 import { readPref, writePref } from '../seeds/methodSeeds';
 import type { UiSlice, WorkbenchSliceCreator } from '../types';
@@ -10,9 +11,14 @@ export function allocateNoticeId(): number {
   return nextNoticeId++;
 }
 
-export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
-  themeMode: readPref('theme') === 'dark' ? 'dark' : 'light',
-  density: readPref('density') === 'compact' ? 'compact' : 'standard',
+export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => {
+  const initialLocale = resolveLocale(readPref('locale'));
+  void setAppLocale(initialLocale);
+
+  return {
+    locale: initialLocale,
+    themeMode: readPref('theme') === 'dark' ? 'dark' : 'light',
+    density: readPref('density') === 'compact' ? 'compact' : 'standard',
   sidebarCollapsed: false,
   openTabs: ['explorer', 101, 102],
   activeTab: 101,
@@ -26,6 +32,12 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
   toast: null,
   lastMoveFeedback: null,
 
+  setLocale: (locale) => {
+    const resolved = resolveLocale(locale);
+    writePref('locale', resolved);
+    void setAppLocale(resolved);
+    set({ locale: resolved });
+  },
   setThemeMode: (mode) => {
     writePref('theme', mode);
     set({ themeMode: mode });
@@ -50,19 +62,19 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
   setAlignEnabled: (v) => {
     const state = get();
     if (state.selfCheckRunning) {
-      state.notify('Alignment blocked while System Self-Check is running.', 'warning');
+      state.notify(i18n.t('shell:toasts.alignBlockedSelfCheck'), 'warning');
       return;
     }
     if (state.instrumentStateUnknown) {
-      state.notify('Instrument state is unverified. Reconnect before toggling Alignment.', 'warning');
+      state.notify(i18n.t('shell:toasts.alignBlockedStateUnknown'), 'warning');
       return;
     }
     if (state.instrumentTelemetry.instrumentStatus === 'Acquiring') {
-      state.notify('Alignment blocked while acquisition is in progress.', 'warning');
+      state.notify(i18n.t('shell:toasts.alignBlockedAcquiring'), 'warning');
       return;
     }
     if (state.instrumentManualDirty) {
-      state.notify('Apply or reset Manual Control changes before toggling Alignment.', 'warning');
+      state.notify(i18n.t('shell:toasts.alignBlockedManualDirty'), 'warning');
       return;
     }
     const manual = state.manualControl;
@@ -79,7 +91,10 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
     void getWorkbenchServices().telemetry.setAlignment(v).then(() => {
       set({ instrumentTelemetry: getWorkbenchServices().telemetry.getLatestRealTime() });
     });
-    state.notify(v ? 'Optical Alignment enabled (0 nm)' : 'Optical Alignment disabled', 'info');
+    state.notify(
+      i18n.t(v ? 'shell:toasts.alignEnabled' : 'shell:toasts.alignDisabled'),
+      'info'
+    );
   },
 
   setActiveTab: (tab) => {
@@ -125,7 +140,7 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
     const blocked = state.getBlockedMethodTabClose(ids);
     if (blocked !== null) {
       set({ activeTab: blocked });
-      state.notify('Apply or cancel table changes before closing', 'warning');
+      state.notify(i18n.t('shell:toasts.tableChangesBeforeClose'), 'warning');
       return false;
     }
     set((s) => {
@@ -181,4 +196,5 @@ export const createUiSlice: WorkbenchSliceCreator<UiSlice> = (set, get) => ({
     set((state) =>
       id === undefined || state.lastMoveFeedback?.id === id ? { lastMoveFeedback: null } : state
     ),
-});
+  };
+};

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Box, Button, Checkbox, FormControlLabel, Stack } from '@mui/material';
 import { Check, RotateCcw, Undo2 } from 'lucide-react';
 import type {
@@ -26,22 +27,7 @@ interface ManualControlSectionProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-const ORDINATE_OPTIONS: Array<{ value: OrdinateModeOption; label: string }> = [
-  { value: 'A', label: 'A (Absorbance)' },
-  { value: '%T', label: '%T (Transmittance)' },
-  { value: 'E1', label: 'E1 (Sample Energy)' },
-  { value: 'E2', label: 'E2 (Reference Energy)' },
-  { value: '%R', label: '%R (Reflectance)' },
-];
-
-function validateWavelengthRange(raw: string, label: string): { value: number | null; error?: string } {
-  const trimmed = raw.trim();
-  if (!trimmed) return { value: null, error: 'Required' };
-  const num = Number(trimmed);
-  if (!Number.isFinite(num)) return { value: null, error: `${label} must be a valid number.` };
-  if (num < 190 || num > 1100) return { value: null, error: '190–1100 nm' };
-  return { value: num };
-}
+const ORDINATE_VALUES: OrdinateModeOption[] = ['A', '%T', 'E1', 'E2', '%R'];
 
 export function ManualControlSection({
   instrument,
@@ -52,7 +38,22 @@ export function ManualControlSection({
   onAutoZero,
   onDirtyChange,
 }: ManualControlSectionProps) {
+  const { t } = useTranslation('instrument');
   const idPrefix = useId();
+
+  const validateWavelengthRange = (raw: string, label: string): { value: number | null; error?: string } => {
+    const trimmed = raw.trim();
+    if (!trimmed) return { value: null, error: t('common.required') };
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) return { value: null, error: t('manual.mustBeValidNumber', { label }) };
+    if (num < 190 || num > 1100) return { value: null, error: t('manual.wavelengthRangeHint') };
+    return { value: num };
+  };
+
+  const ordinateOptions = useMemo(
+    () => ORDINATE_VALUES.map((value) => ({ value, label: t(`manual.ordinateOptions.${value}`) })),
+    [t]
+  );
   const [draft, setDraft] = useState<ManualControlSetting>(setting);
   const [wavelengthText, setWavelengthText] = useState<string>(String(setting.wavelengthNm));
   const [lampChangeText, setLampChangeText] = useState<string>(String(setting.lampChangeNm));
@@ -90,8 +91,8 @@ export function ManualControlSection({
 
   const wavelengthCheck = draft.alignmentMode
     ? { value: 0, error: undefined }
-    : validateWavelengthRange(wavelengthText, 'Wavelength');
-  const lampChangeCheck = validateWavelengthRange(lampChangeText, 'Lamp Changeover');
+    : validateWavelengthRange(wavelengthText, t('manual.wavelength'));
+  const lampChangeCheck = validateWavelengthRange(lampChangeText, t('manual.lampChangeover'));
   const hasErrors = Boolean(wavelengthCheck.error || lampChangeCheck.error);
 
   const isDirty = useMemo(() => {
@@ -184,7 +185,7 @@ export function ManualControlSection({
               }}
             >
               <Box component="i" className="wb-dot warning" aria-hidden="true" />
-              Modified
+              {t('manual.modified')}
             </Box>
           )}
         </Stack>
@@ -198,7 +199,7 @@ export function ManualControlSection({
             disabled={!isDirty || disabledAll}
             onClick={handleReset}
           >
-            Reset
+            {t('common.reset')}
           </Button>
           <Button
             size="small"
@@ -207,7 +208,7 @@ export function ManualControlSection({
             disabled={isEnergyMode || disabledAll}
             onClick={() => void onAutoZero()}
           >
-            AutoZero
+            {t('actions.autoZero')}
           </Button>
           <Button
             size="small"
@@ -216,13 +217,13 @@ export function ManualControlSection({
             disabled={!isDirty || hasErrors || disabledAll}
             onClick={() => void handleApply()}
           >
-            {applying ? 'Applying…' : 'Apply'}
+            {applying ? t('common.applying') : t('common.apply')}
           </Button>
         </Stack>
       </Stack>
 
       <FormCardGrid>
-        <FormSectionCard step={1} title="Optical Settings" meta={instrument.subType}>
+        <FormSectionCard step={1} title={t('manual.opticalSettings')} meta={instrument.subType}>
           <Box sx={{ containerType: 'inline-size', width: '100%' }}>
             <Box
               sx={{
@@ -235,11 +236,11 @@ export function ManualControlSection({
               }}
             >
               <FormField
-                label="Wavelength"
+                label={t('manual.wavelength')}
                 htmlFor={`${idPrefix}-wavelength`}
                 required={!draft.alignmentMode}
                 error={wavelengthCheck.error}
-                hint={draft.alignmentMode ? 'Locked at 0 nm in Alignment Mode' : '190–1100 nm'}
+                hint={draft.alignmentMode ? t('manual.wavelengthLockedHint') : t('manual.wavelengthRangeHint')}
               >
                 <FormInput
                   id={`${idPrefix}-wavelength`}
@@ -261,17 +262,17 @@ export function ManualControlSection({
                 />
               </FormField>
 
-              <FormField label="Ordinate Mode" htmlFor={`${idPrefix}-ordinate`}>
+              <FormField label={t('manual.ordinateMode')} htmlFor={`${idPrefix}-ordinate`}>
                 <FormSelect<OrdinateModeOption>
                   id={`${idPrefix}-ordinate`}
                   value={draft.ordinateMode}
                   disabled={disabledAll}
-                  options={ORDINATE_OPTIONS}
+                  options={ordinateOptions}
                   onChange={(val) => setDraft((prev) => ({ ...prev, ordinateMode: val }))}
                 />
               </FormField>
 
-              <FormField label="Slit Width" htmlFor={`${idPrefix}-slit`}>
+              <FormField label={t('manual.slitWidth')} htmlFor={`${idPrefix}-slit`}>
                 <FormSelect<number>
                   id={`${idPrefix}-slit`}
                   value={draft.slitWidthNm}
@@ -281,7 +282,7 @@ export function ManualControlSection({
                 />
               </FormField>
 
-              <FormField label="Response Time" htmlFor={`${idPrefix}-response`}>
+              <FormField label={t('manual.responseTime')} htmlFor={`${idPrefix}-response`}>
                 <FormSelect<number>
                   id={`${idPrefix}-response`}
                   value={draft.responseTimeSec}
@@ -294,12 +295,12 @@ export function ManualControlSection({
           </Box>
         </FormSectionCard>
 
-        <FormSectionCard step={2} title="Lamps & Alignment">
+        <FormSectionCard step={2} title={t('manual.lampsAndAlignment')}>
           <FormSwitchRow
-            label="Alignment Mode (0 nm)"
+            label={t('manual.alignmentMode')}
             checked={draft.alignmentMode}
             disabled={disabledAll}
-            tooltip="Moves the monochromator to zero-order white light (0 nm) for cuvette or fiber alignment."
+            tooltip={t('manual.alignmentTooltip')}
             onChange={handleAlignmentChange}
           />
 
@@ -313,7 +314,7 @@ export function ManualControlSection({
                   onChange={(e) => setDraft((prev) => ({ ...prev, uvLampOn: e.target.checked }))}
                 />
               }
-              label="UV Lamp (D2) On"
+              label={t('manual.uvLampOn')}
             />
             <FormControlLabel
               control={
@@ -324,16 +325,16 @@ export function ManualControlSection({
                   onChange={(e) => setDraft((prev) => ({ ...prev, visibleLampOn: e.target.checked }))}
                 />
               }
-              label="Visible Lamp (W) On"
+              label={t('manual.visibleLampOn')}
             />
           </Stack>
 
           <FormField
-            label="Lamp Changeover"
+            label={t('manual.lampChangeover')}
             htmlFor={`${idPrefix}-lamp-change`}
             required
             error={lampChangeCheck.error}
-            hint="190–1100 nm"
+            hint={t('manual.wavelengthRangeHint')}
           >
             <FormInput
               id={`${idPrefix}-lamp-change`}
@@ -352,8 +353,8 @@ export function ManualControlSection({
 
         <FormSectionCard
           step={3}
-          title="Baseline Corrections"
-          meta={isEnergyMode ? 'Disabled in E1/E2' : undefined}
+          title={t('manual.baselineCorrections')}
+          meta={isEnergyMode ? t('manual.disabledInEnergy') : undefined}
         >
           <Stack spacing={0.5}>
             <FormControlLabel
@@ -371,7 +372,7 @@ export function ManualControlSection({
                   }
                 />
               }
-              label="100%T / 0A Baseline Correction"
+              label={t('manual.baseline100T')}
             />
             <FormControlLabel
               control={
@@ -388,7 +389,7 @@ export function ManualControlSection({
                   }
                 />
               }
-              label="0%T / Blocked Beam Correction"
+              label={t('manual.baseline0T')}
             />
           </Stack>
         </FormSectionCard>

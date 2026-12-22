@@ -1,10 +1,12 @@
 import { Box, Button, Paper, Stack, Typography } from '@mui/material';
 import { ArrowRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { METHODS_PATH } from '@/workbench/navigation/systemMenu';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 
 export function ModulePlaceholder({ title }: { title: string }) {
+  const { t } = useTranslation('shell');
   const setAuditDialogOpen = useWorkbenchStore((s) => s.setAuditDialogOpen);
 
   return (
@@ -34,10 +36,10 @@ export function ModulePlaceholder({ title }: { title: string }) {
         </Typography>
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
           <Button variant="contained" endIcon={<ArrowRight size={14} />} component={Link} to={METHODS_PATH}>
-            Open Methods
+            {t('placeholder.openMethods')}
           </Button>
           <Button variant="outlined" color="inherit" onClick={() => setAuditDialogOpen(true)}>
-            View Audit Trail
+            {t('placeholder.viewAuditTrail')}
           </Button>
         </Stack>
       </Paper>

@@ -1,4 +1,5 @@
 import { Box, Button, Checkbox, Divider, FormControlLabel, Stack, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import { quantInputs, QuantSettingsSchema, type QuantInput, type MethodRecord, type QuantSettings } from '@/schemas/methodSchema';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import {
@@ -36,6 +37,7 @@ const CONCENTRATION_UNITS = ['ng/µL', 'mg/mL', 'µg/mL', 'mg/L', 'mol/L', 'ppm'
 }));
 
 export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionProps) {
+  const { t } = useTranslation('methods');
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
   const q = method.quant;
   const setSection = useWorkbenchStore(s => s.setActiveSection);
@@ -82,23 +84,23 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 1080 }}>
-      <Typography variant="h2">Beer&apos;s Law Quant</Typography>
+      <Typography variant="h2">{t('beerLawQuant.title')}</Typography>
 
       <FormCardGrid sx={{ alignItems: 'start' }}>
         {/* 1. Analyte */}
-        <FormSectionCard title="1. Analyte & Concentration Units" contentSx={{ containerType: 'inline-size' }}>
+        <FormSectionCard title={t('beerLawQuant.cardAnalyte')} contentSx={{ containerType: 'inline-size' }}>
           <Box sx={pair}>
             <FormInput
               id="q-component"
-              label="Component Name"
+              label={t('beerLawQuant.componentName')}
               required
               disabled={readOnly}
               value={q.componentName}
-              error={!q.componentName.trim() ? 'Required' : false}
+              error={!q.componentName.trim() ? t('beerLawQuant.required') : false}
               onChange={(e) => updateQ('componentName', e.target.value)}
             />
             <FormSelect
-              label="Concentration Unit"
+              label={t('beerLawQuant.concentrationUnit')}
               disabled={readOnly}
               value={q.unit}
               options={CONCENTRATION_UNITS}
@@ -108,28 +110,28 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
         </FormSectionCard>
 
         {/* 2. Signal & Baseline */}
-        <FormSectionCard title="2. Signal & Baseline" contentSx={{ containerType: 'inline-size' }}>
+        <FormSectionCard title={t('beerLawQuant.cardSignal')} contentSx={{ containerType: 'inline-size' }}>
           <Box sx={q.ordinateMode === 'Wavelength' ? pair : signalRow}>
             <FormSelect
-              label="Ordinate Mode"
+              label={t('beerLawQuant.ordinateMode')}
               disabled={readOnly}
               value={q.ordinateMode}
               options={[
-                { value: 'Wavelength', label: 'Wavelength' },
-                { value: 'PeakHeight', label: 'Peak Height' },
-                { value: 'PeakArea', label: 'Peak Area' },
+                { value: 'Wavelength', label: t('beerLawQuant.ordinateWavelength') },
+                { value: 'PeakHeight', label: t('beerLawQuant.ordinatePeakHeight') },
+                { value: 'PeakArea', label: t('beerLawQuant.ordinatePeakArea') },
               ]}
               onChange={(val) => updateQ('ordinateMode', val)}
             />
             <FormInput
-              label={q.ordinateMode === 'Wavelength' ? 'Wavelength' : 'Signal Start'}
+              label={q.ordinateMode === 'Wavelength' ? t('beerLawQuant.wavelength') : t('beerLawQuant.signalStart')}
               type="number"
               unit="nm"
               disabled={readOnly}
               {...wavelength('signalStart')}
             />
             {q.ordinateMode !== 'Wavelength' && <FormInput
-              label="Signal End"
+              label={t('beerLawQuant.signalEnd')}
               type="number"
               unit="nm"
               disabled={readOnly}
@@ -139,25 +141,25 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
 
           <Box sx={q.baselineMode === 'None' ? {} : q.baselineMode === 'OnePoint' ? pair : signalRow}>
             <FormSelect
-              label="Baseline Mode"
+              label={t('beerLawQuant.baselineMode')}
               disabled={readOnly}
               value={q.baselineMode}
               options={[
-                { value: 'None', label: 'None' },
-                { value: 'OnePoint', label: '1-Point Baseline' },
-                { value: 'TwoPoint', label: '2-Point Baseline' },
+                { value: 'None', label: t('beerLawQuant.baselineNone') },
+                { value: 'OnePoint', label: t('beerLawQuant.baselineOnePoint') },
+                { value: 'TwoPoint', label: t('beerLawQuant.baselineTwoPoint') },
               ]}
               onChange={(val) => updateQ('baselineMode', val)}
             />
             {q.baselineMode !== 'None' && <FormInput
-              label="Base Point 1"
+              label={t('beerLawQuant.basePoint1')}
               type="number"
               unit="nm"
               disabled={readOnly}
               {...wavelength('basePoint1')}
             />}
             {q.baselineMode === 'TwoPoint' && <FormInput
-              label="Base Point 2"
+              label={t('beerLawQuant.basePoint2')}
               type="number"
               unit="nm"
               disabled={readOnly}
@@ -167,31 +169,31 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
         </FormSectionCard>
 
         {/* 3. Calibration Model */}
-        <FormSectionCard title="3. Calibration Model" contentSx={{ containerType: 'inline-size' }} meta={
-          <Button size="small" onClick={() => setSection('calibration')}>Open Calibration</Button>
+        <FormSectionCard title={t('beerLawQuant.cardCalibration')} contentSx={{ containerType: 'inline-size' }} meta={
+          <Button size="small" onClick={() => setSection('calibration')}>{t('beerLawQuant.openCalibration')}</Button>
         }>
           <Box sx={q.calibrationType === 'MultiStandard' ? pair : {}}>
             <FormSelect
-              label="Calibration Type"
+              label={t('beerLawQuant.calibrationType')}
               disabled={readOnly}
               value={q.calibrationType}
               options={[
-                { value: 'MultiStandard', label: 'Multi-Standard' },
-                { value: 'SingleStandard', label: 'Single Standard' },
-                { value: 'Factor', label: 'Factor' },
-                { value: 'SlopeIntercept', label: 'Slope & Intercept' },
+                { value: 'MultiStandard', label: t('beerLawQuant.calMultiStandard') },
+                { value: 'SingleStandard', label: t('beerLawQuant.calSingleStandard') },
+                { value: 'Factor', label: t('beerLawQuant.calFactor') },
+                { value: 'SlopeIntercept', label: t('beerLawQuant.calSlopeIntercept') },
               ]}
               onChange={(val) => updateQ('calibrationType', val)}
             />
 
             {q.calibrationType === 'MultiStandard' && <FormSelect
-              label="Curve Fit"
+              label={t('beerLawQuant.curveFit')}
               disabled={readOnly}
               value={q.curveType}
               options={[
-                { value: 'Linear', label: 'Linear' },
-                { value: 'Quadratic', label: 'Quadratic' },
-                { value: 'Cubic', label: 'Cubic' },
+                { value: 'Linear', label: t('beerLawQuant.curveLinear') },
+                { value: 'Quadratic', label: t('beerLawQuant.curveQuadratic') },
+                { value: 'Cubic', label: t('beerLawQuant.curveCubic') },
               ]}
               onChange={(val) => updateQ('curveType', val)}
             />}
@@ -208,15 +210,15 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
                   onChange={(e) => updateQ('forceZero', e.target.checked)}
                 />
               }
-              label="Force Zero"
+              label={t('beerLawQuant.forceZero')}
             />
             <FormCheckInputRow
-              label="Force Recalibration"
+              label={t('beerLawQuant.forceRecalibration')}
               disabled={readOnly}
               checked={q.forceRecalibration}
               onCheckedChange={(checked) => updateQ('forceRecalibration', checked)}
               {...numeric('recalDays')}
-              unit="days"
+              unit={t('beerLawQuant.daysUnit')}
               min={1}
               max={365}
               inputWidth={112}
@@ -225,10 +227,10 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
         </FormSectionCard>
 
         {/* 4. Acceptance Limits */}
-        <FormSectionCard title="4. Acceptance Criteria">
+        <FormSectionCard title={t('beerLawQuant.cardAcceptance')}>
           <Stack spacing={0.75} divider={<Divider flexItem />}>
             <FormCheckInputRow
-              label="Determination Coefficient (R²)"
+              label={t('beerLawQuant.r2Label')}
               disabled={readOnly}
               checked={q.checkR2}
               onCheckedChange={(checked) => updateQ('checkR2', checked)}
@@ -239,7 +241,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
             />
 
             <FormCheckInputRow
-              label="Standard Tolerance"
+              label={t('beerLawQuant.stdTolLabel')}
               disabled={readOnly}
               checked={q.checkStdTol}
               onCheckedChange={(checked) => updateQ('checkStdTol', checked)}
@@ -251,7 +253,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
             />
 
             <FormCheckInputRow
-              label="Control Sample Tolerance"
+              label={t('beerLawQuant.ctlTolLabel')}
               disabled={readOnly}
               checked={q.checkCtlTol}
               onCheckedChange={(checked) => updateQ('checkCtlTol', checked)}
@@ -271,7 +273,7 @@ export function BeerLawQuantSection({ method, readOnly }: BeerLawQuantSectionPro
                     onChange={(e) => updateQ('allowExtrapolation', e.target.checked)}
                   />
                 }
-                label="Allow Extrapolation Beyond Calibration Range"
+                label={t('beerLawQuant.allowExtrapolation')}
               />
             </Box>
           </Stack>

@@ -1,5 +1,6 @@
 import { IconButton, Tooltip } from '@mui/material';
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Group, Separator, type GroupProps } from 'react-resizable-panels';
 import { spacing } from '@/theme/designTokens';
 
@@ -21,7 +22,8 @@ interface PanelToggleProps {
 }
 
 export function PanelToggle({ side, name, open, onToggle }: PanelToggleProps) {
-  const label = `${open ? 'Hide' : 'Show'} ${name}`;
+  const { t } = useTranslation('common');
+  const label = open ? t('panelToggle.hide', { name }) : t('panelToggle.show', { name });
   const Close = side === 'left' ? PanelLeftClose : PanelRightClose;
   const Open = side === 'left' ? PanelLeftOpen : PanelRightOpen;
   const Icon = open ? Close : Open;

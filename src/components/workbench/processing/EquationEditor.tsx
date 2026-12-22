@@ -43,6 +43,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { MethodRecord } from '@/schemas/methodSchema';
 import type {
   ConditionAction,
@@ -226,6 +227,7 @@ export function EquationEditor({
   onConsumedAutoFocus,
   onMarkInteracted,
 }: EquationEditorProps) {
+  const { t } = useTranslation(['methods', 'common']);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const mutateActiveMethod = useWorkbenchStore((s) => s.mutateActiveMethod);
   const favoriteEquations = useWorkbenchStore((s) => s.favoriteEquations);
@@ -317,11 +319,11 @@ export function EquationEditor({
     if (displayedVarError) return undefined;
     if (studioOpen && studioShadow) {
       return studioShadow.renamedCount > 0
-        ? `Will update ${studioShadow.renamedCount} reference(s) on Apply`
+        ? t('methods:processing.equationEditor.willUpdateRefsOnApply', { count: studioShadow.renamedCount })
         : undefined;
     }
     return renameNotice || undefined;
-  }, [displayedVarError, studioOpen, studioShadow, renameNotice]);
+  }, [displayedVarError, studioOpen, studioShadow, renameNotice, t]);
 
   const [yvalOpen, setYvalOpen] = useState(false);
   const [yvalCoord, setYvalCoord] = useState('');
@@ -447,7 +449,11 @@ export function EquationEditor({
     if (studioOpen) return;
     const res = flushEquationVarDraft({ methodId: method.id, chain, stepId: step.id });
     if (res.ok) {
-      setRenameNotice(res.renamedCount > 0 ? `Updated ${res.renamedCount} reference(s)` : '');
+      setRenameNotice(
+        res.renamedCount > 0
+          ? t('methods:processing.equationEditor.updatedRefs', { count: res.renamedCount })
+          : ''
+      );
     }
   };
 
@@ -484,7 +490,7 @@ export function EquationEditor({
     } else {
       updateEquation(applyToEq);
     }
-    notify(`Loaded favorite template "${fav.name}" (click Detach to customize)`, 'info');
+    notify(t('methods:processing.equationEditor.loadedFavoriteToast', { name: fav.name }), 'info');
   };
 
   const requestApplyFavorite = (fav: FavoriteEquation) => {
@@ -499,7 +505,7 @@ export function EquationEditor({
     updateEquation((eq) => {
       eq.params.favoriteId = null;
     });
-    notify('Detached from favorite template for custom editing', 'info');
+    notify(t('methods:processing.equationEditor.detachedFavoriteToast'), 'info');
   };
 
   const getCurrentRange = (): TextRange => {
@@ -634,13 +640,13 @@ export function EquationEditor({
   const handleCheckSyntax = () => {
     onMarkInteracted?.();
     if (!p.content.trim()) {
-      setCheckFeedback({ tone: 'warning', text: 'Enter a formula expression to validate' });
+      setCheckFeedback({ tone: 'warning', text: t('methods:processing.equationEditor.enterFormulaToValidate') });
       const el = activeTextarea.current;
       el?.focus();
       return;
     }
     if (diagnostics.length === 0) {
-      setCheckFeedback({ tone: 'success', text: 'Syntax valid' });
+      setCheckFeedback({ tone: 'success', text: t('methods:processing.equationEditor.syntaxValid') });
     } else {
       const first = diagnostics[0];
       setCheckFeedback({ tone: 'error', text: first.message });
@@ -816,13 +822,13 @@ export function EquationEditor({
     );
 
     if (appliedRenameCount > 0) {
-      setRenameNotice(`Updated ${appliedRenameCount} reference(s)`);
+      setRenameNotice(t('methods:processing.equationEditor.updatedRefs', { count: appliedRenameCount }));
     }
-    const label = appliedStep.params.name.trim() || cleanVar || 'Equation';
+    const label = appliedStep.params.name.trim() || cleanVar || t('methods:processing.preview.equationFallback');
     notify(
       appliedRenameCount > 0
-        ? `Applied "${label}" and updated ${appliedRenameCount} downstream reference(s)`
-        : `Applied changes to "${label}"`,
+        ? t('methods:processing.equationEditor.appliedWithRefsToast', { label, count: appliedRenameCount })
+        : t('methods:processing.equationEditor.appliedToast', { label }),
       'success'
     );
     closeStudioAndRestoreFocus();
@@ -901,7 +907,7 @@ export function EquationEditor({
           gap: 1,
         }}
       >
-        <FormField label="Equation Name" htmlFor={`${idPrefix}proc-${step.id}-name`} required disabled={readOnly}>
+        <FormField label={t('methods:processing.equationEditor.equationNameLabel')} htmlFor={`${idPrefix}proc-${step.id}-name`} required disabled={readOnly}>
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
             <Autocomplete
               id={`${idPrefix}proc-${step.id}-name`}
@@ -936,16 +942,26 @@ export function EquationEditor({
               renderInput={(params) => (
                 <TextField
                   {...params}
-                  placeholder="e.g., Purity_Ratio"
+                  placeholder={t('methods:processing.equationEditor.equationNamePlaceholder')}
                   sx={{ '& .MuiOutlinedInput-root': { height: 'var(--wb-control)', py: '0 !important' } }}
                 />
               )}
             />
-            <Tooltip title={p.favoriteId ? 'Detach from favorite template' : 'Save to Favorites'}>
+            <Tooltip
+              title={
+                p.favoriteId
+                  ? t('methods:processing.equationEditor.detachFavoriteTooltip')
+                  : t('methods:processing.equationEditor.saveToFavoritesTooltip')
+              }
+            >
               <span>
                 <IconButton
                   size="small"
-                  aria-label={p.favoriteId ? 'Detach from favorite template' : 'Save equation to favorites'}
+                  aria-label={
+                    p.favoriteId
+                      ? t('methods:processing.equationEditor.detachFavoriteTooltip')
+                      : t('methods:processing.equationEditor.saveToFavoritesAria')
+                  }
                   disabled={readOnly || (!p.favoriteId && (!p.name.trim() || !p.content.trim()))}
                   onClick={p.favoriteId ? detachFavorite : handleSaveFavorite}
                   sx={{
@@ -965,7 +981,7 @@ export function EquationEditor({
 
         <FormInput
           id={`${idPrefix}proc-${step.id}-variableName`}
-          label="Variable Name"
+          label={t('methods:processing.equationEditor.variableNameLabel')}
           required
           mono
           disabled={formulaLocked}
@@ -1028,10 +1044,10 @@ export function EquationEditor({
           }}
         >
           <Typography variant="caption" color="text.secondary">
-            Linked to favorite template (formula read-only)
+            {t('methods:processing.equationEditor.linkedFavoriteNotice')}
           </Typography>
           <Button size="small" variant="text" onClick={detachFavorite} sx={{ minHeight: 20, py: 0, fontSize: typography.labelSm.fontSize }}>
-            Detach to customize
+            {t('methods:processing.equationEditor.detachToCustomize')}
           </Button>
         </Stack>
       )}
@@ -1079,9 +1095,9 @@ export function EquationEditor({
               items.map((v) => {
                 const unavailTag =
                   v.unavailableReason === 'disabled'
-                    ? 'Disabled'
+                    ? t('methods:processing.equationEditor.unavailableDisabled')
                     : v.unavailableReason === 'later'
-                      ? 'Defined later'
+                      ? t('methods:processing.equationEditor.unavailableLater')
                       : null;
                 return (
                   <Box
@@ -1127,7 +1143,7 @@ export function EquationEditor({
                     </Box>
                     <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                       {v.available && v.previewSupported === false && (
-                        <Tooltip title="Supported for method configuration; preview requires replicate runs in Results Workspace.">
+                        <Tooltip title={t('methods:processing.equationEditor.previewReplicateTooltip')}>
                           <Box
                             component="span"
                             sx={{
@@ -1139,7 +1155,7 @@ export function EquationEditor({
                               bgcolor: 'var(--wb-subtle)',
                             }}
                           >
-                            Preview N/A
+                            {t('methods:processing.equationEditor.previewNa')}
                           </Box>
                         </Tooltip>
                       )}
@@ -1174,7 +1190,7 @@ export function EquationEditor({
       })}
       {groupedVariables.length === 0 && (
         <Typography variant="caption" color="text.secondary">
-          No matching variables
+          {t('methods:processing.equationEditor.noMatchingVariables')}
         </Typography>
       )}
     </Box>
@@ -1237,7 +1253,7 @@ export function EquationEditor({
       ))}
       {filteredFunctions.length === 0 && (
         <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
-          No matching functions
+          {t('methods:processing.equationEditor.noMatchingFunctions')}
         </Typography>
       )}
     </Box>
@@ -1257,14 +1273,14 @@ export function EquationEditor({
         }}
       >
         <Typography variant="caption" sx={{ color: 'var(--wb-warn)', fontWeight: 600 }}>
-          Replace current formula with &ldquo;{pendingFavorite.name}&rdquo;?
+          {t('methods:processing.equationEditor.replaceFavoritePrompt', { name: pendingFavorite.name })}
         </Typography>
         <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
           <Button size="small" variant="outlined" color="inherit" onClick={() => setPendingFavorite(null)} sx={{ minHeight: 22, py: 0 }}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button size="small" variant="contained" onClick={() => applyFavoriteImmediate(pendingFavorite)} sx={{ minHeight: 22, py: 0 }}>
-            Replace
+            {t('methods:processing.equationEditor.replaceAction')}
           </Button>
         </Stack>
       </Paper>
@@ -1291,7 +1307,7 @@ export function EquationEditor({
           }}
           sx={{ px: 0.75, minWidth: 0 }}
         >
-          Yval…
+          {t('methods:processing.equationEditor.yvalButton')}
         </Button>
         <Button
           size="small"
@@ -1306,7 +1322,7 @@ export function EquationEditor({
           }}
           sx={{ px: 0.75, minWidth: 0 }}
         >
-          Spectrum
+          {t('methods:processing.equationEditor.spectrumButton')}
         </Button>
 
         {!isStudioMode ? (
@@ -1324,7 +1340,7 @@ export function EquationEditor({
             }}
             sx={{ px: 0.75, minWidth: 0 }}
           >
-            Insert
+            {t('methods:processing.equationEditor.insertButton')}
           </Button>
         ) : (
           <>
@@ -1336,7 +1352,7 @@ export function EquationEditor({
                 variant="outlined"
                 color="inherit"
                 disabled={formulaLocked}
-                aria-label={`Insert ${tok}`}
+                aria-label={t('methods:processing.equationEditor.insertOperatorAria', { token: tok })}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleOperatorClick(tok)}
                 sx={{ minWidth: 26, px: 0.5, fontFamily: 'var(--wb-mono-font)' }}
@@ -1349,13 +1365,13 @@ export function EquationEditor({
 
         <Box sx={{ flex: 1, minWidth: 4 }} />
 
-        <Tooltip title="Type [ for variables or a function name; use ↑↓ and Tab to complete">
-          <IconButton size="small" aria-label="Formula keyboard shortcuts" sx={{ p: 0.35, color: 'var(--wb-muted)' }}>
+        <Tooltip title={t('methods:processing.equationEditor.shortcutsTooltip')}>
+          <IconButton size="small" aria-label={t('methods:processing.equationEditor.shortcutsAria')} sx={{ p: 0.35, color: 'var(--wb-muted)' }}>
             <HelpCircle size={14} />
           </IconButton>
         </Tooltip>
 
-        <Tooltip title="Validate equation syntax">
+        <Tooltip title={t('methods:processing.equationEditor.validateSyntaxTooltip')}>
           <span>
             <Button
               size="small"
@@ -1367,7 +1383,7 @@ export function EquationEditor({
               onClick={handleCheckSyntax}
               sx={{ px: 0.75, minWidth: 0 }}
             >
-              Check
+              {t('methods:processing.equationEditor.checkButton')}
             </Button>
           </span>
         </Tooltip>
@@ -1389,7 +1405,7 @@ export function EquationEditor({
           <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <Box sx={{ width: 112 }}>
               <FormSelect<string>
-                label="Target"
+                label={t('methods:processing.equationEditor.yvalTargetLabel')}
                 value={yvalTarget}
                 options={['All', 'Sample', 'Blank', 'Control'].map((v) => ({ value: v, label: `[${v}]` }))}
                 onChange={setYvalTarget}
@@ -1397,8 +1413,10 @@ export function EquationEditor({
             </Box>
             <Box sx={{ flex: 1, minWidth: 110 }}>
               <FormInput
-                label={`Position (${xShort})`}
-                placeholder={`e.g., ${Math.round((ctx.xRange[0] + ctx.xRange[1]) / 2)}`}
+                label={t('methods:processing.equationEditor.yvalPositionLabel', { unit: xShort })}
+                placeholder={t('methods:processing.equationEditor.yvalPositionPlaceholder', {
+                  value: Math.round((ctx.xRange[0] + ctx.xRange[1]) / 2),
+                })}
                 error={yvalError ?? false}
                 value={yvalCoord}
                 onChange={(e) => {
@@ -1414,17 +1432,17 @@ export function EquationEditor({
               />
             </Box>
             <Button size="small" variant="contained" onClick={handleInsertYval}>
-              Insert
+              {t('methods:processing.equationEditor.insertButton')}
             </Button>
             <Button size="small" variant="outlined" color="inherit" onClick={() => setYvalOpen(false)}>
-              Cancel
+              {t('common:actions.cancel')}
             </Button>
           </Stack>
 
           {ctx.isDiscrete && method.dataCollection.wavelengths.length > 0 ? (
             <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
               <Typography variant="caption" color="text.secondary">
-                Method wavelengths:
+                {t('methods:processing.equationEditor.methodWavelengths')}
               </Typography>
               {method.dataCollection.wavelengths.map((wl) => (
                 <Button
@@ -1445,7 +1463,11 @@ export function EquationEditor({
             </Stack>
           ) : (
             <Typography variant="caption" color="text.secondary" className="tabular-nums">
-              Range: {ctx.xRange[0]} – {ctx.xRange[1]} {xShort}
+              {t('methods:processing.equationEditor.rangeLabel', {
+                start: ctx.xRange[0],
+                end: ctx.xRange[1],
+                unit: xShort,
+              })}
             </Typography>
           )}
         </Paper>
@@ -1461,11 +1483,11 @@ export function EquationEditor({
         autoComplete="off"
         value={p.content}
         role={formulaLocked ? undefined : 'combobox'}
-        aria-label="Formula expression"
+        aria-label={t('methods:processing.equationEditor.formulaAria')}
         aria-expanded={formulaLocked ? undefined : completions.length > 0}
         aria-controls={completions.length > 0 ? `${idPrefix}${listboxId}` : undefined}
         aria-invalid={showFormulaError}
-        placeholder="e.g., Yval([Sample], 260) - Yval([Blank], 260)"
+        placeholder={t('methods:processing.equationEditor.formulaPlaceholder')}
         onSelect={() => setRange(getCurrentRange())}
         onKeyDown={handleTextareaKeyDown}
         onBlur={() => {
@@ -1509,7 +1531,7 @@ export function EquationEditor({
           variant="outlined"
           sx={{ borderColor: 'var(--wb-rule-strong)', maxHeight: 168, overflowY: 'auto' }}
         >
-          <List id={`${idPrefix}${listboxId}`} role="listbox" aria-label="Formula completions" dense disablePadding>
+          <List id={`${idPrefix}${listboxId}`} role="listbox" aria-label={t('methods:processing.equationEditor.completionsAria')} dense disablePadding>
             {completions.map((item, idx) => (
               <ListItemButton
                 key={`${item.kind}_${item.label}_${idx}`}
@@ -1597,7 +1619,7 @@ export function EquationEditor({
             </Box>
             {!isStudioMode && (
               <Tooltip title={activeHint.fn.description}>
-                <IconButton size="small" aria-label={`${activeHint.fn.name} help`} sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
+                <IconButton size="small" aria-label={t('methods:processing.equationEditor.functionHelpAria', { name: activeHint.fn.name })} sx={{ p: 0.25, color: 'var(--wb-muted)' }}>
                   <HelpCircle size={13} />
                 </IconButton>
               </Tooltip>
@@ -1644,13 +1666,13 @@ export function EquationEditor({
                 fontSize: typography.labelSm.fontSize,
               }}
             >
-              Locate
+              {t('methods:processing.equationEditor.locateAction')}
             </Button>
           )}
         </Stack>
       ) : hasEmptyError ? (
         <Typography variant="caption" sx={{ color: 'var(--wb-danger)', fontWeight: 500 }}>
-          Enter a formula expression or configure a conditional rule.
+          {t('methods:processing.equationEditor.emptyFormulaError')}
         </Typography>
       ) : checkFeedback ? (
         <Typography
@@ -1669,7 +1691,7 @@ export function EquationEditor({
         </Typography>
       ) : p.content.trim() ? (
         <Typography variant="caption" sx={{ color: 'var(--wb-good)', fontWeight: 500 }}>
-          Syntax valid
+          {t('methods:processing.equationEditor.syntaxValid')}
         </Typography>
       ) : null}
     </Box>
@@ -1688,7 +1710,7 @@ export function EquationEditor({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 'var(--wb-field-gap)' }}>
         <FormInput
           id={`${idPrefix}proc-${step.id}-columnName`}
-          label="Sample Table Column Name"
+          label={t('methods:processing.equationEditor.columnTab.columnNameLabel')}
           required
           disabled={readOnly}
           value={res.columnName}
@@ -1700,8 +1722,8 @@ export function EquationEditor({
         />
 
         <FormInput
-          label="Units"
-          placeholder="e.g., ratio, A, mg/L"
+          label={t('methods:processing.equationEditor.columnTab.unitsLabel')}
+          placeholder={t('methods:processing.equationEditor.columnTab.unitsPlaceholder')}
           disabled={readOnly}
           value={res.unit}
           onChange={(e) =>
@@ -1711,7 +1733,7 @@ export function EquationEditor({
           }
         />
 
-        <FormField label="Text Color" disabled={readOnly}>
+        <FormField label={t('methods:processing.equationEditor.columnTab.textColorLabel')} disabled={readOnly}>
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             {TEXT_SWATCHES.map((sw) => {
               const selected = res.color === sw.value;
@@ -1721,7 +1743,7 @@ export function EquationEditor({
                     component="button"
                     type="button"
                     disabled={readOnly}
-                    aria-label={`Set column text color ${sw.label}`}
+                    aria-label={t('methods:processing.equationEditor.columnTab.setTextColorAria', { label: sw.label })}
                     onClick={() =>
                       updateEquation((eq) => {
                         eq.params.equationResult.color = sw.value;
@@ -1757,18 +1779,22 @@ export function EquationEditor({
         </FormField>
 
         <FormSegmented<DecimalFormat['mode']>
-          label="Number Precision"
+          label={t('methods:processing.equationEditor.columnTab.numberPrecisionLabel')}
           disabled={readOnly}
           value={ds.mode}
           options={[
-            { value: 'SignificantFigure', label: 'Significant Figures' },
-            { value: 'DecimalPlace', label: 'Decimal Places' },
+            { value: 'SignificantFigure', label: t('methods:processing.equationEditor.columnTab.sigFigs') },
+            { value: 'DecimalPlace', label: t('methods:processing.equationEditor.columnTab.decPlaces') },
           ]}
           onChange={(mode) => updateDecimal({ mode })}
         />
 
         <FormSelect<number>
-          label={ds.mode === 'SignificantFigure' ? 'Significant Figures' : 'Decimal Places'}
+          label={
+            ds.mode === 'SignificantFigure'
+              ? t('methods:processing.equationEditor.columnTab.sigFigs')
+              : t('methods:processing.equationEditor.columnTab.decPlaces')
+          }
           numeric
           disabled={readOnly}
           value={ds.mode === 'SignificantFigure' ? ds.significantFigure : ds.decimalPlace}
@@ -1780,12 +1806,17 @@ export function EquationEditor({
 
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
           <Typography variant="caption" color="text.secondary">
-            Target table: <strong>{p.targetTable === 'Pending' ? 'Pending resolution' : p.targetTable}</strong>
+            {t('methods:processing.equationEditor.columnTab.targetTablePrefix')}{' '}
+            <strong>
+              {p.targetTable === 'Pending'
+                ? t('methods:processing.equationEditor.columnTab.pendingResolution')
+                : p.targetTable}
+            </strong>
           </Typography>
           {p.targetTable === 'Pending' && (
-            <Tooltip title="Target table could not be resolved unambiguously from the current expression (for example, empty/invalid formula or mixed incompatible scopes).">
+            <Tooltip title={t('methods:processing.equationEditor.columnTab.targetTableTooltip')}>
               <Box component="span" sx={{ display: 'inline-flex', color: 'var(--wb-muted)', cursor: 'help' }}>
-                <HelpCircle size={13} aria-label="Target table resolution info" />
+                <HelpCircle size={13} aria-label={t('methods:processing.equationEditor.columnTab.targetTableAria')} />
               </Box>
             </Tooltip>
           )}
@@ -1815,17 +1846,24 @@ export function EquationEditor({
         </Typography>
 
         <FormSelect<ConditionActionType>
-          label="Action"
+          label={t('methods:processing.equationEditor.conditionalTab.actionLabel')}
           disabled={readOnly}
           value={action.actionType}
-          options={ACTION_TYPE_OPTIONS}
+          options={ACTION_TYPE_OPTIONS.map((opt) => ({
+            value: opt.value,
+            label: t(`methods:processing.equationEditor.conditionalTab.actions.${opt.value}`),
+          }))}
           onChange={(val) => patchAction({ actionType: val })}
         />
 
         {!textDisabled && (
           <FormInput
-            label={action.actionType === 'ReplaceWithText' ? 'Replacement Text' : 'Appended Text'}
-            placeholder="e.g., (Pass)"
+            label={
+              action.actionType === 'ReplaceWithText'
+                ? t('methods:processing.equationEditor.conditionalTab.replacementText')
+                : t('methods:processing.equationEditor.conditionalTab.appendedText')
+            }
+            placeholder={t('methods:processing.equationEditor.conditionalTab.extraPlaceholder')}
             disabled={readOnly}
             value={action.extra}
             onChange={(e) => patchAction({ extra: e.target.value })}
@@ -1834,7 +1872,7 @@ export function EquationEditor({
 
         {action.actionType !== 'None' && (
           <>
-            <FormField label="Semantic Highlight" disabled={readOnly}>
+            <FormField label={t('methods:processing.equationEditor.conditionalTab.semanticHighlight')} disabled={readOnly}>
               <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 {FILL_TONE_SWATCHES.map((sw) => {
                   const selected = activeTone === sw.tone;
@@ -1845,7 +1883,10 @@ export function EquationEditor({
                         component="button"
                         type="button"
                         disabled={readOnly}
-                        aria-label={`${title} fill ${sw.label}`}
+                        aria-label={t('methods:processing.equationEditor.conditionalTab.branchFillAria', {
+                          title,
+                          label: sw.label,
+                        })}
                         onClick={() => patchAction({ fillColor: sw.tone })}
                         sx={{
                           width: 22,
@@ -1892,7 +1933,7 @@ export function EquationEditor({
                   onChange={(e) => patchAction({ applyToRow: e.target.checked })}
                 />
               }
-              label="Apply highlight to entire row"
+              label={t('methods:processing.equationEditor.conditionalTab.applyToRow')}
             />
           </>
         )}
@@ -1911,31 +1952,48 @@ export function EquationEditor({
     const operandErr = (raw: string, label: string): string | false => {
       const trimmed = raw.trim();
       if (!trimmed || Number.isFinite(Number(trimmed))) return false;
-      return validLower.has(trimmed.toLowerCase()) ? false : `Unknown variable "${trimmed}" in ${label}`;
+      return validLower.has(trimmed.toLowerCase())
+        ? false
+        : t('methods:processing.equationEditor.conditionalTab.unknownVariable', { name: trimmed, label });
     };
+    const condOpLabels: Record<ConditionOperator, string> = {
+      '<>': t('methods:processing.equationEditor.conditionalTab.operators.neq'),
+      '<=': t('methods:processing.equationEditor.conditionalTab.operators.lte'),
+      '>=': t('methods:processing.equationEditor.conditionalTab.operators.gte'),
+      '<': t('methods:processing.equationEditor.conditionalTab.operators.lt'),
+      '>': t('methods:processing.equationEditor.conditionalTab.operators.gt'),
+      '=': t('methods:processing.equationEditor.conditionalTab.operators.eq'),
+      Between: t('methods:processing.equationEditor.conditionalTab.operators.Between'),
+      NotBetween: t('methods:processing.equationEditor.conditionalTab.operators.NotBetween'),
+    };
+    const targetVarLabel = t('methods:processing.equationEditor.conditionalTab.targetVariable');
+    const criterion1Label = needsSecond
+      ? t('methods:processing.equationEditor.conditionalTab.criterion1')
+      : t('methods:processing.equationEditor.conditionalTab.criterion');
+    const criterion2Label = t('methods:processing.equationEditor.conditionalTab.criterion2');
 
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
         <Paper variant="outlined" sx={{ p: 1.25, borderColor: 'var(--wb-rule)', display: 'flex', flexDirection: 'column', gap: 1 }}>
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-            IF Condition
+            {t('methods:processing.equationEditor.conditionalTab.ifCondition')}
           </Typography>
 
           <ConditionOperandField
             id={`${idPrefix}proc-${step.id}-condition`}
-            label="Target Variable"
+            label={targetVarLabel}
             disabled={readOnly}
             value={cond.condition}
             options={numericVarNames}
-            error={operandErr(cond.condition, 'Target Variable')}
+            error={operandErr(cond.condition, targetVarLabel)}
             onChange={(v) => patchCond({ condition: v })}
           />
 
           <FormSelect<ConditionOperator>
-            label="Operator"
+            label={t('methods:processing.equationEditor.conditionalTab.operator')}
             disabled={readOnly}
             value={cond.operator}
-            options={CONDITION_OPERATORS}
+            options={CONDITION_OPERATORS.map((op) => ({ value: op.value, label: condOpLabels[op.value] }))}
             onChange={(val) => patchCond({ operator: val })}
           />
 
@@ -1955,32 +2013,32 @@ export function EquationEditor({
           >
             <ConditionOperandField
               id={`${idPrefix}proc-${step.id}-condition-v1`}
-              label={needsSecond ? 'Criterion 1' : 'Criterion'}
+              label={criterion1Label}
               disabled={readOnly}
               value={cond.value1}
               options={numericVarNames}
               placeholder="e.g., 1.80"
-              error={operandErr(cond.value1, needsSecond ? 'Criterion 1' : 'Criterion')}
+              error={operandErr(cond.value1, criterion1Label)}
               onChange={(v) => patchCond({ value1: v })}
             />
 
             {needsSecond && (
               <ConditionOperandField
                 id={`${idPrefix}proc-${step.id}-condition-v2`}
-                label="Criterion 2"
+                label={criterion2Label}
                 disabled={readOnly}
                 value={cond.value2}
                 options={numericVarNames}
                 placeholder="e.g., 2.00"
-                error={operandErr(cond.value2, 'Criterion 2')}
+                error={operandErr(cond.value2, criterion2Label)}
                 onChange={(v) => patchCond({ value2: v })}
               />
             )}
           </Box>
         </Paper>
 
-        {renderActionEditor('trueAction', 'THEN (Condition True)')}
-        {renderActionEditor('falseAction', 'ELSE (Condition False)')}
+        {renderActionEditor('trueAction', t('methods:processing.equationEditor.conditionalTab.thenTitle'))}
+        {renderActionEditor('falseAction', t('methods:processing.equationEditor.conditionalTab.elseTitle'))}
       </Box>
     );
   };
@@ -2023,15 +2081,25 @@ export function EquationEditor({
         >
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
             <Typography variant="caption" sx={{ fontWeight: 600 }} noWrap>
-              Live Results{unitLabel ? ` (${unitLabel})` : ''}
+              {t('methods:processing.equationEditor.studio.liveResultsHeading')}{unitLabel ? ` (${unitLabel})` : ''}
             </Typography>
-            <span className="wb-pill">Synthetic</span>
-            {hasImportedRef && <span className="wb-pill">Imported ref</span>}
+            <span className="wb-pill">{t('methods:processing.equationEditor.studio.pillSynthetic')}</span>
+            {hasImportedRef && <span className="wb-pill">{t('methods:processing.equationEditor.studio.pillImportedRef')}</span>}
           </Stack>
-          <Tooltip title={studioResultsExpanded ? 'Restore results height' : 'Expand live results'}>
+          <Tooltip
+            title={
+              studioResultsExpanded
+                ? t('methods:processing.equationEditor.studio.restoreResultsTooltip')
+                : t('methods:processing.equationEditor.studio.expandResultsTooltip')
+            }
+          >
             <IconButton
               size="small"
-              aria-label={studioResultsExpanded ? 'Restore live results height' : 'Expand live results'}
+              aria-label={
+                studioResultsExpanded
+                  ? t('methods:processing.equationEditor.studio.restoreResultsAria')
+                  : t('methods:processing.equationEditor.studio.expandResultsTooltip')
+              }
               onClick={() => setStudioResultsExpanded((v) => !v)}
               sx={{ p: 0.25, color: 'var(--wb-muted)' }}
             >
@@ -2043,15 +2111,15 @@ export function EquationEditor({
         <Box sx={{ p: 1, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           {!activeStep.enabled ? (
             <Typography variant="caption" color="text.secondary">
-              Step is disabled. Enable it to preview results.
+              {t('methods:processing.equationEditor.studio.stepDisabledNotice')}
             </Typography>
           ) : firstDiag ? (
             <Typography variant="caption" sx={{ color: 'var(--wb-danger)' }}>
-              Invalid formula: {firstDiag.message}
+              {t('methods:processing.equationEditor.studio.invalidFormula', { message: firstDiag.message })}
             </Typography>
           ) : previewRows.length === 0 ? (
             <Typography variant="caption" color="text.secondary">
-              No sample rows configured.
+              {t('methods:processing.equationEditor.studio.noSampleRows')}
             </Typography>
           ) : (
             <>
@@ -2110,7 +2178,7 @@ export function EquationEditor({
               })}
               {previewRows.length > 8 && (
                 <Typography variant="caption" color="text.secondary" className="tabular-nums">
-                  Showing 8 of {previewRows.length} samples
+                  {t('methods:processing.equationEditor.studio.showingSubset', { total: previewRows.length })}
                 </Typography>
               )}
               {downstreamDeps.length > 0 && (
@@ -2125,7 +2193,7 @@ export function EquationEditor({
                   }}
                 >
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                    Downstream Impact ({downstreamDeps.length})
+                    {t('methods:processing.equationEditor.studio.downstreamImpact', { count: downstreamDeps.length })}
                   </Typography>
                   {downstreamDeps.map((dep) => {
                     const firstRow = previewRows[0];
@@ -2150,7 +2218,7 @@ export function EquationEditor({
                             color: depError ? 'var(--wb-danger)' : 'var(--wb-text)',
                           }}
                         >
-                          {depError ? 'Invalid' : depCell?.displayText ?? '—'}
+                          {depError ? t('methods:processing.equationEditor.studio.invalidValue') : depCell?.displayText ?? '—'}
                         </Typography>
                       </Stack>
                     );
@@ -2203,12 +2271,12 @@ export function EquationEditor({
             },
           }}
         >
-          <Tab value="formula" label="Formula" />
-          <Tab value="column" label="Column" />
-          <Tab value="conditional" label="Conditional" />
+          <Tab value="formula" label={t('methods:processing.equationEditor.tabs.formula')} />
+          <Tab value="column" label={t('methods:processing.equationEditor.tabs.column')} />
+          <Tab value="conditional" label={t('methods:processing.equationEditor.tabs.conditional')} />
         </Tabs>
 
-        <Tooltip title="Expand Equation Studio">
+        <Tooltip title={t('methods:processing.equationEditor.expandStudioTooltip')}>
           <Button
             ref={expandBtnRef}
             size="small"
@@ -2224,7 +2292,7 @@ export function EquationEditor({
               whiteSpace: 'nowrap',
             }}
           >
-            Expand
+            {t('methods:processing.equationEditor.expandButton')}
           </Button>
         </Tooltip>
       </Stack>
@@ -2244,7 +2312,7 @@ export function EquationEditor({
         </>
       ) : (
         <Typography variant="body2" color="text.secondary">
-          Editing in expanded Equation Studio.
+          {t('methods:processing.equationEditor.editingInStudio')}
         </Typography>
       )}
 
@@ -2285,17 +2353,17 @@ export function EquationEditor({
             '& .MuiTab-root': { minHeight: 28, minWidth: 0, py: 0.25, px: 0.5, fontSize: typography.labelSm.fontSize },
           }}
         >
-          <Tab value="variables" label="Variables" />
-          <Tab value="functions" label="Functions" />
-          <Tab value="operators" label="Operators" />
-          <Tab value="favorites" label="Favorites" />
+          <Tab value="variables" label={t('methods:processing.equationEditor.insertTabs.variables')} />
+          <Tab value="functions" label={t('methods:processing.equationEditor.insertTabs.functions')} />
+          <Tab value="operators" label={t('methods:processing.equationEditor.insertTabs.operators')} />
+          <Tab value="favorites" label={t('methods:processing.equationEditor.insertTabs.favorites')} />
         </Tabs>
 
         {insertTab === 'variables' && (
           <>
             <FormInput
-              ariaLabel="Search variables"
-              placeholder="e.g., Sample, Concentration"
+              ariaLabel={t('methods:processing.equationEditor.searchVariablesAria')}
+              placeholder={t('methods:processing.equationEditor.searchVariablesPlaceholder')}
               value={variableSearch}
               onChange={(e) => setVariableSearch(e.target.value)}
             />
@@ -2306,8 +2374,8 @@ export function EquationEditor({
         {insertTab === 'functions' && (
           <>
             <FormInput
-              ariaLabel="Search functions"
-              placeholder="e.g., Yval, Area"
+              ariaLabel={t('methods:processing.equationEditor.searchFunctionsAria')}
+              placeholder={t('methods:processing.equationEditor.searchFunctionsPlaceholder')}
               value={functionSearch}
               onChange={(e) => setFunctionSearch(e.target.value)}
             />
@@ -2343,7 +2411,7 @@ export function EquationEditor({
             {renderFavoriteConfirmBanner()}
             {favoriteEquations.length === 0 ? (
               <Typography variant="caption" color="text.secondary">
-                No favorite templates saved.
+                {t('methods:processing.equationEditor.noFavoriteTemplates')}
               </Typography>
             ) : (
               favoriteEquations.map((fav) => (
@@ -2407,39 +2475,77 @@ export function EquationEditor({
         >
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
             <Typography variant="h3" component="span" noWrap>
-              Equation Studio · {p.name || p.variableName}
+              {t('methods:processing.equationEditor.studio.title', { name: p.name || p.variableName })}
             </Typography>
-            <span className="wb-pill">{chain === 'preProcessChain' ? 'Pre-Processing' : 'Post-Processing'}</span>
+            <span className="wb-pill">
+              {chain === 'preProcessChain'
+                ? t('methods:processing.equationEditor.studio.preProcessing')
+                : t('methods:processing.equationEditor.studio.postProcessing')}
+            </span>
           </Stack>
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
-            <Tooltip title={studioLeftOpen ? 'Hide Variables panel' : 'Show Variables panel'}>
+            <Tooltip
+              title={
+                studioLeftOpen
+                  ? t('methods:processing.equationEditor.studio.hideVars')
+                  : t('methods:processing.equationEditor.studio.showVars')
+              }
+            >
               <IconButton
                 size="small"
-                aria-label={studioLeftOpen ? 'Hide Variables panel' : 'Show Variables panel'}
+                aria-label={
+                  studioLeftOpen
+                    ? t('methods:processing.equationEditor.studio.hideVars')
+                    : t('methods:processing.equationEditor.studio.showVars')
+                }
                 onClick={() => setStudioLeftOpen((v) => !v)}
               >
                 {studioLeftOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
               </IconButton>
             </Tooltip>
-            <Tooltip title={studioRightOpen ? 'Hide Output & Results panel' : 'Show Output & Results panel'}>
+            <Tooltip
+              title={
+                studioRightOpen
+                  ? t('methods:processing.equationEditor.studio.hideRight')
+                  : t('methods:processing.equationEditor.studio.showRight')
+              }
+            >
               <IconButton
                 size="small"
-                aria-label={studioRightOpen ? 'Hide Output & Results panel' : 'Show Output & Results panel'}
+                aria-label={
+                  studioRightOpen
+                    ? t('methods:processing.equationEditor.studio.hideRight')
+                    : t('methods:processing.equationEditor.studio.showRight')
+                }
                 onClick={() => setStudioRightOpen((v) => !v)}
               >
                 {studioRightOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
               </IconButton>
             </Tooltip>
-            <Tooltip title={studioMaximized ? 'Restore window size' : 'Maximize Equation Studio'}>
+            <Tooltip
+              title={
+                studioMaximized
+                  ? t('methods:processing.equationEditor.studio.restoreWindowTooltip')
+                  : t('methods:processing.equationEditor.studio.maximizeTooltip')
+              }
+            >
               <IconButton
                 size="small"
-                aria-label={studioMaximized ? 'Restore Equation Studio' : 'Maximize Equation Studio'}
+                aria-label={
+                  studioMaximized
+                    ? t('methods:processing.equationEditor.studio.restoreWindowAria')
+                    : t('methods:processing.equationEditor.studio.maximizeTooltip')
+                }
                 onClick={() => setStudioMaximized((v) => !v)}
               >
                 {studioMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </IconButton>
             </Tooltip>
-            <IconButton size="small" aria-label="Close Equation Studio" onClick={handleRequestCloseStudio}>
+            <IconButton
+              size="small"
+              aria-label={t('methods:processing.equationEditor.studio.closeAria')}
+              onClick={handleRequestCloseStudio}
+            >
               <X size={16} />
             </IconButton>
           </Stack>
@@ -2468,11 +2574,11 @@ export function EquationEditor({
               }}
             >
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                Variables
+                {t('methods:processing.equationEditor.studio.variablesHeading')}
               </Typography>
               <FormInput
-                ariaLabel="Search variables"
-                placeholder="e.g., Sample, Concentration"
+                ariaLabel={t('methods:processing.equationEditor.searchVariablesAria')}
+                placeholder={t('methods:processing.equationEditor.searchVariablesPlaceholder')}
                 value={variableSearch}
                 onChange={(e) => setVariableSearch(e.target.value)}
               />
@@ -2481,7 +2587,7 @@ export function EquationEditor({
               <Divider />
 
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                Favorites ({favoriteEquations.length})
+                {t('methods:processing.equationEditor.studio.favoritesHeading', { count: favoriteEquations.length })}
               </Typography>
               {renderFavoriteConfirmBanner()}
               <Stack spacing={0.5}>
@@ -2508,12 +2614,15 @@ export function EquationEditor({
             <Divider />
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                Function Library ({filteredFunctions.length} / {EQUATION_FUNCTIONS.length})
+                {t('methods:processing.equationEditor.studio.functionLibraryHeading', {
+                  filtered: filteredFunctions.length,
+                  total: EQUATION_FUNCTIONS.length,
+                })}
               </Typography>
               <Box sx={{ width: 165 }}>
                 <FormInput
-                  ariaLabel="Search functions"
-                  placeholder="e.g., Yval, Area"
+                  ariaLabel={t('methods:processing.equationEditor.searchFunctionsAria')}
+                  placeholder={t('methods:processing.equationEditor.searchFunctionsPlaceholder')}
                   value={functionSearch}
                   onChange={(e) => setFunctionSearch(e.target.value)}
                 />
@@ -2537,11 +2646,11 @@ export function EquationEditor({
               {!studioResultsExpanded && (
                 <Box sx={{ p: 1.5, flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                   <FormSegmented<'column' | 'conditional'>
-                    label="Output Settings"
+                    label={t('methods:processing.equationEditor.studio.outputSettingsLabel')}
                     value={studioRightTab}
                     options={[
-                      { value: 'column', label: 'Column' },
-                      { value: 'conditional', label: 'Conditional' },
+                      { value: 'column', label: t('methods:processing.equationEditor.tabs.column') },
+                      { value: 'conditional', label: t('methods:processing.equationEditor.tabs.conditional') },
                     ]}
                     onChange={setStudioRightTab}
                   />
@@ -2573,33 +2682,35 @@ export function EquationEditor({
               </Typography>
             ) : readOnly ? (
               <Typography variant="caption" color="text.secondary">
-                Read-only method
+                {t('methods:processing.equationEditor.studio.readOnlyMethod')}
               </Typography>
             ) : isStudioDirty ? (
               <Typography variant="caption" color="text.secondary">
-                Unapplied Studio changes
+                {t('methods:processing.equationEditor.studio.unappliedChanges')}
                 {studioShadow && studioShadow.renamedCount > 0
-                  ? ` · ${studioShadow.renamedCount} reference(s) will update on Apply`
+                  ? t('methods:processing.equationEditor.studio.refsWillUpdateSuffix', {
+                      count: studioShadow.renamedCount,
+                    })
                   : ''}
               </Typography>
             ) : (
               <Typography variant="caption" color="text.secondary">
-                Edits stay in Studio until you click Apply
+                {t('methods:processing.equationEditor.studio.editsStayHint')}
               </Typography>
             )}
           </Box>
           <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
             {readOnly ? (
               <Button variant="contained" onClick={closeStudioAndRestoreFocus}>
-                Close
+                {t('common:actions.close')}
               </Button>
             ) : (
               <>
                 <Button variant="outlined" color="inherit" onClick={handleCancelStudio}>
-                  Cancel
+                  {t('common:actions.cancel')}
                 </Button>
                 <Button variant="contained" onClick={handleApplyStudio}>
-                  Apply
+                  {t('methods:processing.equationEditor.studio.apply')}
                 </Button>
               </>
             )}
@@ -2614,18 +2725,18 @@ export function EquationEditor({
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle>Discard Equation Studio changes?</DialogTitle>
+        <DialogTitle>{t('methods:processing.equationEditor.studio.discardDialog.title')}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            Unapplied changes in Equation Studio will be discarded. Previous inline edits remain intact.
+            {t('methods:processing.equationEditor.studio.discardDialog.body')}
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 2, py: 1 }}>
           <Button variant="outlined" color="inherit" autoFocus onClick={() => setDiscardConfirmOpen(false)}>
-            Keep editing
+            {t('methods:processing.equationEditor.studio.discardDialog.keepEditing')}
           </Button>
           <Button variant="contained" color="error" onClick={closeStudioAndRestoreFocus}>
-            Discard changes
+            {t('methods:processing.equationEditor.studio.discardDialog.discardChanges')}
           </Button>
         </DialogActions>
       </Dialog>

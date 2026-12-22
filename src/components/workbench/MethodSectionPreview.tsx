@@ -1,4 +1,5 @@
 import { Box, Stack, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 import { typography } from '@/theme/designTokens';
 import { formatOutputNumber, usesTimeBaseline, type MethodRecord, type ValidationIssue, type WorkbenchSection } from '@/schemas/methodSchema';
 import { capabilities } from '@/utils/accessories';
@@ -28,41 +29,42 @@ function Summary({ title, rows, numericLabels }: { title: string; numericLabels?
 }
 
 export function MethodSectionPreview({ method, section, issues }: Props) {
+  const { t } = useTranslation('methods');
   const { correction, options, timeDrive, samples, ramps } = method;
   const invalid = issues.some(issue => issue.section === section);
   switch (section) {
     case 'sampleInfo':
-      return <Summary title="Sequence" rows={[
-        ['Total rows', samples.length],
+      return <Summary title={t('sectionPreview.sequence.title')} rows={[
+        [t('sectionPreview.sequence.totalRows'), samples.length],
         ...(['Sample', 'Standard', 'Control', 'Blank'] as const).map((type): [string, number] =>
-          [type + ' rows', samples.filter(row => row.type === type).length]),
-        ['Excluded', samples.filter(row => row.status === 'Excluded').length],
+          [t('sectionPreview.sequence.typeRows', { type }), samples.filter(row => row.type === type).length]),
+        [t('sectionPreview.sequence.excluded'), samples.filter(row => row.status === 'Excluded').length],
       ]} />;
     case 'accessories':
       return <Summary title={method.instrumentSubType} rows={capabilities[method.instrumentSubType].available.map(key =>
         [accessoryNames[key], issues.some(issue => issue.fieldId === 'accessory-' + key)
-          ? 'Check settings' : accessorySummary(key, method)])} />;
+          ? t('sectionPreview.accessories.checkSettings') : accessorySummary(key, method)])} />;
     case 'corrections': {
       const energy = ['E1', 'E2'].includes(method.dataCollection.ordinateType);
-      return <Summary title="Baseline settings" rows={[
-        ['Ordinate', method.dataCollection.ordinateType],
-        ['100%T / 0A', !energy && correction.use100Baseline ? 'On' : 'Off'],
-        ['0%T dark', !energy && correction.use0Baseline ? 'On' : 'Off'],
-        ['Expiration', energy ? '—' : correction.neverExpire ? 'Never' : invalid ? 'Check value' : `${correction.expireTime} ${correction.expireTime === 1 ? correction.expireUnit.slice(0, -1) : correction.expireUnit}`],
+      return <Summary title={t('sectionPreview.corrections.title')} rows={[
+        [t('sectionPreview.corrections.ordinate'), method.dataCollection.ordinateType],
+        [t('sectionPreview.corrections.baseline100'), !energy && correction.use100Baseline ? t('sectionPreview.corrections.on') : t('sectionPreview.corrections.off')],
+        [t('sectionPreview.corrections.baseline0'), !energy && correction.use0Baseline ? t('sectionPreview.corrections.on') : t('sectionPreview.corrections.off')],
+        [t('sectionPreview.corrections.expiration'), energy ? '—' : correction.neverExpire ? t('sectionPreview.corrections.never') : invalid ? t('sectionPreview.corrections.checkValue') : `${correction.expireTime} ${correction.expireTime === 1 ? correction.expireUnit.slice(0, -1) : correction.expireUnit}`],
       ]} />;
     }
     case 'output': {
-      return <Summary title="Number format" numericLabels rows={[0.000123456, 0.987654, 123.456789, 123456.789].map(n =>
+      return <Summary title={t('sectionPreview.output.title')} numericLabels rows={[0.000123456, 0.987654, 123.456789, 123456.789].map(n =>
         [String(n), formatOutputNumber(n, options)])} />;
     }
     case 'calibration': {
       const { standards, points, fit } = calibration(method);
-      return <Summary title="Calibration summary" rows={[
-        ['Analyte', method.quant.componentName || '—'],
-        ['Usable points', `${points.length} / ${standards.length}`],
-        ['Distinct levels', new Set(points.map(([x]) => x)).size],
-        ['R²', fit?.r2?.toFixed(6) ?? '—'],
-        ['R² minimum', !method.quant.checkR2 ? 'Off' : method.quantDrafts?.r2Limit !== undefined ? 'Check limit' : method.quant.r2Limit],
+      return <Summary title={t('sectionPreview.calibration.title')} rows={[
+        [t('sectionPreview.calibration.analyte'), method.quant.componentName || '—'],
+        [t('sectionPreview.calibration.usablePoints'), `${points.length} / ${standards.length}`],
+        [t('sectionPreview.calibration.distinctLevels'), new Set(points.map(([x]) => x)).size],
+        [t('sectionPreview.calibration.r2'), fit?.r2?.toFixed(6) ?? '—'],
+        [t('sectionPreview.calibration.r2Min'), !method.quant.checkR2 ? t('sectionPreview.calibration.off') : method.quantDrafts?.r2Limit !== undefined ? t('sectionPreview.calibration.checkLimit') : method.quant.r2Limit],
       ]} />;
     }
     case 'rate': {
@@ -70,23 +72,23 @@ export function MethodSectionPreview({ method, section, issues }: Props) {
       const baseline = usesTimeBaseline(timeDrive);
       const badWindow = issues.some(issue => ['td-start', 'td-end', 'td-manual'].includes(issue.fieldId));
       const badBaseline = issues.some(issue => ['td-baselineStart', 'td-baselineEnd'].includes(issue.fieldId));
-      return <Summary title="Analysis timing" rows={[
-        ['Duration', `${timeDrive.durationSeconds} s`],
-        ['Interval', `${timeDrive.interval} s`],
-        ['Analysis', timeDrive.analysis],
-        ['Window', badWindow ? '—' : slope ? `${timeDrive.start}–${timeDrive.end} s` : timeDrive.analysis === 'None' ? '—'
+      return <Summary title={t('sectionPreview.rate.title')} rows={[
+        [t('sectionPreview.rate.duration'), `${timeDrive.durationSeconds} s`],
+        [t('sectionPreview.rate.interval'), `${timeDrive.interval} s`],
+        [t('sectionPreview.rate.analysis'), timeDrive.analysis],
+        [t('sectionPreview.rate.window'), badWindow ? '—' : slope ? `${timeDrive.start}–${timeDrive.end} s` : timeDrive.analysis === 'None' ? '—'
           : timeDrive.endpoint === 'Manual' ? `${timeDrive.manual} s` : timeDrive.endpoint],
-        ['Baseline', badBaseline ? '—' : baseline ? `${timeDrive.baselineStart}–${timeDrive.baselineEnd} s` : 'Off'],
+        [t('sectionPreview.rate.baseline'), badBaseline ? '—' : baseline ? `${timeDrive.baselineStart}–${timeDrive.baselineEnd} s` : t('sectionPreview.rate.off')],
       ]} />;
     }
     case 'ramp': {
       const line = invalid ? [] : rampCurve(ramps);
-      return <Summary title="Temperature program" rows={[
-        ['Stages', ramps.length],
-        ['Total cycles', invalid ? '—' : ramps.reduce((sum, row) => sum + row.cycles, 0)],
-        ['Start', `${ramps[0].start} °C`],
-        ['End', `${ramps[ramps.length - 1].end} °C`],
-        ['Duration', line.length ? (line[line.length - 1][0] / 60).toFixed(3) + ' h' : '—'],
+      return <Summary title={t('sectionPreview.ramp.title')} rows={[
+        [t('sectionPreview.ramp.stages'), ramps.length],
+        [t('sectionPreview.ramp.totalCycles'), invalid ? '—' : ramps.reduce((sum, row) => sum + row.cycles, 0)],
+        [t('sectionPreview.ramp.start'), `${ramps[0].start} °C`],
+        [t('sectionPreview.ramp.end'), `${ramps[ramps.length - 1].end} °C`],
+        [t('sectionPreview.ramp.duration'), line.length ? (line[line.length - 1][0] / 60).toFixed(3) + ' h' : '—'],
       ]} />;
     }
     default: return null;

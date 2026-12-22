@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Box,
   Checkbox,
@@ -120,6 +121,7 @@ export function FormUnitInput<U extends string = string>({
   tooltip,
   sx,
 }: FormUnitInputProps<U>) {
+  const { t } = useTranslation('common');
   const autoId = useId();
   const inputId = id ?? autoId;
   const errorId = `${inputId}-error`;
@@ -150,7 +152,7 @@ export function FormUnitInput<U extends string = string>({
         </Box>
         <Box className="wb-compound-addon" sx={{ width: unitWidth, flexShrink: 0 }}>
           <FormSelect<U>
-            ariaLabel={unitAriaLabel ?? `${label} unit`}
+            ariaLabel={unitAriaLabel ?? t('form.unitLabel', { label })}
             value={unitValue}
             onChange={onUnitChange}
             options={unitOptions}
@@ -360,6 +362,7 @@ export interface FormSwitchRowProps {
 }
 
 export function FormSwitchRow({ label, checked, onChange, disabled, tooltip }: FormSwitchRowProps) {
+  const { t } = useTranslation('common');
   const switchId = useId();
   return (
     <Paper
@@ -395,7 +398,7 @@ export function FormSwitchRow({ label, checked, onChange, disabled, tooltip }: F
             <IconButton
               size="small"
               type="button"
-              aria-label={`About ${label}`}
+              aria-label={t('form.aboutLabel', { label })}
               sx={{ p: 0.25, color: 'var(--wb-muted)' }}
             >
               <HelpCircle size={13} />

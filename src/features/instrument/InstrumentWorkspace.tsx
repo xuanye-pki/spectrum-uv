@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Box,
@@ -62,6 +63,7 @@ import { SipperControlSection } from './accessories/SipperControlSection';
 import { StirrerControlSection } from './accessories/StirrerControlSection';
 
 export default function InstrumentWorkspace() {
+  const { t } = useTranslation(['instrument', 'common']);
   const themeMode = useWorkbenchStore((s) => s.themeMode);
   const instruments = useWorkbenchStore((s) => s.instruments);
   const instrumentsLoaded = useWorkbenchStore((s) => s.instrumentsLoaded);
@@ -238,25 +240,25 @@ export default function InstrumentWorkspace() {
       group: 'core' | 'accessory';
       requiresConnection: boolean;
     }> = [
-      { key: 'overview', label: 'Overview', icon: <Cpu size={14} />, group: 'core', requiresConnection: false },
-      { key: 'manual', label: 'Manual Control', icon: <SlidersHorizontal size={14} />, group: 'core', requiresConnection: true },
+      { key: 'overview', label: t('instrument:nav.overview'), icon: <Cpu size={14} />, group: 'core', requiresConnection: false },
+      { key: 'manual', label: t('instrument:nav.manual'), icon: <SlidersHorizontal size={14} />, group: 'core', requiresConnection: true },
     ];
     for (const acc of selectedInstrument.accessories) {
       if (!acc.connected) continue;
       if (acc.type === 'Peltier') {
-        items.push({ key: 'peltier', label: 'Peltier', icon: <Thermometer size={14} />, group: 'accessory', requiresConnection: true });
+        items.push({ key: 'peltier', label: t('instrument:nav.peltier'), icon: <Thermometer size={14} />, group: 'accessory', requiresConnection: true });
       } else if (acc.type === 'CellChanger') {
-        items.push({ key: 'cellChanger', label: 'Cell Changer', icon: <Layers size={14} />, group: 'accessory', requiresConnection: true });
+        items.push({ key: 'cellChanger', label: t('instrument:nav.cellChanger'), icon: <Layers size={14} />, group: 'accessory', requiresConnection: true });
       } else if (acc.type === 'AutoSampler') {
-        items.push({ key: 'autoSampler', label: 'Autosampler', icon: <Grid2X2 size={14} />, group: 'accessory', requiresConnection: true });
+        items.push({ key: 'autoSampler', label: t('instrument:nav.autoSampler'), icon: <Grid2X2 size={14} />, group: 'accessory', requiresConnection: true });
       } else if (acc.type === 'Sipper') {
-        items.push({ key: 'sipper', label: 'Sipper', icon: <Droplets size={14} />, group: 'accessory', requiresConnection: true });
+        items.push({ key: 'sipper', label: t('instrument:nav.sipper'), icon: <Droplets size={14} />, group: 'accessory', requiresConnection: true });
       } else if (acc.type === 'Stirrer') {
-        items.push({ key: 'stirrer', label: 'Stirrer', icon: <Fan size={14} />, group: 'accessory', requiresConnection: true });
+        items.push({ key: 'stirrer', label: t('instrument:nav.stirrer'), icon: <Fan size={14} />, group: 'accessory', requiresConnection: true });
       }
     }
     return items;
-  }, [selectedInstrument]);
+  }, [selectedInstrument, t]);
 
   useEffect(() => {
     if (instrumentSection === 'fleet') return;
@@ -287,9 +289,12 @@ export default function InstrumentWorkspace() {
     const targetName = connectedInstrument.displayName;
     const stepsSnapshot = [...steps];
     requestESign({
-      actionLabel: 'Save Cell Changer Calibration',
+      actionLabel: t('instrument:workspace.esignCalibration.actionLabel'),
       signatureName: 'MulticellCalibrationSave',
-      description: `Apply ${stepsSnapshot.length} calibrated cell positions to ${targetName}.`,
+      description: t('instrument:workspace.esignCalibration.description', {
+        count: stepsSnapshot.length,
+        name: targetName,
+      }),
       auditCode: 'INS_MULTICELL_CAL_SAVE',
       targetId,
       targetName,
@@ -345,12 +350,15 @@ export default function InstrumentWorkspace() {
         }}
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-          <PanelToggle side="left" name="instrument navigation" open={panels.leftOpen} onToggle={panels.toggleLeft} />
+          <PanelToggle side="left" name={t('instrument:workspace.panelLeftName')} open={panels.leftOpen} onToggle={panels.toggleLeft} />
           <Typography variant="h2" noWrap sx={{ fontSize: 16 }}>
-            Instrument Control
+            {t('instrument:workspace.title')}
           </Typography>
           <span className="wb-pill tabular-nums">
-            {instruments.length} registered · {connectedInstrument ? 1 : 0} connected
+            {t('instrument:workspace.registeredConnected', {
+              registered: instruments.length,
+              connected: connectedInstrument ? 1 : 0,
+            })}
           </span>
           {connectedInstrument && (
             <>
@@ -366,7 +374,11 @@ export default function InstrumentWorkspace() {
                 </Typography>
                 {isControlInterlocked && (
                   <span className="wb-pill">
-                    {selfCheckRunning ? 'Self-Check' : isAcquiring ? 'Acquiring' : 'State Unverified'}
+                    {selfCheckRunning
+                      ? t('instrument:workspace.interlockSelfCheck')
+                      : isAcquiring
+                        ? t('instrument:workspace.interlockAcquiring')
+                        : t('instrument:workspace.interlockUnverified')}
                   </span>
                 )}
               </Stack>
@@ -382,7 +394,7 @@ export default function InstrumentWorkspace() {
             disabled={instrumentBusy}
             onClick={openAddDialog}
           >
-            Add Instrument
+            {t('instrument:actions.addInstrument')}
           </Button>
           {isSelectedConnected && instrumentSection !== 'fleet' && (
             <>
@@ -393,7 +405,7 @@ export default function InstrumentWorkspace() {
                 disabled={instrumentBusy || isControlInterlocked || isEnergyMode}
                 onClick={() => void runAutoZero()}
               >
-                AutoZero
+                {t('instrument:actions.autoZero')}
               </Button>
               <Button
                 size="small"
@@ -402,13 +414,13 @@ export default function InstrumentWorkspace() {
                 disabled={instrumentBusy || isControlInterlocked}
                 onClick={() => setSelfCheckOpen(true)}
               >
-                Run Self-Check
+                {t('instrument:actions.runSelfCheck')}
               </Button>
             </>
           )}
           <PanelToggle
             side="right"
-            name="instrument inspector"
+            name={t('instrument:workspace.panelRightName')}
             open={rightDockOpen}
             onToggle={() => setRightDockOpen((prev) => !prev)}
           />
@@ -443,7 +455,7 @@ export default function InstrumentWorkspace() {
                       color="text.secondary"
                       sx={{ px: 1, pb: 0.5, display: 'block', fontWeight: 600, letterSpacing: '0.02em' }}
                     >
-                      INSTRUMENTS
+                      {t('instrument:nav.instrumentsHeading')}
                     </Typography>
                     <List dense disablePadding>
                       <ListItemButton
@@ -464,7 +476,7 @@ export default function InstrumentWorkspace() {
                           <LayoutGrid size={14} />
                         </ListItemIcon>
                         <ListItemText
-                          primary="All Instruments"
+                          primary={t('instrument:nav.allInstruments')}
                           slotProps={{ primary: { sx: { fontSize: 12, fontWeight: 500 } } }}
                         />
                         <Typography variant="caption" className="tabular-nums" color="text.secondary">
@@ -516,7 +528,10 @@ export default function InstrumentWorkspace() {
                             </ListItemIcon>
                             <ListItemText
                               primary={inst.displayName}
-                              secondary={`${inst.subType} · ${inst.accessories.length} acc.`}
+                              secondary={t('instrument:nav.accessoryCountShort', {
+                                subType: inst.subType,
+                                count: inst.accessories.length,
+                              })}
                               slotProps={{
                                 primary: { noWrap: true, sx: { fontSize: 12, fontWeight: isConnected ? 600 : 400 } },
                                 secondary: { noWrap: true, sx: { fontSize: 11 } },
@@ -525,7 +540,7 @@ export default function InstrumentWorkspace() {
                             {isDefault && (
                               <Star
                                 size={12}
-                                aria-label="Default instrument"
+                                aria-label={t('instrument:nav.defaultInstrumentAria')}
                                 style={{ marginTop: 4, flexShrink: 0, color: 'var(--wb-accent)' }}
                               />
                             )}
@@ -607,7 +622,9 @@ export default function InstrumentWorkspace() {
                         onClick={(e) => setAccessoryMenuAnchor(e.currentTarget)}
                         sx={{ flexShrink: 0, fontSize: 12 }}
                       >
-                        {activeAccessoryItem ? activeAccessoryItem.label : `Accessories (${accessoryNavItems.length})`}
+                        {activeAccessoryItem
+                          ? activeAccessoryItem.label
+                          : t('instrument:nav.accessoriesMenu', { count: accessoryNavItems.length })}
                       </Button>
                       <Menu
                         anchorEl={accessoryMenuAnchor}
@@ -688,12 +705,12 @@ export default function InstrumentWorkspace() {
                         disabled={instrumentBusy || isInterlocked}
                         onClick={() => void connectInstrument(connectedInstrument.id)}
                       >
-                        Reconnect
+                        {t('instrument:actions.reconnect')}
                       </Button>
                     }
                     sx={{ mb: 2 }}
                   >
-                    Instrument state is unverified after a failed self-check or disconnect. Control commands are locked until reconnected.
+                    {t('instrument:workspace.stateUnknownAlert')}
                   </Alert>
                 )}
 
@@ -709,7 +726,7 @@ export default function InstrumentWorkspace() {
                           void (instrumentLoadError ? loadInstruments() : retryControlState())
                         }
                       >
-                        Retry
+                        {t('instrument:common.retry')}
                       </Button>
                     }
                     sx={{ mb: 2 }}
@@ -781,15 +798,15 @@ export default function InstrumentWorkspace() {
                           startIcon={<RefreshCw size={13} />}
                           onClick={() => void retryControlState('manual')}
                         >
-                          Retry
+                          {t('instrument:common.retry')}
                         </Button>
                       ) : undefined
                     }
                   >
                     {controlSectionErrors.manual ??
                       (controlStateLoading
-                        ? 'Loading manual control settings…'
-                        : 'Manual control settings are not available.')}
+                        ? t('instrument:workspace.loadingManual')
+                        : t('instrument:workspace.manualUnavailable'))}
                   </Alert>
                 )
               ) : instrumentSection === 'peltier' ? (
@@ -814,12 +831,12 @@ export default function InstrumentWorkspace() {
                           startIcon={<RefreshCw size={13} />}
                           onClick={() => void retryControlState('peltier')}
                         >
-                          Retry
+                          {t('instrument:common.retry')}
                         </Button>
                       ) : undefined
                     }
                   >
-                    {controlSectionErrors.peltier ?? 'Loading Peltier settings…'}
+                    {controlSectionErrors.peltier ?? t('instrument:workspace.loadingPeltier')}
                   </Alert>
                 )
               ) : instrumentSection === 'cellChanger' ? (
@@ -845,12 +862,12 @@ export default function InstrumentWorkspace() {
                           startIcon={<RefreshCw size={13} />}
                           onClick={() => void retryControlState('cellChanger')}
                         >
-                          Retry
+                          {t('instrument:common.retry')}
                         </Button>
                       ) : undefined
                     }
                   >
-                    {controlSectionErrors.cellChanger ?? 'Loading Cell Changer settings…'}
+                    {controlSectionErrors.cellChanger ?? t('instrument:workspace.loadingCellChanger')}
                   </Alert>
                 )
               ) : instrumentSection === 'autoSampler' ? (
@@ -874,12 +891,12 @@ export default function InstrumentWorkspace() {
                           startIcon={<RefreshCw size={13} />}
                           onClick={() => void retryControlState('autoSampler')}
                         >
-                          Retry
+                          {t('instrument:common.retry')}
                         </Button>
                       ) : undefined
                     }
                   >
-                    {controlSectionErrors.autoSampler ?? 'Loading Autosampler settings…'}
+                    {controlSectionErrors.autoSampler ?? t('instrument:workspace.loadingAutosampler')}
                   </Alert>
                 )
               ) : instrumentSection === 'sipper' ? (
@@ -901,12 +918,12 @@ export default function InstrumentWorkspace() {
                           startIcon={<RefreshCw size={13} />}
                           onClick={() => void retryControlState('sipper')}
                         >
-                          Retry
+                          {t('instrument:common.retry')}
                         </Button>
                       ) : undefined
                     }
                   >
-                    {controlSectionErrors.sipper ?? 'Loading Sipper settings…'}
+                    {controlSectionErrors.sipper ?? t('instrument:workspace.loadingSipper')}
                   </Alert>
                 )
               ) : instrumentSection === 'stirrer' ? (
@@ -927,18 +944,18 @@ export default function InstrumentWorkspace() {
                           startIcon={<RefreshCw size={13} />}
                           onClick={() => void retryControlState('stirrer')}
                         >
-                          Retry
+                          {t('instrument:common.retry')}
                         </Button>
                       ) : undefined
                     }
                   >
-                    {controlSectionErrors.stirrer ?? 'Loading Stirrer state…'}
+                    {controlSectionErrors.stirrer ?? t('instrument:workspace.loadingStirrer')}
                   </Alert>
                 )
               ) : (
                 <Stack spacing={1} sx={{ alignItems: 'center', py: 6, color: 'var(--wb-muted)' }}>
                   <Server size={20} />
-                  <Typography variant="body2">Select a section to configure.</Typography>
+                  <Typography variant="body2">{t('instrument:workspace.selectSection')}</Typography>
                 </Stack>
               )}
               </Box>
@@ -982,10 +999,10 @@ export default function InstrumentWorkspace() {
             }}
           >
             {contextMenu.instrument.id === connectedInstrumentId
-              ? 'Disconnect'
+              ? t('instrument:actions.disconnect')
               : connectedInstrument
-                ? 'Switch Instrument'
-                : 'Connect'}
+                ? t('instrument:actions.switchInstrument')
+                : t('instrument:actions.connect')}
           </MenuItem>
         )}
         {contextMenu && (
@@ -996,7 +1013,9 @@ export default function InstrumentWorkspace() {
               void setDefaultInstrument(target.id === defaultInstrumentId ? null : target.id);
             }}
           >
-            {contextMenu.instrument.id === defaultInstrumentId ? 'Clear Default' : 'Set as Default'}
+            {contextMenu.instrument.id === defaultInstrumentId
+              ? t('instrument:actions.clearDefault')
+              : t('instrument:actions.setAsDefault')}
           </MenuItem>
         )}
         {contextMenu && getInstrumentCapabilities(contextMenu.instrument.subType).supportsLampAfterSelfCheck && (
@@ -1007,7 +1026,7 @@ export default function InstrumentWorkspace() {
               setLampTarget(target);
             }}
           >
-            Lamp After Self-Check
+            {t('instrument:actions.lampAfterSelfCheck')}
           </MenuItem>
         )}
         {contextMenu && (
@@ -1018,7 +1037,7 @@ export default function InstrumentWorkspace() {
               openEditDialog(target);
             }}
           >
-            Edit Instrument
+            {t('instrument:actions.editInstrument')}
           </MenuItem>
         )}
         {contextMenu && (
@@ -1031,7 +1050,7 @@ export default function InstrumentWorkspace() {
               setArchiveTarget(target);
             }}
           >
-            Remove Instrument
+            {t('instrument:actions.removeInstrument')}
           </MenuItem>
         )}
       </WorkbenchContextMenu>
@@ -1079,7 +1098,7 @@ export default function InstrumentWorkspace() {
           await setDefaultIpvSetup(ipvTarget.id, setupName);
         }}
         onPerform={async (setupName) => {
-          if (!ipvTarget) return { ok: false, error: 'No instrument selected.' };
+          if (!ipvTarget) return { ok: false, error: t('instrument:workspace.noInstrumentSelected') };
           return performIpv(
             ipvTarget.id,
             setupName,
@@ -1093,9 +1112,14 @@ export default function InstrumentWorkspace() {
           if (!ipvTarget) return;
           const target = ipvTarget;
           requestESign({
-            actionLabel: 'Save IPV Results',
+            actionLabel: t('instrument:workspace.esignIpvSave.actionLabel'),
             signatureName: 'IPVPerformSave',
-            description: `Save IPV "${setupName}" (${status}) result (${performId}) for ${target.displayName}.`,
+            description: t('instrument:workspace.esignIpvSave.description', {
+              setupName,
+              status,
+              performId,
+              name: target.displayName,
+            }),
             auditCode: 'IPV_RESULTS_SAVE',
             targetId: performId,
             targetName: `${target.displayName} · ${setupName}`,
@@ -1126,15 +1150,15 @@ export default function InstrumentWorkspace() {
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle>Unsaved Manual Changes</DialogTitle>
+        <DialogTitle>{t('instrument:workspace.confirmUnsaved.title')}</DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2">
-            Discard unapplied Manual Control changes and leave this view?
+            {t('instrument:workspace.confirmUnsaved.body')}
           </Typography>
         </DialogContent>
         <DialogActions>
           <Button variant="outlined" color="inherit" onClick={() => setPendingNav(null)}>
-            Stay
+            {t('common:actions.stay')}
           </Button>
           <Button
             variant="contained"
@@ -1145,7 +1169,7 @@ export default function InstrumentWorkspace() {
               next?.();
             }}
           >
-            Discard Changes
+            {t('instrument:workspace.confirmUnsaved.discard')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1157,15 +1181,18 @@ export default function InstrumentWorkspace() {
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle>Switch Instrument?</DialogTitle>
+        <DialogTitle>{t('instrument:workspace.confirmSwitch.title')}</DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2">
-            Disconnect {connectedInstrument?.displayName} and connect {switchTarget?.displayName}?
+            {t('instrument:workspace.confirmSwitch.body', {
+              current: connectedInstrument?.displayName ?? '',
+              target: switchTarget?.displayName ?? '',
+            })}
           </Typography>
         </DialogContent>
         <DialogActions>
           <Button variant="outlined" color="inherit" onClick={() => setSwitchTarget(null)}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button
             variant="contained"
@@ -1175,7 +1202,7 @@ export default function InstrumentWorkspace() {
               if (target) void connectInstrument(target.id);
             }}
           >
-            Switch Instrument
+            {t('instrument:actions.switchInstrument')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1187,15 +1214,15 @@ export default function InstrumentWorkspace() {
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle>Disconnect Instrument</DialogTitle>
+        <DialogTitle>{t('instrument:workspace.confirmDisconnect.title')}</DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2">
-            Release lock and disconnect from {disconnectTarget?.displayName}?
+            {t('instrument:workspace.confirmDisconnect.body', { name: disconnectTarget?.displayName ?? '' })}
           </Typography>
         </DialogContent>
         <DialogActions>
           <Button variant="outlined" color="inherit" onClick={() => setDisconnectTarget(null)}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button
             variant="contained"
@@ -1205,7 +1232,7 @@ export default function InstrumentWorkspace() {
               if (target) void disconnectInstrument(target.id);
             }}
           >
-            Disconnect
+            {t('instrument:actions.disconnect')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1217,15 +1244,15 @@ export default function InstrumentWorkspace() {
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle>Remove Instrument</DialogTitle>
+        <DialogTitle>{t('instrument:workspace.confirmRemove.title')}</DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2">
-            Remove {archiveTarget?.displayName} from the registered instrument list? Historical results remain accessible.
+            {t('instrument:workspace.confirmRemove.body', { name: archiveTarget?.displayName ?? '' })}
           </Typography>
         </DialogContent>
         <DialogActions>
           <Button variant="outlined" color="inherit" onClick={() => setArchiveTarget(null)}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button
             variant="contained"
@@ -1236,7 +1263,7 @@ export default function InstrumentWorkspace() {
               if (target) void archiveInstrument(target.id);
             }}
           >
-            Remove
+            {t('instrument:common.remove')}
           </Button>
         </DialogActions>
       </Dialog>

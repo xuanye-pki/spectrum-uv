@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Box } from '@mui/material';
+import { i18n } from '@/i18n';
 import { getValidationIssuesWithPendingDraft, useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { MethodsExplorer } from '@/components/explorer/MethodsExplorer';
 import { MethodWorkbench } from '@/components/workbench/MethodWorkbench';
@@ -53,27 +54,34 @@ export default function MethodsWorkspace() {
         if (!flush.ok || issues.length > 0) {
           latest.setRightDockOpen(true);
           latest.setRightDockTab('validation');
-          latest.notify(`Cannot start run: ${issues.length} validation error(s) found`, 'error');
+          latest.notify(i18n.t('methods:workspace.validationBlocked', { count: issues.length }), 'error');
         } else {
           void latest.runMethodAsTask(cur.id).then((res) => {
             if (!res.ok) {
-              latest.notify(res.error ?? 'Failed to start acquisition', 'error');
+              latest.notify(res.error ?? i18n.t('methods:workspace.startFailed'), 'error');
               return;
             }
-            latest.notify(`Running "${cur.name}" on ${cur.instrumentSubType}`, 'success', {
-              actions: [
-                {
-                  label: 'Open Tasks',
-                  to: '/tasks',
-                  onClick: () => {
-                    if (res.taskId !== undefined) {
-                      useWorkbenchStore.getState().selectTask(res.taskId);
-                    }
+            latest.notify(
+              i18n.t('methods:workspace.runningOnInstrument', {
+                name: cur.name,
+                instrument: cur.instrumentSubType,
+              }),
+              'success',
+              {
+                actions: [
+                  {
+                    label: i18n.t('methods:workspace.openTasks'),
+                    to: '/tasks',
+                    onClick: () => {
+                      if (res.taskId !== undefined) {
+                        useWorkbenchStore.getState().selectTask(res.taskId);
+                      }
+                    },
                   },
-                },
-              ],
-              durationMs: 5000,
-            });
+                ],
+                durationMs: 5000,
+              }
+            );
           });
         }
       }

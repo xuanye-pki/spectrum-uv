@@ -221,7 +221,7 @@ export function NewMethodDialog() {
                 <Box
                   role="group"
                   aria-label={t('methods:dialogs.newMethod.instrumentGroupAria')}
-                  sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 1 }}
+                  sx={{ display: 'grid', gridTemplateColumns: `repeat(${INSTRUMENT_SUBTYPES.length}, minmax(0, 1fr))`, gap: 1 }}
                 >
                   {INSTRUMENT_SUBTYPES.map((st) => {
                     const selected = subType === st;

@@ -614,7 +614,7 @@ export const INITIAL_METHODS: MethodRecord[] = [
     description: 'Biologics in-process release assay combining 280 nm absorbance quantification with 320 nm scattering baseline subtraction',
     folderId: 'f_qc_ipc',
     methodType: 'ScanningQuant',
-    instrumentSubType: 'Lambda 45',
+    instrumentSubType: 'Lambda 365',
     status: 'Locked',
     version: 2,
     isFavorited: false,

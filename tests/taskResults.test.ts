@@ -189,7 +189,7 @@ describe('Task Results 6-Table Routing & Data Mapping', () => {
     expect(seriesIds).toContain('peaks::selected');
   });
 
-  it('populates measured temperature columns for PTCK and Routine Peltier, and reserves null for ambient', () => {
+  it('populates measured temperature columns for PTCK Peltier, and reserves null for ambient', () => {
     // 1. PTCK (Lambda 365+)
     const ptckMethod = createMethodSeed({
       id: 903,
@@ -212,26 +212,7 @@ describe('Task Results 6-Table Routing & Data Mapping', () => {
     expect(ptckTemp?.monitor).toBe('Probe 1');
     expect(ptckTemp?.externalProbeTempC).not.toBeNull();
 
-    // 2. Routine Peltier (Lambda 45)
-    const routineMethod = createMethodSeed({
-      id: 904,
-      instrumentSubType: 'Lambda 45',
-      methodType: 'Scan',
-    });
-    routineMethod.accessories.peltier = true;
-    routineMethod.accessories.tempTarget = 37.0;
-    routineMethod.accessories.settings.peltier.control = true;
-    routineMethod.accessories.settings.peltier.external = true;
-
-    const routineBundle = buildTaskExecutionResult(routineMethod);
-    const routineTemp = routineBundle.tables.SampleResult[0].temperature;
-    expect(routineTemp?.controllerKind).toBe('Routine');
-    expect(routineTemp?.actualTempC).not.toBeNull();
-    expect(routineTemp?.calcTempC).toBeNull();
-    expect(routineTemp?.monitor).toBe('Block');
-    expect(routineTemp?.externalProbeTempC).not.toBeNull();
-
-    // 3. Ambient (Peltier off -> null, never 0)
+    // 2. Ambient (Peltier off -> null, never 0)
     const ambientMethod = createMethodSeed({ id: 905, methodType: 'Scan' });
     ambientMethod.accessories.peltier = false;
     const ambientBundle = buildTaskExecutionResult(ambientMethod);

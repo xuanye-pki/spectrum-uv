@@ -72,17 +72,18 @@ test('configure accessories and edit a sample override', async ({ page }, info) 
   await expect(depth).toHaveCount(0);
 });
 
-for (const model of ['Lambda 365+', 'Lambda 365', 'Lambda 35 Peak', 'Lambda 45']) {
+const models = ['Lambda 365+', 'Lambda 365', 'Lambda 35 Peak'];
+for (const model of models) {
   test(model + ' offers supported hardware controls', async ({ page }, info) => {
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.goto('/');
     await page.getByRole('navigation', { name: 'Open workspaces' }).getByRole('button', { name: 'Methods', exact: true }).click();
     await button('New Method').click();
+    await expect(page.getByRole('group', { name: 'Instrument SubType' }).getByRole('button')).toHaveText(models);
     await button(model).click();
     await page.getByRole('group', { name: 'Method Type' }).getByRole('button', { name: /^Time Drive/ }).click();
     await button('Create Method').click();
     await page.getByText('Accessories', { exact: true }).first().click();
-    const ptck = model.startsWith('Lambda 365');
     const peak = model === 'Lambda 35 Peak';
     await expect(page.getByLabel('Enable Magnetic Stirrer')).toHaveCount(model === 'Lambda 365+' ? 1 : 0);
     await expect(page.getByLabel('Enable Sipper')).toHaveCount(peak ? 0 : 1);
@@ -94,12 +95,8 @@ for (const model of ['Lambda 365+', 'Lambda 365', 'Lambda 35 Peak', 'Lambda 45']
       return;
     }
     await page.getByLabel('Enable Sipper').click();
-    await expect(page.getByLabel('Pump Speed', { exact: true })).toHaveCount(ptck ? 1 : 0);
+    await expect(page.getByLabel('Pump Speed', { exact: true })).toBeVisible();
     await page.getByLabel('Enable Peltier').click();
-    if (!ptck) {
-      await expect(page.getByLabel('External Temperature Probe')).toBeVisible();
-      return;
-    }
     await page.getByLabel('Predicted', { exact: true }).click();
     await expect(page.getByRole('combobox', { name: 'Monitor' })).toHaveAttribute('aria-disabled', 'true');
     await page.screenshot({ path: info.outputPath('temperature.png'), animations: 'disabled' });

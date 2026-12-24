@@ -49,7 +49,7 @@ test.each(['Lambda 365', 'Lambda 365+'] as const)('%s filters models and preserv
 });
 
 test('fixed autozero can use a physical cell excluded from the sample sequence', () => {
-  const m = createMethodSeed({ instrumentSubType: 'Lambda 45' });
+  const m = createMethodSeed({ instrumentSubType: 'Lambda 365' });
   Object.assign(m.accessories.settings.cellChanger, { every: false, zero: 2, positions: [1, 3] });
   syncAccessories(m);
   expect(m.accessories.settings.cellChanger.zero).toBe(2);
@@ -87,13 +87,11 @@ test('linked shutdown drops inactive errors and undo restores the draft', () => 
 });
 
 test('validate effective settings, including correction span, pump and model constraints', () => {
-  const m = createMethodSeed({ instrumentSubType: 'Lambda 45' });
+  const m = createMethodSeed({ instrumentSubType: 'Lambda 365' });
   const errors = () => validateMethodRecord(m).filter(i => i.section === 'accessories');
   const a = m.accessories;
   a.sipper = true;
   a.settings.sipper.speed = 200;
-  expect(errors()).toEqual([]);
-  m.instrumentSubType = 'Lambda 365';
   expect(errors()).toHaveLength(1);
   a.sipper = false;
   a.peltier = true;
@@ -115,21 +113,6 @@ test('validate effective settings, including correction span, pump and model con
   p.predicted = false;
   a.cellCount = 8;
   expect(errors()[0].message).toContain('model');
-});
-
-test('routine controller adds target only in control mode and leaves changer alone', () => {
-  const m = createMethodSeed({ instrumentSubType: 'Lambda 45' });
-  m.accessories.cellChanger = false;
-  m.accessories.peltier = true;
-  syncAccessories(m);
-  expect(m.accessories.cellChanger).toBe(false);
-  expect(m.samples[0].values?.targetTemp).toBe('Default');
-  updateCell(m, m.samples[0].id, 'targetTemp', '101');
-  expect(sampleIssues(m)[0].message).toContain('out of range');
-  Object.assign(m.accessories.settings.peltier, { external: true, control: false });
-  syncAccessories(m);
-  expect(m.samples[0].values?.targetTemp).toBeUndefined();
-  expect(m.tableFormat.columns.some(c => c.key === 'targetTemp')).toBe(false);
 });
 
 test('tray, return and pump fields follow settings without overwriting overrides or measured rows', () => {

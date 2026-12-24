@@ -86,9 +86,7 @@ export function accessorySummary(item: Accessory, method: MethodRecord) {
     case 'stirrer': return stirrer.speed;
     case 'peltier': {
       const target = a.tempTarget + ' °C';
-      if (spec.temperature === 'PTCK') return target + ' · ' + (peltier.predicted ? 'Predicted' : peltier.monitor);
-      if (!peltier.control) return peltier.external ? 'Probe only' : 'Control off';
-      return target + (peltier.external ? ' · Probe' : '');
+      return target + ' · ' + (peltier.predicted ? 'Predicted' : peltier.monitor);
     }
   }
 }
@@ -106,7 +104,6 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
   const change = (edit: (config: Config) => void) => mutate(m => edit(m.accessories));
   const { cellChanger: changer, autoSampler: sampler, peltier, stirrer, sipper } = a.settings;
   const correction = peltier.correction;
-  const routine = temperature === 'Routine';
   const flow = key === 'autoSampler' || key === 'sipper' ? key : undefined;
   const timing = flow && a.settings[flow];
   const number = (props: NumberProps) => <NumberField key={props.id} {...props} disabled={disabled || props.disabled}
@@ -242,21 +239,17 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
           </FormSectionCard>}
           {key === 'peltier' && <>
             <FormSectionCard title={t('methods:accessories.peltier.cardTempControl')}>
-              {routine && <>
-                {check(t('methods:accessories.peltier.tempControl'), peltier.control, (c, v) => { c.settings.peltier.control = v; })}
-                {check(t('methods:accessories.peltier.externalProbe'), peltier.external, (c, v) => { c.settings.peltier.external = v; })}
-              </>}
               <Fields>
                 {number({ id: 'target', label: t('methods:accessories.peltier.targetTemp'), unit: '°C', min: -5, max: 100, value: a.tempTarget,
-                  disabled: routine && !peltier.control, set: (c, v) => { c.tempTarget = v; } })}
-                {!routine && number({ id: 'tolerance', label: t('methods:accessories.peltier.errorRange'), unit: '°C', min: 0, positive: true,
+                  set: (c, v) => { c.tempTarget = v; } })}
+                {number({ id: 'tolerance', label: t('methods:accessories.peltier.errorRange'), unit: '°C', min: 0, positive: true,
                   max: 2, value: peltier.tolerance, set: (c, v) => { c.settings.peltier.tolerance = v; } })}
               </Fields>
-              {!routine && <FormSelect label={t('methods:accessories.peltier.monitor')} value={peltier.monitor} disabled={disabled || peltier.predicted}
+              <FormSelect label={t('methods:accessories.peltier.monitor')} value={peltier.monitor} disabled={disabled || peltier.predicted}
                 options={options(['Block', 'Probe 1', 'Probe 2'] as const)}
-                onChange={v => change(c => { c.settings.peltier.monitor = v; })} />}
+                onChange={v => change(c => { c.settings.peltier.monitor = v; })} />
             </FormSectionCard>
-            {!routine && <FormSectionCard title={t('methods:accessories.peltier.cardChannels')}>
+            <FormSectionCard title={t('methods:accessories.peltier.cardChannels')}>
               <Fields>
                 {(['block', 'probe1', 'probe2', 'predicted'] as const).map(field =>
                   check({
@@ -267,8 +260,8 @@ export function AccessoriesSection({ method, readOnly }: { method: MethodRecord;
                   }[field],
                     peltier[field], (c, v) => { c.settings.peltier[field] = v; }))}
               </Fields>
-            </FormSectionCard>}
-            {!routine && peltier.predicted && <FormSectionCard title={t('methods:accessories.peltier.cardCorrection')} sx={{ gridColumn: '1 / -1' }}>
+            </FormSectionCard>
+            {peltier.predicted && <FormSectionCard title={t('methods:accessories.peltier.cardCorrection')} sx={{ gridColumn: '1 / -1' }}>
               <FormSelect label={t('methods:accessories.peltier.correctionProbe')} value={correction.probe} disabled={disabled}
                 options={options(['Probe 1', 'Probe 2'] as const)}
                 onChange={v => change(c => { c.settings.peltier.correction.probe = v; })} />

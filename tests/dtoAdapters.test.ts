@@ -35,7 +35,7 @@ describe('DTO <-> Domain Bidirectional Adapters', () => {
       { methodType: 'Scan', instrumentSubType: 'Lambda 365' },
       { methodType: 'ScanningQuant', instrumentSubType: 'Lambda 365+' },
       { methodType: 'WavelengthProgram', instrumentSubType: 'Lambda 365+' },
-      { methodType: 'WavelengthQuant', instrumentSubType: 'Lambda 45' },
+      { methodType: 'WavelengthQuant', instrumentSubType: 'Lambda 365' },
       { methodType: 'TimeDrive', instrumentSubType: 'Lambda 35 Peak' },
       { methodType: 'ThermalDenaturation', instrumentSubType: 'Lambda 365+' },
     ];
@@ -104,7 +104,7 @@ describe('DTO <-> Domain Bidirectional Adapters', () => {
     expect(dtoToMethodRecord(cubicDto).quant.curveType).toBe('Cubic');
   });
 
-  it('routes PTCK Peltier vs Routine Peltier by instrument subtype and preserves wire quirks', () => {
+  it('round-trips PTCK Peltier and S25 AutoSampler and preserves wire quirks', () => {
     const ptckMethod = createMethodSeed({
       id: 402,
       methodType: 'ThermalDenaturation',
@@ -138,41 +138,27 @@ describe('DTO <-> Domain Bidirectional Adapters', () => {
     expect(restoredPtck.accessories.settings.cellChanger.positions).toEqual([1, 3, 5]);
     expect(bitmaskToPositions(positionsToBitmask([2, 4, 8]), 8)).toEqual([2, 4, 8]);
 
-    // Lambda 45 uses Routine Peltier + AutoSampler S25
-    const routineMethod = createMethodSeed({
+    const samplerMethod = createMethodSeed({
       id: 403,
       methodType: 'Scan',
-      instrumentSubType: 'Lambda 45',
+      instrumentSubType: 'Lambda 365',
     });
-    routineMethod.accessories.peltier = true;
-    routineMethod.accessories.tempTarget = 37;
-    routineMethod.accessories.settings.peltier.control = true;
-    routineMethod.accessories.settings.peltier.external = true;
-    routineMethod.accessories.autoSampler = true;
-    routineMethod.accessories.settings.autoSampler.model = 'S25';
-    routineMethod.accessories.settings.autoSampler.tray = 90;
-    routineMethod.accessories.settings.autoSampler.depth = 125;
+    samplerMethod.accessories.autoSampler = true;
+    samplerMethod.accessories.settings.autoSampler.model = 'S25';
+    samplerMethod.accessories.settings.autoSampler.tray = 90;
+    samplerMethod.accessories.settings.autoSampler.depth = 125;
 
-    const routineDto = methodRecordToDto(routineMethod);
-    expect(routineDto.methodSettings.instrument?.routinePeltier).toMatchObject({
-      isControl: true,
-      isExternalProbe: true,
-      temperature: 37,
-    });
-    expect(routineDto.methodSettings.instrument?.ptckPeltier).toBeUndefined();
-    expect(routineDto.methodSettings.instrument?.autoSampler?.autoSampleType).toBe(
+    const samplerDto = methodRecordToDto(samplerMethod);
+    expect(samplerDto.methodSettings.instrument?.autoSampler?.autoSampleType).toBe(
       EnumAutoSamplerType.S25
     );
-    expect(routineDto.methodSettings.instrument?.autoSampler?.probeDepth).toBe(125);
+    expect(samplerDto.methodSettings.instrument?.autoSampler?.probeDepth).toBe(125);
 
-    const restoredRoutine = dtoToMethodRecord(routineDto);
-    expect(restoredRoutine.accessories.peltier).toBe(true);
-    expect(restoredRoutine.accessories.tempTarget).toBe(37);
-    expect(restoredRoutine.accessories.settings.peltier.external).toBe(true);
-    expect(restoredRoutine.accessories.autoSampler).toBe(true);
-    expect(restoredRoutine.accessories.settings.autoSampler.model).toBe('S25');
-    expect(restoredRoutine.accessories.settings.autoSampler.tray).toBe(90);
-    expect(restoredRoutine.accessories.settings.autoSampler.depth).toBe(125);
+    const restoredSampler = dtoToMethodRecord(samplerDto);
+    expect(restoredSampler.accessories.autoSampler).toBe(true);
+    expect(restoredSampler.accessories.settings.autoSampler.model).toBe('S25');
+    expect(restoredSampler.accessories.settings.autoSampler.tray).toBe(90);
+    expect(restoredSampler.accessories.settings.autoSampler.depth).toBe(125);
   });
 
   it('round-trips all 10 processing step types including TouchUI wire quirks', () => {

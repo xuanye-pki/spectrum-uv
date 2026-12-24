@@ -773,8 +773,6 @@
     },
     "peltier": {
       "cardTempControl": "Temperature Control",
-      "tempControl": "Temperature Control",
-      "externalProbe": "External Temperature Probe",
       "targetTemp": "Target Temperature",
       "errorRange": "Error Range",
       "monitor": "Monitor",

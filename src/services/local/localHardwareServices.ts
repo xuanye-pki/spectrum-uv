@@ -18,13 +18,11 @@ import { positions } from '@/utils/accessories';
 const S10_SUPPORTED_INSTRUMENTS: readonly InstrumentSubType[] = [
   'Lambda 365+',
   'Lambda 365',
-  'Lambda 45',
 ];
 const ALL_INSTRUMENTS: readonly InstrumentSubType[] = [
   'Lambda 365+',
   'Lambda 365',
   'Lambda 35 Peak',
-  'Lambda 45',
 ];
 
 function makePresetTray(model: AutoSamplerModelId, capacity: number, customLabel?: string): TrayLayoutDescriptor {

@@ -1,7 +1,6 @@
 import type {
   MeasuredSampleTemperature,
   PeltierTelemetrySnapshot,
-  TemperatureControllerKind,
   TemperatureMonitorChannel,
 } from '@/contracts';
 import type { MethodRecord, SampleRow, SampleType } from '@/schemas/methodSchema';
@@ -159,7 +158,7 @@ export interface TaskSpectrumEntry {
 }
 
 export interface TaskTemperatureContext {
-  controllerKind: TemperatureControllerKind | null;
+  controllerKind: 'PTCK' | null;
   enabled: boolean;
   targetTempC: number | null;
   monitor: TemperatureMonitorChannel;
@@ -303,30 +302,16 @@ export function resolveTemperatureContext(method: MethodRecord): TaskTemperature
     };
   }
 
-  if (controllerKind === 'PTCK') {
-    return {
-      controllerKind: 'PTCK',
-      enabled: true,
-      targetTempC: method.accessories.tempTarget,
-      monitor: peltier.monitor,
-      showBlock: true,
-      showProbe1: peltier.probe1 || peltier.monitor === 'Probe 1',
-      showProbe2: peltier.probe2 || peltier.monitor === 'Probe 2',
-      showPredicted: true,
-      showExternalProbe: peltier.probe1 || peltier.probe2,
-    };
-  }
-
   return {
-    controllerKind: 'Routine',
+    controllerKind: 'PTCK',
     enabled: true,
-    targetTempC: peltier.control ? method.accessories.tempTarget : null,
-    monitor: 'Block',
+    targetTempC: method.accessories.tempTarget,
+    monitor: peltier.monitor,
     showBlock: true,
-    showProbe1: false,
-    showProbe2: false,
-    showPredicted: false,
-    showExternalProbe: peltier.external,
+    showProbe1: peltier.probe1 || peltier.monitor === 'Probe 1',
+    showProbe2: peltier.probe2 || peltier.monitor === 'Probe 2',
+    showPredicted: true,
+    showExternalProbe: peltier.probe1 || peltier.probe2,
   };
 }
 
@@ -354,36 +339,18 @@ function buildMeasuredSampleTemperature(
   const seed = rowIndex * 17 + replicateIndex * 31 + method.id;
   const blockTempC = Number((baseTarget + deterministicOffset(seed, 0.14)).toFixed(2));
 
-  if (ctx.controllerKind === 'PTCK') {
-    const probeOffset = ctx.monitor === 'Block' ? -0.18 : 0.04;
-    const probeTemp = Number((blockTempC + probeOffset + deterministicOffset(seed + 3, 0.08)).toFixed(2));
-    const actualTempC = ctx.monitor === 'Block' ? blockTempC : probeTemp;
-    const calcTempC = Number((actualTempC - 0.07 + deterministicOffset(seed + 7, 0.05)).toFixed(2));
-
-    return {
-      sampleId,
-      controllerKind: 'PTCK',
-      actualTempC,
-      calcTempC,
-      monitor: ctx.monitor,
-      blockTempC,
-      externalProbeTempC: ctx.showExternalProbe ? probeTemp : null,
-      capturedAt,
-    };
-  }
-
-  const extProbe = ctx.showExternalProbe
-    ? Number((blockTempC - 0.12 + deterministicOffset(seed + 5, 0.09)).toFixed(2))
-    : null;
-
+  const probeOffset = ctx.monitor === 'Block' ? -0.18 : 0.04;
+  const probeTemp = Number((blockTempC + probeOffset + deterministicOffset(seed + 3, 0.08)).toFixed(2));
+  const actualTempC = ctx.monitor === 'Block' ? blockTempC : probeTemp;
+  const calcTempC = Number((actualTempC - 0.07 + deterministicOffset(seed + 7, 0.05)).toFixed(2));
   return {
     sampleId,
-    controllerKind: 'Routine',
-    actualTempC: blockTempC,
-    calcTempC: null,
-    monitor: 'Block',
+    controllerKind: 'PTCK',
+    actualTempC,
+    calcTempC,
+    monitor: ctx.monitor,
     blockTempC,
-    externalProbeTempC: extProbe,
+    externalProbeTempC: ctx.showExternalProbe ? probeTemp : null,
     capturedAt,
   };
 }
@@ -409,7 +376,7 @@ function buildPeltierTelemetrySnapshot(
     probe1TempC: probe1,
     isProbe2On: ctx.showProbe2,
     probe2TempC: probe2,
-    predictedTempC: ctx.controllerKind === 'PTCK' ? (lastTemp?.calcTempC ?? Number((blockTemp - 0.06).toFixed(2))) : null,
+    predictedTempC: lastTemp?.calcTempC ?? Number((blockTemp - 0.06).toFixed(2)),
     externalProbeTempC: lastTemp?.externalProbeTempC ?? null,
     unit: '°C',
     timestamp,

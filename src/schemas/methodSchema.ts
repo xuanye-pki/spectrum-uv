@@ -27,7 +27,6 @@ export const InstrumentSubTypeSchema = z.enum([
   'Lambda 365+',
   'Lambda 365',
   'Lambda 35 Peak',
-  'Lambda 45',
 ]);
 export type InstrumentSubType = z.infer<typeof InstrumentSubTypeSchema>;
 
@@ -334,12 +333,7 @@ export const METHOD_TYPES: Array<{ key: MethodType; label: string; subtitle: str
   { key: 'ThermalDenaturation', label: 'Thermal Denaturation', subtitle: 'Melting Temperature (Tm)', desc: 'Measure nucleic acid or protein melting profiles with a Peltier ramp' },
 ];
 
-export const INSTRUMENT_SUBTYPES: InstrumentSubType[] = [
-  'Lambda 365+',
-  'Lambda 365',
-  'Lambda 35 Peak',
-  'Lambda 45',
-];
+export const INSTRUMENT_SUBTYPES = InstrumentSubTypeSchema.options;
 
 export interface InstrumentCapability {
   slitWidths: number[];
@@ -378,18 +372,12 @@ export const INSTRUMENT_CAPABILITIES: Record<InstrumentSubType, InstrumentCapabi
     intervalMode: 'input',
     scanSpeedIntervals: INPUT_SCAN_SPEED_RANGES,
   },
-  'Lambda 45': {
-    slitWidths: [2.0],
-    intervalMode: 'input',
-    scanSpeedIntervals: INPUT_SCAN_SPEED_RANGES,
-  },
 };
 
 export const INSTRUMENT_SLIT_WIDTHS: Record<InstrumentSubType, number[]> = {
   'Lambda 365+': INSTRUMENT_CAPABILITIES['Lambda 365+'].slitWidths,
   'Lambda 365': INSTRUMENT_CAPABILITIES['Lambda 365'].slitWidths,
   'Lambda 35 Peak': INSTRUMENT_CAPABILITIES['Lambda 35 Peak'].slitWidths,
-  'Lambda 45': INSTRUMENT_CAPABILITIES['Lambda 45'].slitWidths,
 };
 
 export function getInstrumentIntervalConstraint(subType: InstrumentSubType, scanSpeed: number) {

@@ -17,7 +17,7 @@ export const settingsSchema = z.object({
   }),
   sipper: timing.extend({ speed: z.number().min(0.01).max(100), prompt: z.boolean() }),
   peltier: z.object({
-    description: z.string(), control: z.boolean(), external: z.boolean(),
+    description: z.string(),
     tolerance: z.number().positive().max(2), monitor: z.enum(['Block', 'Probe 1', 'Probe 2']),
     correction: z.object({
       start: z.number().min(-5).max(100), end: z.number().min(-5).max(100),
@@ -41,7 +41,7 @@ export function defaultSettings(count = 8): Settings {
     autoSampler: { ...defaults, model: 'S23', tray: 60, zero: 1, depth: 130 },
     cellChanger: { description: '', positions: positions(count), every: true, zero: 1 },
     sipper: { ...defaults, speed: 100, prompt: false },
-    peltier: { description: '', control: true, external: false, tolerance: 0.5, monitor: 'Block',
+    peltier: { description: '', tolerance: 0.5, monitor: 'Block',
       correction: { start: 30, end: 90, interval: 5, tolerance: 0.5, probe: 'Probe 1', precise: false,
         rate: 5, hold: 3, wait: 10 },
       block: true, probe1: false, probe2: false, predicted: false },
@@ -49,13 +49,12 @@ export function defaultSettings(count = 8): Settings {
   };
 }
 
-type Capability = { supportsSipperPumpSpeed: boolean; cells: number[]; temperature: 'PTCK' | 'Routine' | null; available: Accessory[] };
+type Capability = { supportsSipperPumpSpeed: boolean; cells: number[]; temperature: 'PTCK' | null; available: Accessory[] };
 const common: Accessory[] = ['autoSampler', 'cellChanger', 'peltier', 'sipper'];
 export const capabilities: Record<InstrumentSubType, Capability> = {
   'Lambda 365+': { supportsSipperPumpSpeed: true, cells: [5, 8], temperature: 'PTCK', available: [...common, 'stirrer'] },
   'Lambda 365': { supportsSipperPumpSpeed: true, cells: [5, 8], temperature: 'PTCK', available: common },
   'Lambda 35 Peak': { supportsSipperPumpSpeed: false, cells: [8], temperature: null, available: ['autoSampler', 'cellChanger'] },
-  'Lambda 45': { supportsSipperPumpSpeed: false, cells: [5, 6, 8, 9, 13], temperature: 'Routine', available: common },
 };
 
 type Accessories = MethodRecord['accessories'];
@@ -86,8 +85,6 @@ export function accessoryIssues(m: MethodRecord): ValidationIssue[] {
       if (key === 'sipper' && field === 'speed' && !spec.supportsSipperPumpSpeed) continue;
       if (key === 'cellChanger' && field === 'zero' && cellChanger.every) continue;
       if (key === 'peltier') {
-        if (!ptck && field !== 'control' && field !== 'external') continue;
-        if (ptck && (field === 'control' || field === 'external')) continue;
         if (field === 'monitor' && peltier.predicted) continue;
         if (field === 'correction' && (!peltier.predicted || (!peltier.correction?.precise &&
           ['hold', 'wait', 'rate'].includes(String(sub))))) continue;
@@ -96,7 +93,7 @@ export function accessoryIssues(m: MethodRecord): ValidationIssue[] {
     }
   }
   if (a.peltier && ptck && !a.cellChanger) report('peltier', 'Peltier requires a cell changer');
-  if (a.peltier && (ptck || peltier.control) &&
+  if (a.peltier && ptck &&
     (!Number.isFinite(a.tempTarget) || a.tempTarget < -5 || a.tempTarget > 100)) {
     report('peltier', 'Target temperature must be between −5 and 100 °C');
   }
@@ -112,14 +109,14 @@ export function accessoryIssues(m: MethodRecord): ValidationIssue[] {
   }
   return issues;
 }
-function accessoryColumns(a: Accessories, routine: boolean) {
+function accessoryColumns(a: Accessories) {
   const columns: SampleColumn[] = [];
-  const { autoSampler: sampler, sipper, peltier } = a.settings;
+  const { autoSampler: sampler, sipper } = a.settings;
   function select(key: string, name: string, choices: string[]) {
     columns.push({ key, name, kind: 'System', choices });
   }
   function override(key: string, name: string, unit: string, value: number, min = 0, max = 9999) {
-    columns.push({ key, name, unit, kind: 'System', required: key === 'targetTemp',
+    columns.push({ key, name, unit, kind: 'System',
       override: { min, max, value } });
   }
   function times(prefix: string, label: string, config: z.infer<typeof timing>) {
@@ -135,7 +132,6 @@ function accessoryColumns(a: Accessories, routine: boolean) {
     times('asSample', '[AutoSampler]', sampler);
   }
   if (a.sipper) times('sipper', '[Sipper]', sipper);
-  if (routine && a.peltier && peltier.control) override('targetTemp', 'Target Temperature', '°C', a.tempTarget, -5, 100);
   return columns;
 }
 
@@ -171,14 +167,13 @@ export function syncAccessories(m: MethodRecord, previous?: MethodRecord, rowsCh
   const p = a.settings.peltier;
   for (const [id, draft] of Object.entries(m.accessoryDrafts ?? {})) {
     if (!a[draft.key] || (id.startsWith('correction-') && !p.predicted) ||
-      (['correction-rate', 'correction-wait', 'correction-hold'].includes(id) && !p.correction.precise) ||
-      (id === 'target' && temperature === 'Routine' && !p.control)) {
+      (['correction-rate', 'correction-wait', 'correction-hold'].includes(id) && !p.correction.precise)) {
       delete m.accessoryDrafts?.[id];
     }
   }
 
   const columns = m.tableFormat.columns;
-  const dynamic = accessoryColumns(a, temperature === 'Routine');
+  const dynamic = accessoryColumns(a);
   const remaining = new Map(dynamic.map(c => [c.key, c]));
   const removed: string[] = [];
   m.tableFormat.columns = columns.flatMap(c => {
@@ -203,7 +198,7 @@ export function syncAccessories(m: MethodRecord, previous?: MethodRecord, rowsCh
 }
 
 export function syncSampleValues(m: MethodRecord, previous: MethodRecord | undefined,
-  dynamic = accessoryColumns(m.accessories, capabilities[m.instrumentSubType].temperature === 'Routine'),
+  dynamic = accessoryColumns(m.accessories),
   removed: string[] = []) {
   const a = m.accessories;
   const changer = a.settings.cellChanger;

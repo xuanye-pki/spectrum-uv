@@ -38,7 +38,6 @@ import {
   type PbDtoPTCKPeltierSetting,
   type PbDtoQuantSetting,
   type PbDtoRateSetting,
-  type PbDtoRoutinePeltierSetting,
   type PbDtoSample,
   type PbDtoSipperSetting,
   type PbDtoStirrerSetting,
@@ -362,14 +361,14 @@ export function accessoriesToDto(
   record: Pick<MethodRecord, 'instrumentSubType' | 'accessories'>
 ): Pick<
   PbDtoInstrumentSetting,
-  'autoSampler' | 'cellChanger' | 'ptckPeltier' | 'routinePeltier' | 'sipper' | 'stirrer'
+  'autoSampler' | 'cellChanger' | 'ptckPeltier' | 'sipper' | 'stirrer'
 > {
   const a = record.accessories;
   const s = a.settings;
   const cap = capabilities[record.instrumentSubType];
   const out: Pick<
     PbDtoInstrumentSetting,
-    'autoSampler' | 'cellChanger' | 'ptckPeltier' | 'routinePeltier' | 'sipper' | 'stirrer'
+    'autoSampler' | 'cellChanger' | 'ptckPeltier' | 'sipper' | 'stirrer'
   > = {};
 
   if (a.cellChanger) {
@@ -413,39 +412,29 @@ export function accessoriesToDto(
     out.autoSampler = autoSampler;
   }
 
-  if (a.peltier) {
-    if (cap.temperature === 'PTCK') {
-      const ptck: PbDtoPTCKPeltierSetting = {
-        temperature: a.tempTarget,
-        errorRange: s.peltier.tolerance,
-        monitor: MONITOR_TO_DTO[s.peltier.monitor],
-        isDisplayBlock: s.peltier.block,
-        isDisplayProbe1: s.peltier.probe1,
-        isDisplayProble2: s.peltier.probe2,
-        isPredicted: s.peltier.predicted,
-        temperatureCorrection: {
-          start: s.peltier.correction.start,
-          end: s.peltier.correction.end,
-          interval: s.peltier.correction.interval,
-          errorRange: s.peltier.correction.tolerance,
-          probe: s.peltier.correction.probe === 'Probe 2' ? 2 : 1,
-          isPreciseMode: s.peltier.correction.precise,
-          rate: s.peltier.correction.rate,
-          holdTime: s.peltier.correction.hold,
-          waitTime: s.peltier.correction.wait,
-        },
-        description: s.peltier.description,
-      };
-      out.ptckPeltier = ptck;
-    } else {
-      const routine: PbDtoRoutinePeltierSetting = {
-        isControl: s.peltier.control,
-        isExternalProbe: s.peltier.external,
-        temperature: a.tempTarget,
-        description: s.peltier.description,
-      };
-      out.routinePeltier = routine;
-    }
+  if (a.peltier && cap.temperature === 'PTCK') {
+    const ptck: PbDtoPTCKPeltierSetting = {
+      temperature: a.tempTarget,
+      errorRange: s.peltier.tolerance,
+      monitor: MONITOR_TO_DTO[s.peltier.monitor],
+      isDisplayBlock: s.peltier.block,
+      isDisplayProbe1: s.peltier.probe1,
+      isDisplayProble2: s.peltier.probe2,
+      isPredicted: s.peltier.predicted,
+      temperatureCorrection: {
+        start: s.peltier.correction.start,
+        end: s.peltier.correction.end,
+        interval: s.peltier.correction.interval,
+        errorRange: s.peltier.correction.tolerance,
+        probe: s.peltier.correction.probe === 'Probe 2' ? 2 : 1,
+        isPreciseMode: s.peltier.correction.precise,
+        rate: s.peltier.correction.rate,
+        holdTime: s.peltier.correction.hold,
+        waitTime: s.peltier.correction.wait,
+      },
+      description: s.peltier.description,
+    };
+    out.ptckPeltier = ptck;
   }
 
   if (a.sipper) {
@@ -534,15 +523,6 @@ export function dtoToAccessories(
           }
         : settings.peltier.correction,
     };
-  } else if (instrument?.routinePeltier) {
-    const r = instrument.routinePeltier;
-    tempTarget = r.temperature ?? tempTarget;
-    settings.peltier = {
-      ...settings.peltier,
-      description: r.description ?? '',
-      control: Boolean(r.isControl),
-      external: Boolean(r.isExternalProbe),
-    };
   }
 
   if (instrument?.sipper) {
@@ -568,7 +548,7 @@ export function dtoToAccessories(
   return {
     autoSampler: Boolean(instrument?.autoSampler),
     cellChanger: Boolean(instrument?.cellChanger),
-    peltier: Boolean(instrument?.ptckPeltier || instrument?.routinePeltier),
+    peltier: Boolean(instrument?.ptckPeltier),
     sipper: Boolean(instrument?.sipper),
     stirrer: Boolean(instrument?.stirrer),
     cellCount,
